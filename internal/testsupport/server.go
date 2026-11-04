@@ -72,7 +72,7 @@ func NewServer(t *testing.T) *Server {
 	wsHandler := workspace.NewHandler(workspace.NewService(workspace.NewRepository(pool)), log)
 	categoryHandler := category.NewHandler(category.NewService(pool), log)
 	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
-	subscriptionHandler := subscription.NewHandler(subscription.NewService(pool), log)
+	subscriptionHandler := subscription.NewHandler(subscription.NewService(subscription.NewRepository(pool)), log)
 	paymentHandler := payment.NewHandler(payment.NewService(pool), log)
 	analyticsHandler := analytics.NewHandler(analytics.NewService(pool), log)
 	importExportHandler := importexport.NewHandler(pool, log)

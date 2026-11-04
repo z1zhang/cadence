@@ -4,13 +4,13 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"subtrack/internal/platform/httpserver"
+	"subtrack/internal/platform/webutil"
 	"subtrack/internal/workspace"
 	pkgerrors "subtrack/pkg/errors"
 )
@@ -47,68 +47,96 @@ func (h *Handler) scope(r *http.Request) (uuid.UUID, error) {
 	return auth.Workspace.ID, nil
 }
 
-func (h *Handler) parseID(r *http.Request) (uuid.UUID, error) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		return uuid.Nil, pkgerrors.ErrValidation.WithDetails(
-			pkgerrors.Field("id", "must be a UUID"))
-	}
-	return id, nil
+// ---------- DTOs (typed responses; amounts stay strings, §8.8) ----------
+
+// SubscriptionDTO is the wire representation of a subscription.
+type SubscriptionDTO struct {
+	ID                 string  `json:"id"`
+	WorkspaceID        string  `json:"workspace_id"`
+	Name               string  `json:"name"`
+	LogoURL            *string `json:"logo_url"`
+	WebsiteURL         *string `json:"website_url"`
+	ManagementURL      *string `json:"management_url"`
+	Description        string  `json:"description"`
+	CategoryID         *string `json:"category_id"`
+	PaymentMethodID    *string `json:"payment_method_id"`
+	Amount             string  `json:"amount"`
+	Currency           string  `json:"currency"`
+	BillingInterval    int     `json:"billing_interval"`
+	BillingUnit        string  `json:"billing_unit"`
+	StartDate          string  `json:"start_date"`
+	AnchorDate         string  `json:"anchor_date"`
+	CurrentPeriodStart string  `json:"current_period_start"`
+	CurrentPeriodEnd   *string `json:"current_period_end"`
+	NextBillingDate    *string `json:"next_billing_date"`
+	TrialEnd           *string `json:"trial_end"`
+	AutoRenew          bool    `json:"auto_renew"`
+	CancelAtPeriodEnd  bool    `json:"cancel_at_period_end"`
+	Status             string  `json:"status"`
+	Notes              string  `json:"notes"`
+	CreatedAt          string  `json:"created_at"`
+	UpdatedAt          string  `json:"updated_at"`
 }
 
-// payload renders a subscription. Amounts are strings on the wire
-// (plan §8.8: no float precision loss).
-func payload(s Subscription) map[string]any {
-	p := map[string]any{
-		"id":                   s.ID.String(),
-		"workspace_id":         s.WorkspaceID.String(),
-		"name":                 s.Name,
-		"description":          s.Description,
-		"amount":               s.Amount.String(),
-		"currency":             s.Currency,
-		"billing_interval":     s.BillingInterval,
-		"billing_unit":         s.BillingUnit,
-		"start_date":           s.StartDate.Format(time.RFC3339),
-		"anchor_date":          s.AnchorDate.Format(time.RFC3339),
-		"current_period_start": s.CurrentPeriodStart.UTC().Format(time.RFC3339),
-		"auto_renew":           s.AutoRenew,
-		"cancel_at_period_end": s.CancelAtPeriodEnd,
-		"status":               s.Status,
-		"notes":                s.Notes,
-		"created_at":           s.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		"updated_at":           s.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+func toDTO(s Subscription) SubscriptionDTO {
+	dto := SubscriptionDTO{
+		ID:                 s.ID.String(),
+		WorkspaceID:        s.WorkspaceID.String(),
+		Name:               s.Name,
+		LogoURL:            s.LogoURL,
+		WebsiteURL:         s.WebsiteURL,
+		ManagementURL:      s.ManagementURL,
+		Description:        s.Description,
+		Amount:             s.Amount.String(),
+		Currency:           s.Currency,
+		BillingInterval:    s.BillingInterval,
+		BillingUnit:        s.BillingUnit,
+		StartDate:          utc(s.StartDate),
+		AnchorDate:         utc(s.AnchorDate),
+		CurrentPeriodStart: utc(s.CurrentPeriodStart),
+		CurrentPeriodEnd:   utcPtr(s.CurrentPeriodEnd),
+		NextBillingDate:    utcPtr(s.NextBillingDate),
+		TrialEnd:           utcPtr(s.TrialEnd),
+		AutoRenew:          s.AutoRenew,
+		CancelAtPeriodEnd:  s.CancelAtPeriodEnd,
+		Status:             s.Status,
+		Notes:              s.Notes,
+		CreatedAt:          utc(s.CreatedAt),
+		UpdatedAt:          utc(s.UpdatedAt),
 	}
-	optDate := func(key string, t *time.Time) {
-		if t != nil {
-			p[key] = t.UTC().Format(time.RFC3339)
-		} else {
-			p[key] = nil
-		}
+	if s.CategoryID != nil {
+		dto.CategoryID = strPtr(s.CategoryID.String())
 	}
-	optDate("current_period_end", s.CurrentPeriodEnd)
-	optDate("next_billing_date", s.NextBillingDate)
-	optDate("trial_end", s.TrialEnd)
+	if s.PaymentMethodID != nil {
+		dto.PaymentMethodID = strPtr(s.PaymentMethodID.String())
+	}
+	return dto
+}
 
-	optUUID := func(key string, id *uuid.UUID) {
-		if id != nil {
-			p[key] = id.String()
-		} else {
-			p[key] = nil
-		}
-	}
-	optUUID("category_id", s.CategoryID)
-	optUUID("payment_method_id", s.PaymentMethodID)
+func strPtr(s string) *string { return &s }
 
-	if s.LogoURL != nil {
-		p["logo_url"] = *s.LogoURL
+// utc formats a time in RFC 3339 UTC.
+func utc(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// utcPtr formats an optional time; nil stays nil.
+func utcPtr(t *time.Time) *string {
+	if t == nil {
+		return nil
 	}
-	if s.WebsiteURL != nil {
-		p["website_url"] = *s.WebsiteURL
-	}
-	if s.ManagementURL != nil {
-		p["management_url"] = *s.ManagementURL
-	}
-	return p
+	s := t.UTC().Format(time.RFC3339)
+	return &s
+}
+
+// ListResponse is the list envelope.
+type ListResponse struct {
+	Subscriptions []SubscriptionDTO `json:"subscriptions"`
+	Total         int64             `json:"total"`
+	Page          int               `json:"page"`
+	PageSize      int               `json:"page_size"`
+}
+
+type oneResponse struct {
+	Subscription SubscriptionDTO `json:"subscription"`
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -117,33 +145,27 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	q := r.URL.Query()
-	query := ListQuery{
-		SortBy: q.Get("sort_by"),
+	q := ListQuery{
+		Status:     webutil.QueryValue(r, "status"),
+		CategoryID: webutil.QueryValue(r, "category_id"),
+		SortBy:     r.URL.Query().Get("sort_by"),
+		Page:       webutil.QueryInt(r, "page", 1),
+		PageSize:   webutil.QueryInt(r, "page_size", 50),
 	}
-	if v := q.Get("status"); v != "" {
-		query.Status = &v
-	}
-	if v := q.Get("category_id"); v != "" {
-		query.CategoryID = &v
-	}
-	query.Page = parseIntDefault(q.Get("page"), 1)
-	query.PageSize = parseIntDefault(q.Get("page_size"), 50)
-
-	subs, total, err := h.svc.List(r.Context(), wsID, query)
+	subs, total, err := h.svc.List(r.Context(), wsID, q)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	out := make([]map[string]any, len(subs))
+	out := make([]SubscriptionDTO, len(subs))
 	for i := range subs {
-		out[i] = payload(subs[i])
+		out[i] = toDTO(subs[i])
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{
-		"subscriptions": out,
-		"total":         total,
-		"page":          query.Page,
-		"page_size":     query.PageSize,
+	httpserver.WriteJSON(w, http.StatusOK, ListResponse{
+		Subscriptions: out,
+		Total:         total,
+		Page:          q.Page,
+		PageSize:      q.PageSize,
 	})
 }
 
@@ -163,7 +185,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusCreated, map[string]any{"subscription": payload(sub)})
+	httpserver.WriteJSON(w, http.StatusCreated, oneResponse{Subscription: toDTO(sub)})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +194,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	id, err := h.parseID(r)
+	id, err := webutil.UUIDParam(r, "id")
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
@@ -182,7 +204,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"subscription": payload(sub)})
+	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Subscription: toDTO(sub)})
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -191,7 +213,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	id, err := h.parseID(r)
+	id, err := webutil.UUIDParam(r, "id")
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
@@ -206,7 +228,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"subscription": payload(sub)})
+	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Subscription: toDTO(sub)})
 }
 
 func (h *Handler) archive(w http.ResponseWriter, r *http.Request) {
@@ -215,7 +237,7 @@ func (h *Handler) archive(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	id, err := h.parseID(r)
+	id, err := webutil.UUIDParam(r, "id")
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
@@ -224,7 +246,7 @@ func (h *Handler) archive(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]string{"status": "archived"})
+	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "archived"})
 }
 
 func (h *Handler) transition(fn func(ctx context.Context, wsID, id uuid.UUID) (Subscription, error)) http.HandlerFunc {
@@ -234,7 +256,7 @@ func (h *Handler) transition(fn func(ctx context.Context, wsID, id uuid.UUID) (S
 			httpserver.RespondError(w, r, h.log, err)
 			return
 		}
-		id, err := h.parseID(r)
+		id, err := webutil.UUIDParam(r, "id")
 		if err != nil {
 			httpserver.RespondError(w, r, h.log, err)
 			return
@@ -244,7 +266,7 @@ func (h *Handler) transition(fn func(ctx context.Context, wsID, id uuid.UUID) (S
 			httpserver.RespondError(w, r, h.log, err)
 			return
 		}
-		httpserver.WriteJSON(w, http.StatusOK, map[string]any{"subscription": payload(sub)})
+		httpserver.WriteJSON(w, http.StatusOK, oneResponse{Subscription: toDTO(sub)})
 	}
 }
 
@@ -264,14 +286,6 @@ func (h *Handler) renew(w http.ResponseWriter, r *http.Request) {
 	h.transition(h.svc.Renew)(w, r)
 }
 
-// parseIntDefault parses a query parameter with a fallback.
-func parseIntDefault(raw string, def int) int {
-	if raw == "" {
-		return def
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil {
-		return def
-	}
-	return n
+type statusResponse struct {
+	Status string `json:"status"`
 }

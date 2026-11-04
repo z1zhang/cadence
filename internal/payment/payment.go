@@ -122,11 +122,15 @@ func (q ListQuery) clamp() (limit, offset int32) {
 // Service implements the payment business rules.
 type Service struct {
 	pool *pgxpool.Pool
+	subs *subscription.Service
 }
 
 // NewService builds the service.
 func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+	return &Service{
+		pool: pool,
+		subs: subscription.NewService(subscription.NewRepository(pool)),
+	}
 }
 
 func field(name, msg string) error {
@@ -237,7 +241,7 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 			return generated.CreatePaymentParams{}, field("subscription_id", "must be a UUID")
 		}
 		// The subscription must exist in THIS workspace.
-		if _, err := subscription.NewService(s.pool).Get(ctx, wsID, sid); err != nil {
+		if _, err := s.subs.Get(ctx, wsID, sid); err != nil {
 			return generated.CreatePaymentParams{}, field("subscription_id", "references an unknown subscription in this workspace")
 		}
 		subscriptionID = database.PgUUID(sid)

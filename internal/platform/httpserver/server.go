@@ -43,8 +43,10 @@ func Router(cfg config.HTTP, log *slog.Logger, health HealthChecker, mount Mount
 
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
+	r.Use(secureHeaders)
 	r.Use(requestLogger(log))
 	r.Use(middleware.Recoverer)
+	r.Use(middleware.Timeout(30 * time.Second))
 
 	r.Get("/healthz", healthz(health))
 
@@ -67,6 +69,16 @@ func healthz(check HealthChecker) http.HandlerFunc {
 		}
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	}
+}
+
+// secureHeaders sets baseline browser security headers.
+func secureHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // requestLogger logs method, path, status, duration and request id.
