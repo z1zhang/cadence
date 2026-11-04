@@ -1,5 +1,6 @@
-// Package config loads SubTrack configuration from environment variables
-// with the SUBTRACK_ prefix, falling back to built-in defaults.
+// Package config loads SubTrack configuration from an optional .env
+// file plus environment variables with the SUBTRACK_ prefix, falling
+// back to built-in defaults. Environment variables override .env.
 package config
 
 import (
@@ -60,8 +61,11 @@ type Session struct {
 }
 
 // Load reads configuration with precedence (highest first):
-// environment variables SUBTRACK_<SECTION>_<KEY>, then built-in defaults.
+// environment variables SUBTRACK_<SECTION>_<KEY>, then .env, then
+// built-in defaults.
 func Load() (Config, error) {
+	loadDotEnv()
+
 	k := koanf.New(".")
 
 	if err := k.Load(structs.Provider(defaults(), "koanf"), nil); err != nil {

@@ -6,7 +6,10 @@
       "Bash(curl *)",
       "Bash(export HTTPS_PROXY=http://127.0.0.1:7897 https_proxy=http://127.0.0.1:7897)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(go test *)",
+      "Bash(golangci-lint run *)",
+      "Bash(powershell -Command \"Get-Process | Where-Object {\\\\$_.ProcessName -match 'api|go-build'} | Select-Object ProcessName,Id,StartTime | Format-Table -AutoSize\" 2>/dev/null; netstat -ano | grep ':8080.*LISTENING')"
     ]
   }
 }

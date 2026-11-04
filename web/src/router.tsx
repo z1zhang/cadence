@@ -3,6 +3,7 @@ import {
   createRoute,
   createRouter,
   Outlet,
+  redirect,
 } from "@tanstack/react-router";
 
 import { AppLayout } from "@/pages/app-layout";
@@ -20,6 +21,16 @@ const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
   component: LoginPage,
+});
+
+// "/" has no page of its own — the app lives at /subscriptions, which
+// bounces anonymous visitors to /login.
+const indexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  beforeLoad: () => {
+    throw redirect({ to: "/subscriptions" });
+  },
 });
 
 const registerRoute = createRoute({
@@ -56,6 +67,7 @@ const subscriptionDetailRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
+  indexRoute,
   loginRoute,
   registerRoute,
   appRoute.addChildren([
