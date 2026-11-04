@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -27,6 +28,22 @@ import (
 	"subtrack/internal/subscription"
 	"subtrack/internal/workspace"
 )
+
+// spaHandler serves static files from dist with index.html fallback
+// (client-side routing).
+func spaHandler(dist string) http.Handler {
+	fs := http.FileServer(http.Dir(dist))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := dist + r.URL.Path
+		if r.URL.Path != "/" && !strings.Contains(r.URL.Path, ".") {
+			// SPA route: serve index.html.
+			r.URL.Path = "/"
+		} else if _, err := os.Stat(path); err != nil {
+			r.URL.Path = "/"
+		}
+		fs.ServeHTTP(w, r)
+	})
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -92,6 +109,17 @@ func run() error {
 				importExportHandler.Routes(r)
 			})
 		})
+
+		// Serve the built SPA when present (single-container deploys);
+		// API routes are matched first. Dev uses the Vite proxy instead.
+		if dist := os.Getenv("SUBTRACK_WEB_DIST"); dist != "" {
+			if st, err := os.Stat(dist); err == nil && st.IsDir() {
+				r.Handle("/*", spaHandler(dist))
+				log.Info("serving frontend", "dist", dist)
+			} else {
+				log.Warn("SUBTRACK_WEB_DIST set but not a directory; serving API only", "dist", dist)
+			}
+		}
 	})
 
 	errCh := make(chan error, 1)

@@ -1,0 +1,9 @@
+.git
+.idea
+bin
+web/node_modules
+web/dist
+.env
+.env.*
+*.md
+docs/

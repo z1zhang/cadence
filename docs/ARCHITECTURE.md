@@ -66,4 +66,13 @@ Request → RequestID → RealIP → logging → Recoverer
       confirmed refunds refused), refund ≤ refundable remainder,
       cross-currency charges require a manual rate (v1). OpenAPI
       /payments added; 4 integration test groups green.
-- [ ] Task 12+: dashboard, currency, reminders, import/export
+- [x] Task 12: dashboard + analytics (frontend page + strict
+      Actual/Forecast API)
+- [x] Task 15 (partial): JSON full-workspace export
+- [x] Task 16 (files only, deployment to be user-verified): Dockerfile
+      (3-stage: Go + Vite + alpine runtime, runs migrations on start,
+      serves the SPA via SUBTRACK_WEB_DIST), compose.yaml, .dockerignore
+- [ ] Remaining for v1.0: currency rate source (Task 13), reminder
+      worker (Task 14), JSON import + CSV (Task 15 rest), categories/
+      payment-methods pages + subscription edit form (Task 10 rest),
+      server-side error i18n

@@ -40,10 +40,10 @@ func TestExportFullWorkspaceSnapshot(t *testing.T) {
 		Workspace     struct {
 			BaseCurrency string `json:"base_currency"`
 		} `json:"workspace"`
-		Categories    []map[string]any `json:"categories"`
+		Categories     []map[string]any `json:"categories"`
 		PaymentMethods []map[string]any `json:"payment_methods"`
-		Subscriptions []map[string]any `json:"subscriptions"`
-		Payments      []map[string]any `json:"payments"`
+		Subscriptions  []map[string]any `json:"subscriptions"`
+		Payments       []map[string]any `json:"payments"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &doc))
 	require.Equal(t, 1, doc.FormatVersion)

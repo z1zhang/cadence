@@ -118,19 +118,22 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 			"timezone":      wsRow.Timezone,
 		},
 	}
-	for _, c := range categories {
+	for i := range categories {
+		c := categories[i]
 		data.Categories = append(data.Categories, map[string]any{
 			"id": c.ID.String(), "name": c.Name, "icon": c.Icon, "color": c.Color,
 			"sort_order": c.SortOrder, "is_system": c.IsSystem,
 		})
 	}
-	for _, m := range methods {
+	for i := range methods {
+		m := methods[i]
 		data.PaymentMethods = append(data.PaymentMethods, map[string]any{
 			"id": m.ID.String(), "name": m.Name, "description": m.Description,
 			"sort_order": m.SortOrder, "is_system": m.IsSystem,
 		})
 	}
-	for _, s := range subs {
+	for i := range subs {
+		s := subs[i]
 		row := map[string]any{
 			"id": s.ID.String(), "name": s.Name, "description": s.Description,
 			"amount": s.Amount.String(), "currency": s.Currency,
@@ -157,7 +160,8 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Subscriptions = append(data.Subscriptions, row)
 	}
-	for _, p := range payments {
+	for i := range payments {
+		p := payments[i]
 		row := map[string]any{
 			"id": p.ID.String(), "record_type": p.RecordType,
 			"amount": p.Amount.String(), "currency": p.Currency,
