@@ -1,0 +1,110 @@
+{
+  "common": {
+    "loading": "加载中…",
+    "error": "出了点问题，请重试。",
+    "cancel": "取消",
+    "save": "保存",
+    "delete": "删除",
+    "confirmDelete": "归档“{{name}}”？",
+    "notFound": "未找到该订阅。",
+    "total": "共 {{count}} 条",
+    "yes": "是",
+    "no": "否"
+  },
+  "nav": {
+    "subscriptions": "订阅",
+    "signOut": "退出登录"
+  },
+  "login": {
+    "title": "欢迎回来",
+    "subtitle": "登录你的 SubTrack 工作区",
+    "email": "邮箱",
+    "password": "密码",
+    "submit": "登录",
+    "submitting": "登录中…",
+    "noAccount": "还没有账号？",
+    "createOne": "注册一个"
+  },
+  "register": {
+    "title": "创建账号",
+    "subtitle": "注册后将自动创建个人工作区",
+    "email": "邮箱",
+    "password": "密码",
+    "displayName": "显示名称（可选）",
+    "submit": "创建账号",
+    "submitting": "创建中…",
+    "alreadyRegistered": "已经注册过？",
+    "signIn": "登录"
+  },
+  "subscriptions": {
+    "title": "订阅管理",
+    "search": "搜索…",
+    "new": "新建",
+    "columns": {
+      "service": "服务",
+      "cycle": "周期",
+      "amount": "金额",
+      "nextBilling": "下次扣费",
+      "status": "状态"
+    },
+    "empty": "还没有订阅，添加第一个吧。",
+    "noMatches": "没有匹配结果。",
+    "cancelsAtPeriodEnd": "本期结束后取消",
+    "none": "—"
+  },
+  "subscriptionForm": {
+    "title": "新建订阅",
+    "name": "服务名称",
+    "namePlaceholder": "JetBrains 全家桶",
+    "amount": "金额",
+    "currency": "币种",
+    "billingInterval": "计费间隔",
+    "billingUnit": "计费单位",
+    "startDate": "开始日期",
+    "trialEnd": "试用结束（可选）",
+    "autoRenew": "自动续费",
+    "notes": "备注（可选）",
+    "create": "创建",
+    "creating": "创建中…"
+  },
+  "subscriptionDetail": {
+    "billing": "账单",
+    "billingDesc": "金额均为精确小数",
+    "details": "详情",
+    "startDate": "开始日期",
+    "currentPeriod": "当前周期",
+    "nextBilling": "下次扣费",
+    "trialEnd": "试用结束",
+    "autoRenew": "自动续费",
+    "autoRenewUntilPeriodEnd": "是，本期结束后停止",
+    "description": "描述",
+    "notes": "备注",
+    "website": "官网",
+    "manage": "管理订阅",
+    "actions": {
+      "pause": "暂停",
+      "resume": "恢复",
+      "cancel": "取消",
+      "cancelling": "本期结束后取消",
+      "renew": "续费",
+      "archive": "归档"
+    }
+  },
+  "cycle": {
+    "day": "按日",
+    "week": "按周",
+    "month": "按月",
+    "year": "按年",
+    "every": "每 {{interval}} {{unit}}"
+  },
+  "status": {
+    "trial": "试用中",
+    "active": "生效中",
+    "paused": "已暂停",
+    "cancelled": "已取消",
+    "expired": "已过期"
+  },
+  "language": {
+    "label": "语言"
+  }
+}

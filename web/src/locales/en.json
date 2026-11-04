@@ -1,0 +1,110 @@
+{
+  "common": {
+    "loading": "Loading…",
+    "error": "Something went wrong. Please try again.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "confirmDelete": "Archive \"{{name}}\"?",
+    "notFound": "Subscription not found.",
+    "total": "{{count}} total",
+    "yes": "yes",
+    "no": "no"
+  },
+  "nav": {
+    "subscriptions": "Subscriptions",
+    "signOut": "Sign out"
+  },
+  "login": {
+    "title": "Welcome back",
+    "subtitle": "Sign in to your SubTrack workspace",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "noAccount": "No account yet?",
+    "createOne": "Create one"
+  },
+  "register": {
+    "title": "Create your account",
+    "subtitle": "A personal workspace is set up automatically",
+    "email": "Email",
+    "password": "Password",
+    "displayName": "Display name (optional)",
+    "submit": "Create account",
+    "submitting": "Creating account…",
+    "alreadyRegistered": "Already registered?",
+    "signIn": "Sign in"
+  },
+  "subscriptions": {
+    "title": "Subscriptions",
+    "search": "Search…",
+    "new": "New",
+    "columns": {
+      "service": "Service",
+      "cycle": "Cycle",
+      "amount": "Amount",
+      "nextBilling": "Next billing",
+      "status": "Status"
+    },
+    "empty": "No subscriptions yet — add your first one.",
+    "noMatches": "No matches.",
+    "cancelsAtPeriodEnd": "cancels at period end",
+    "none": "—"
+  },
+  "subscriptionForm": {
+    "title": "New subscription",
+    "name": "Service name",
+    "namePlaceholder": "JetBrains All Products Pack",
+    "amount": "Amount",
+    "currency": "Currency",
+    "billingInterval": "Billing interval",
+    "billingUnit": "Billing unit",
+    "startDate": "Start date",
+    "trialEnd": "Trial end (optional)",
+    "autoRenew": "Auto renew",
+    "notes": "Notes (optional)",
+    "create": "Create",
+    "creating": "Creating…"
+  },
+  "subscriptionDetail": {
+    "billing": "Billing",
+    "billingDesc": "Amounts are exact decimals",
+    "details": "Details",
+    "startDate": "Start date",
+    "currentPeriod": "Current period",
+    "nextBilling": "Next billing",
+    "trialEnd": "Trial end",
+    "autoRenew": "Auto renew",
+    "autoRenewUntilPeriodEnd": "yes, until period end",
+    "description": "Description",
+    "notes": "Notes",
+    "website": "Website",
+    "manage": "Manage subscription",
+    "actions": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "cancel": "Cancel",
+      "cancelling": "Cancels at period end",
+      "renew": "Renew",
+      "archive": "Archive"
+    }
+  },
+  "cycle": {
+    "day": "daily",
+    "week": "weekly",
+    "month": "monthly",
+    "year": "yearly",
+    "every": "every {{interval}} {{unit}}s"
+  },
+  "status": {
+    "trial": "trial",
+    "active": "active",
+    "paused": "paused",
+    "cancelled": "cancelled",
+    "expired": "expired"
+  },
+  "language": {
+    "label": "Language"
+  }
+}

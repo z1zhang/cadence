@@ -3,6 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 
 import { api, errorText } from "@/api/client";
 import { Button, Card, FieldError, Input, Label } from "@/components/ui";
@@ -29,6 +30,7 @@ const formSchema = z.object({
 type Form = z.input<typeof formSchema>;
 
 export function SubscriptionNewPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate({ from: "/subscriptions/new" });
   const queryClient = useQueryClient();
 
@@ -69,7 +71,7 @@ export function SubscriptionNewPage() {
 
   return (
     <div className="mx-auto max-w-xl">
-      <h1 className="mb-4 text-xl font-semibold">New subscription</h1>
+      <h1 className="mb-4 text-xl font-semibold">{t("subscriptionForm.title")}</h1>
       <Card className="p-6">
         <form
           className="flex flex-col gap-4"
@@ -78,19 +80,19 @@ export function SubscriptionNewPage() {
           <FieldError>{errors.root?.message}</FieldError>
 
           <div>
-            <Label htmlFor="name">Service name</Label>
-            <Input id="name" placeholder="JetBrains All Products Pack" {...register("name")} />
+            <Label htmlFor="name">{t("subscriptionForm.name")}</Label>
+            <Input id="name" placeholder={t("subscriptionForm.namePlaceholder")} {...register("name")} />
             <FieldError>{errors.name?.message}</FieldError>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="amount">Amount</Label>
+              <Label htmlFor="amount">{t("subscriptionForm.amount")}</Label>
               <Input id="amount" inputMode="decimal" placeholder="289.00" {...register("amount")} />
               <FieldError>{errors.amount?.message}</FieldError>
             </div>
             <div>
-              <Label htmlFor="currency">Currency</Label>
+              <Label htmlFor="currency">{t("subscriptionForm.currency")}</Label>
               <Input id="currency" placeholder="USD" maxLength={3} {...register("currency")} />
               <FieldError>{errors.currency?.message}</FieldError>
             </div>
@@ -98,7 +100,7 @@ export function SubscriptionNewPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="billing_interval">Billing interval</Label>
+              <Label htmlFor="billing_interval">{t("subscriptionForm.billingInterval")}</Label>
               <Input
                 id="billing_interval"
                 type="number"
@@ -108,16 +110,16 @@ export function SubscriptionNewPage() {
               <FieldError>{errors.billing_interval?.message}</FieldError>
             </div>
             <div>
-              <Label htmlFor="billing_unit">Billing unit</Label>
+              <Label htmlFor="billing_unit">{t("subscriptionForm.billingUnit")}</Label>
               <select
                 id="billing_unit"
                 className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm"
                 {...register("billing_unit")}
               >
-                <option value="day">day</option>
-                <option value="week">week</option>
-                <option value="month">month</option>
-                <option value="year">year</option>
+                <option value="day">{t("cycle.day")}</option>
+                <option value="week">{t("cycle.week")}</option>
+                <option value="month">{t("cycle.month")}</option>
+                <option value="year">{t("cycle.year")}</option>
               </select>
               <FieldError>{errors.billing_unit?.message}</FieldError>
             </div>
@@ -125,12 +127,12 @@ export function SubscriptionNewPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="start_date">Start date</Label>
+              <Label htmlFor="start_date">{t("subscriptionForm.startDate")}</Label>
               <Input id="start_date" type="date" {...register("start_date")} />
               <FieldError>{errors.start_date?.message}</FieldError>
             </div>
             <div>
-              <Label htmlFor="trial_end">Trial end (optional)</Label>
+              <Label htmlFor="trial_end">{t("subscriptionForm.trialEnd")}</Label>
               <Input id="trial_end" type="date" {...register("trial_end")} />
               <FieldError>{errors.trial_end?.message}</FieldError>
             </div>
@@ -138,24 +140,24 @@ export function SubscriptionNewPage() {
 
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="h-4 w-4" {...register("auto_renew")} />
-            Auto renew
+            {t("subscriptionForm.autoRenew")}
           </label>
 
           <div>
-            <Label htmlFor="notes">Notes (optional)</Label>
+            <Label htmlFor="notes">{t("subscriptionForm.notes")}</Label>
             <Input id="notes" {...register("notes")} />
           </div>
 
           <div className="mt-2 flex gap-2">
             <Button type="submit" disabled={isSubmitting || create.isPending}>
-              {create.isPending ? "Creating…" : "Create"}
+              {create.isPending ? t("subscriptionForm.creating") : t("subscriptionForm.create")}
             </Button>
             <Button
               type="button"
               variant="outline"
               onClick={() => void navigate({ to: "/subscriptions" })}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
           </div>
         </form>

@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 
 import { api, errorText } from "@/api/client";
 import { Button, Card, CardHeader } from "@/components/ui";
@@ -11,11 +12,12 @@ import {
 } from "@/components/money";
 
 export function SubscriptionDetailPage() {
+  const { t } = useTranslation();
   const { id } = useParams({ from: "/app/subscriptions/$id" });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["subscriptions", id],
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions/{id}", {
@@ -57,12 +59,12 @@ export function SubscriptionDetailPage() {
     },
   });
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (isLoading) return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
   if (isError) {
-    return <p className="text-sm text-destructive">Failed to load: {String(error)}</p>;
+    return <p className="text-sm text-destructive">{t("common.error")}</p>;
   }
   if (!data?.subscription) {
-    return <p className="text-sm text-muted-foreground">Subscription not found.</p>;
+    return <p className="text-sm text-muted-foreground">{t("common.notFound")}</p>;
   }
 
   const s = data.subscription;
@@ -92,7 +94,7 @@ export function SubscriptionDetailPage() {
                 disabled={transition.isPending}
                 onClick={() => transition.mutate("pause")}
               >
-                Pause
+                {t("subscriptionDetail.actions.pause")}
               </Button>
               <Button
                 size="sm"
@@ -100,7 +102,9 @@ export function SubscriptionDetailPage() {
                 disabled={transition.isPending || s.cancel_at_period_end}
                 onClick={() => transition.mutate("cancel")}
               >
-                {s.cancel_at_period_end ? "Cancels at period end" : "Cancel"}
+                {s.cancel_at_period_end
+                  ? t("subscriptionDetail.actions.cancelling")
+                  : t("subscriptionDetail.actions.cancel")}
               </Button>
               <Button
                 size="sm"
@@ -108,7 +112,7 @@ export function SubscriptionDetailPage() {
                 disabled={transition.isPending}
                 onClick={() => transition.mutate("renew")}
               >
-                Renew
+                {t("subscriptionDetail.actions.renew")}
               </Button>
             </>
           )}
@@ -119,7 +123,7 @@ export function SubscriptionDetailPage() {
               disabled={transition.isPending}
               onClick={() => transition.mutate("resume")}
             >
-              Resume
+              {t("subscriptionDetail.actions.resume")}
             </Button>
           )}
           <Button
@@ -127,10 +131,10 @@ export function SubscriptionDetailPage() {
             variant="destructive"
             disabled={archive.isPending}
             onClick={() => {
-              if (confirm(`Archive "${s.name}"?`)) archive.mutate();
+              if (confirm(t("common.confirmDelete", { name: s.name }))) archive.mutate();
             }}
           >
-            Archive
+            {t("subscriptionDetail.actions.archive")}
           </Button>
         </div>
       </div>
@@ -138,27 +142,31 @@ export function SubscriptionDetailPage() {
       {errText && <p className="text-sm text-destructive">{errText}</p>}
 
       <Card>
-        <CardHeader title="Billing" description="Amounts are exact decimals" />
+        <CardHeader title={t("subscriptionDetail.billing")} description={t("subscriptionDetail.billingDesc")} />
         {row("Amount", <MoneyDisplay amount={s.amount} currency={s.currency} className="font-medium" />)}
-        {row("Start date", <DateFormat date={s.start_date} />)}
-        {row("Current period", s.current_period_end ? (
+        {row(t("subscriptionDetail.startDate"), <DateFormat date={s.start_date} />)}
+        {row(t("subscriptionDetail.currentPeriod"), s.current_period_end ? (
           <>
             <DateFormat date={s.current_period_start} /> → <DateFormat date={s.current_period_end} />
           </>
         ) : "—")}
-        {row("Next billing", s.next_billing_date ? <DateFormat date={s.next_billing_date} /> : "—")}
-        {row("Trial end", s.trial_end ? <DateFormat date={s.trial_end} /> : "—")}
+        {row(t("subscriptionDetail.nextBilling"), s.next_billing_date ? <DateFormat date={s.next_billing_date} /> : t("subscriptions.none"))}
+        {row(t("subscriptionDetail.trialEnd"), s.trial_end ? <DateFormat date={s.trial_end} /> : t("subscriptions.none"))}
         {row(
-          "Auto renew",
-          s.auto_renew ? (s.cancel_at_period_end ? "yes, until period end" : "yes") : "no",
+          t("subscriptionDetail.autoRenew"),
+          s.auto_renew
+            ? s.cancel_at_period_end
+              ? t("subscriptionDetail.autoRenewUntilPeriodEnd")
+              : t("common.yes")
+            : t("common.no"),
         )}
       </Card>
 
       {(s.description || s.notes || s.website_url || s.management_url) && (
         <Card>
-          <CardHeader title="Details" />
-          {s.description && row("Description", s.description)}
-          {s.notes && row("Notes", s.notes)}
+          <CardHeader title={t("subscriptionDetail.details")} />
+          {s.description && row(t("subscriptionDetail.description"), s.description)}
+          {s.notes && row(t("subscriptionDetail.notes"), s.notes)}
           {s.website_url && (
             <div className="px-5 py-3">
               <a
@@ -167,7 +175,7 @@ export function SubscriptionDetailPage() {
                 rel="noreferrer"
                 className="text-sm underline underline-offset-4"
               >
-                Website ↗
+                {t("subscriptionDetail.website")} ↗
               </a>
             </div>
           )}
@@ -179,7 +187,7 @@ export function SubscriptionDetailPage() {
                 rel="noreferrer"
                 className="text-sm underline underline-offset-4"
               >
-                Manage subscription ↗
+                {t("subscriptionDetail.manage")} ↗
               </a>
             </div>
           )}

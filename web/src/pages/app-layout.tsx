@@ -1,9 +1,11 @@
 import { useEffect } from "react";
 import { Outlet, Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { CreditCard, LogOut } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { CreditCard, Languages, LogOut } from "lucide-react";
 
 import { useAuth } from "@/auth";
 import { Button } from "@/components/ui";
+import { setLanguage } from "@/i18n";
 
 const nav = [
   { to: "/subscriptions" as const, label: "Subscriptions", icon: CreditCard },
@@ -12,6 +14,7 @@ const nav = [
 ];
 
 export function AppLayout() {
+  const { t, i18n } = useTranslation();
   const { state, logout } = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -27,7 +30,7 @@ export function AppLayout() {
   if (state.status !== "authenticated") {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       </div>
     );
   }
@@ -52,7 +55,7 @@ export function AppLayout() {
               }`}
             >
               <item.icon className="h-4 w-4" aria-hidden />
-              {item.label}
+              {t("nav.subscriptions")}
             </Link>
           ))}
         </nav>
@@ -60,14 +63,26 @@ export function AppLayout() {
           <div className="mb-2 truncate px-1 text-sm" title={state.user.email}>
             {state.user.display_name || state.user.email}
           </div>
+          <div className="flex items-center justify-between gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="flex-1 justify-start gap-2"
+              onClick={() => void logout().then(() => navigate({ to: "/login" }))}
+            >
+              <LogOut className="h-4 w-4" aria-hidden />
+              {t("nav.signOut")}
+            </Button>
+          </div>
           <Button
             variant="ghost"
             size="sm"
-            className="w-full justify-start gap-2"
-            onClick={() => void logout().then(() => navigate({ to: "/login" }))}
+            className="mt-1 w-full justify-start gap-2"
+            aria-label={t("language.label")}
+            onClick={() => setLanguage(i18n.language === "zh" ? "en" : "zh")}
           >
-            <LogOut className="h-4 w-4" aria-hidden />
-            Sign out
+            <Languages className="h-4 w-4" aria-hidden />
+            {i18n.language === "zh" ? "English" : "中文"}
           </Button>
         </div>
       </aside>

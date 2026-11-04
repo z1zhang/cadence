@@ -4,6 +4,8 @@ import { z } from "zod";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { CreditCard } from "lucide-react";
 
+import { useTranslation } from "react-i18next";
+
 import { api, errorText, type User } from "@/api/client";
 import { useAuth } from "@/auth";
 import { Button, Card, FieldError, Input, Label } from "@/components/ui";
@@ -16,6 +18,7 @@ const loginSchema = z.object({
 type LoginForm = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
+  const { t } = useTranslation();
   const { setUser } = useAuth();
   const navigate = useNavigate({ from: "/login" });
   const {
@@ -44,22 +47,20 @@ export function LoginPage() {
       <Card className="w-full max-w-sm">
         <div className="flex flex-col items-center gap-2 px-6 pt-8">
           <CreditCard className="h-8 w-8" aria-hidden />
-          <h1 className="text-lg font-semibold">Welcome back</h1>
-          <p className="text-sm text-muted-foreground">
-            Sign in to your SubTrack workspace
-          </p>
+          <h1 className="text-lg font-semibold">{t('login.title')}</h1>
+          <p className="text-sm text-muted-foreground">{t('login.subtitle')}</p>
         </div>
         <form
           className="flex flex-col gap-4 px-6 pb-6 pt-6"
           onSubmit={(e) => void handleSubmit(onSubmit)(e)}
         >
           <div>
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="email">{t('login.email')}</Label>
             <Input id="email" type="email" autoComplete="email" {...register("email")} />
             <FieldError>{errors.email?.message}</FieldError>
           </div>
           <div>
-            <Label htmlFor="password">Password</Label>
+            <Label htmlFor="password">{t('login.password')}</Label>
             <Input
               id="password"
               type="password"
@@ -69,12 +70,12 @@ export function LoginPage() {
             <FieldError>{errors.password?.message}</FieldError>
           </div>
           <Button type="submit" disabled={isSubmitting} className="mt-2">
-            {isSubmitting ? "Signing in…" : "Sign in"}
+            {isSubmitting ? t('login.submitting') : t('login.submit')}
           </Button>
           <p className="text-center text-sm text-muted-foreground">
-            No account yet?{" "}
+            {t('login.noAccount')}{" "}
             <Link to="/register" className="font-medium underline underline-offset-4">
-              Create one
+              {t('login.createOne')}
             </Link>
           </p>
         </form>

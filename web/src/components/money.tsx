@@ -1,4 +1,5 @@
 import { formatDistanceToNow, format } from "date-fns";
+import { useTranslation } from "react-i18next";
 
 import { Badge } from "./ui";
 
@@ -35,16 +36,10 @@ export function DateFromNow({ date }: { date: string }) {
   return <>{formatDistanceToNow(new Date(date), { addSuffix: true })}</>;
 }
 
-const unitLabel: Record<string, string> = {
-  day: "daily",
-  week: "weekly",
-  month: "monthly",
-  year: "yearly",
-};
-
 export function BillingCycleBadge({ interval, unit }: { interval: number; unit: string }) {
+  const { t } = useTranslation();
   const label =
-    interval === 1 ? (unitLabel[unit] ?? unit) : `every ${interval} ${unit}s`;
+    interval === 1 ? t(`cycle.${unit}`) : t("cycle.every", { interval, unit: t(`cycle.${unit}`) });
   return <Badge tone="muted">{label}</Badge>;
 }
 
@@ -57,6 +52,7 @@ const statusTone: Record<string, "success" | "warning" | "default" | "muted" | "
 };
 
 export function SubscriptionStatusBadge({ status }: { status: string }) {
-  return <Badge tone={statusTone[status] ?? "default"}>{status}</Badge>;
+  const { t } = useTranslation();
+  return <Badge tone={statusTone[status] ?? "default"}>{t(`status.${status}`)}</Badge>;
 }
 
