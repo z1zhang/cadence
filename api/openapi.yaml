@@ -11,6 +11,7 @@ tags:
   - name: categories
   - name: payment-methods
   - name: subscriptions
+  - name: payments
 
 components:
   schemas:
@@ -138,6 +139,32 @@ components:
         next_billing_date:
           type: string
           description: Manual adjustment — resets the cycle anchor (v1.1).
+
+
+    Payment:
+      type: object
+      required: [id, workspace_id, record_type, amount, currency, paid_at, status]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        subscription_id: { type: [string, "null"], format: uuid }
+        record_type: { type: string, enum: [charge, refund] }
+        parent_payment_id: { type: [string, "null"], format: uuid }
+        amount: { type: string }
+        currency: { type: string }
+        paid_at: { type: string, format: date-time }
+        payment_method_id: { type: [string, "null"], format: uuid }
+        transaction_id: { type: [string, "null"] }
+        billing_period_start: { type: [string, "null"], format: date-time }
+        billing_period_end: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [confirmed, voided] }
+        notes: { type: string }
+        base_amount: { type: [string, "null"] }
+        base_currency: { type: [string, "null"] }
+        exchange_rate: { type: [string, "null"] }
+        voided_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
 
   securitySchemes:
     sessionCookie:
@@ -508,4 +535,116 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: Renewed, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /payments:
+    get:
+      tags: [payments]
+      summary: List payments (charges and refunds)
+      parameters:
+        - { name: subscription_id, in: query, schema: { type: string } }
+        - { name: record_type, in: query, schema: { type: string, enum: [charge, refund] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payments:
+                    type: array
+                    items: { $ref: "#/components/schemas/Payment" }
+                  total: { type: integer }
+    post:
+      tags: [payments]
+      summary: Record a charge (an actually-paid amount)
+      description: Financial fields are immutable after creation —
+        corrections void the record and create a new one (v1.1).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, currency, paid_at]
+              properties:
+                subscription_id: { type: string, format: uuid }
+                amount: { type: string }
+                currency: { type: string }
+                paid_at: { type: string }
+                payment_method_id: { type: string, format: uuid }
+                transaction_id: { type: string }
+                billing_period_start: { type: string }
+                billing_period_end: { type: string }
+                notes: { type: string }
+                exchange_rate:
+                  type: string
+                  description: Required when currency differs from the workspace base currency.
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { payment: { $ref: "#/components/schemas/Payment" } } } } } }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /payments/refunds:
+    post:
+      tags: [payments]
+      summary: Record a refund against a confirmed charge
+      description: The refund inherits the charge's currency and
+        exchange snapshot; total refunds cannot exceed the charge.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parent_payment_id, amount, paid_at]
+              properties:
+                parent_payment_id: { type: string, format: uuid }
+                amount: { type: string }
+                paid_at: { type: string }
+                notes: { type: string }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { payment: { $ref: "#/components/schemas/Payment" } } } } } }
+        "409": { description: Exceeds refundable remainder, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /payments/{id}:
+    get:
+      tags: [payments]
+      summary: Get a payment
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { payment: { $ref: "#/components/schemas/Payment" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    patch:
+      tags: [payments]
+      summary: Patch non-financial metadata only (amount/currency/paid_at are immutable)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notes: { type: string }
+                transaction_id: { type: [string, "null"] }
+                payment_method_id: { type: [string, "null"], format: uuid }
+                billing_period_start: { type: string }
+                billing_period_end: { type: string }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { payment: { $ref: "#/components/schemas/Payment" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [payments]
+      summary: Void a payment (soft delete; excluded from statistics)
+      description: A charge with confirmed refunds must have those voided first.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Voided }
+        "409": { description: Confirmed refunds exist, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

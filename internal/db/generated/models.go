@@ -34,6 +34,29 @@ type PaymentMethod struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type PaymentRecord struct {
+	ID                 pgtype.UUID
+	WorkspaceID        pgtype.UUID
+	SubscriptionID     pgtype.UUID
+	RecordType         string
+	ParentPaymentID    pgtype.UUID
+	Amount             decimal.Decimal
+	Currency           string
+	PaidAt             pgtype.Timestamptz
+	PaymentMethodID    pgtype.UUID
+	TransactionID      *string
+	BillingPeriodStart pgtype.Timestamptz
+	BillingPeriodEnd   pgtype.Timestamptz
+	Status             string
+	Notes              string
+	BaseAmount         pgtype.Numeric
+	BaseCurrency       *string
+	ExchangeRate       pgtype.Numeric
+	VoidedAt           pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
 type Session struct {
 	ID         pgtype.UUID
 	UserID     pgtype.UUID

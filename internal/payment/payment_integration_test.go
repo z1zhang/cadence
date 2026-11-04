@@ -1,0 +1,212 @@
+//go:build integration
+
+package payment_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"subtrack/internal/testsupport"
+)
+
+func createSubscription(t *testing.T, c *testsupport.Client, s *testsupport.Server) string {
+	t.Helper()
+	status, resp := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Payment Test Sub", "amount": "10.00", "currency": "USD",
+		"billing_interval": 1, "billing_unit": "month", "start_date": "2025-01-01",
+	}, nil)
+	require.Equal(t, 201, status, "body: %v", resp)
+	return resp["subscription"].(map[string]any)["id"].(string)
+}
+
+func createCharge(t *testing.T, c *testsupport.Client, s *testsupport.Server, subID string) map[string]any {
+	t.Helper()
+	status, resp := c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "289.00", "currency": "USD", "paid_at": "2025-01-31",
+	}, nil)
+	require.Equal(t, 201, status, "body: %v", resp)
+	return resp["payment"].(map[string]any)
+}
+
+// TestPaymentChargeLifecycle covers charge creation, the exchange
+// snapshot and metadata patching.
+func TestPaymentChargeLifecycle(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	subID := createSubscription(t, c, s)
+
+	p := createCharge(t, c, s, subID)
+	require.Equal(t, "charge", p["record_type"])
+	require.Equal(t, "289", p["amount"])
+	require.Equal(t, "USD", p["currency"])
+	// Same currency as base: snapshot rate is exactly 1.
+	require.Equal(t, "1", p["exchange_rate"])
+	require.Equal(t, "USD", p["base_currency"])
+	require.Equal(t, "289", p["base_amount"])
+	require.Equal(t, "confirmed", p["status"])
+
+	// Cross-currency charge requires a manual rate (v1.1).
+	status, resp := c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"amount": "100.00", "currency": "EUR", "paid_at": "2025-02-01",
+	}, nil)
+	require.Equal(t, 400, status, "cross-currency without rate: %v", resp)
+
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"amount": "100.00", "currency": "EUR", "paid_at": "2025-02-01",
+		"exchange_rate": "7.25",
+	}, nil)
+	require.Equal(t, 201, status, "body: %v", resp)
+	eur := resp["payment"].(map[string]any)
+	require.Equal(t, "7.25", eur["exchange_rate"])
+	require.Equal(t, "USD", eur["base_currency"])
+	require.Equal(t, "725", eur["base_amount"])
+
+	// Metadata PATCH works; financial fields have no patch path at all
+	// (the request schema simply rejects unknown fields).
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+p["id"].(string), map[string]any{
+		"notes": "paid via company card",
+	}, nil)
+	require.Equal(t, 200, status, "metadata patch: %v", resp)
+	require.Equal(t, "paid via company card", resp["payment"].(map[string]any)["notes"])
+
+	// Linking a foreign subscription fails validation.
+	other, _ := testsupport.RegisterUser(t, s)
+	otherSub := createSubscription(t, other, s)
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": otherSub, "amount": "5.00", "currency": "USD", "paid_at": "2025-03-01",
+	}, nil)
+	require.Equal(t, 400, status, "foreign subscription: %v", resp)
+}
+
+// TestPaymentRefundRules covers the v1.1 refund model.
+func TestPaymentRefundRules(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	subID := createSubscription(t, c, s)
+	charge := createCharge(t, c, s, subID)
+	chargeID := charge["id"].(string)
+
+	// Refund a part.
+	status, resp := c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": chargeID, "amount": "100.00", "paid_at": "2025-02-15",
+	}, nil)
+	require.Equal(t, 201, status, "body: %v", resp)
+	refund := resp["payment"].(map[string]any)
+	require.Equal(t, "refund", refund["record_type"])
+	require.Equal(t, "USD", refund["currency"])
+	// Refund inherits the charge's exchange snapshot.
+	require.Equal(t, "1", refund["exchange_rate"])
+	require.Equal(t, "100", refund["base_amount"])
+	require.Nil(t, refund["subscription_id"])
+
+	// Over-refunding the remainder is rejected: 289 - 100 = 189 left.
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": chargeID, "amount": "190.00", "paid_at": "2025-02-20",
+	}, nil)
+	require.Equal(t, 409, status, "over-refund: %v", resp)
+
+	// Refunding the exact remainder works.
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": chargeID, "amount": "189.00", "paid_at": "2025-02-25",
+	}, nil)
+	require.Equal(t, 201, status, "body: %v", resp)
+
+	// Now nothing is left.
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": chargeID, "amount": "0.01", "paid_at": "2025-02-26",
+	}, nil)
+	require.Equal(t, 409, status, "fully refunded: %v", resp)
+
+	// A refund cannot be refunded.
+	refundID := refund["id"].(string)
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": refundID, "amount": "1.00", "paid_at": "2025-03-01",
+	}, nil)
+	require.Equal(t, 400, status, "refund of refund: %v", resp)
+
+	// Voiding a charge with confirmed refunds is refused.
+	status, resp = c.Do("DELETE", s.URL+"/api/v1/payments/"+chargeID, nil, nil)
+	require.Equal(t, 409, status, "void charge with refunds: %v", resp)
+}
+
+// TestPaymentVoid covers the void (soft delete) path.
+func TestPaymentVoid(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	subID := createSubscription(t, c, s)
+
+	charge := createCharge(t, c, s, subID)
+	id := charge["id"].(string)
+
+	// List includes it.
+	status, resp := c.Do("GET", s.URL+"/api/v1/payments", nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 1, int(resp["total"].(float64)))
+
+	// Void removes it from list and detail.
+	status, resp = c.Do("DELETE", s.URL+"/api/v1/payments/"+id, nil, nil)
+	require.Equal(t, 200, status, "void: %v", resp)
+	status, resp = c.Do("GET", s.URL+"/api/v1/payments/"+id, nil, nil)
+	require.Equal(t, 404, status, "voided detail: %v", resp)
+	status, resp = c.Do("GET", s.URL+"/api/v1/payments", nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 0, int(resp["total"].(float64)))
+
+	// Double void -> 404.
+	status, _ = c.Do("DELETE", s.URL+"/api/v1/payments/"+id, nil, nil)
+	require.Equal(t, 404, status)
+}
+
+// TestPaymentListFilteringAndIsolation covers list conventions and the
+// §11 top-priority isolation requirement.
+func TestPaymentListFilteringAndIsolation(t *testing.T) {
+	s := testsupport.NewServer(t)
+	alice, _ := testsupport.RegisterUser(t, s)
+	subA := createSubscription(t, alice, s)
+	pa := createCharge(t, alice, s, subA)
+
+	// Bob never reaches Alice's payment.
+	bob, _ := testsupport.RegisterUser(t, s)
+	status, resp := bob.Do("GET", s.URL+"/api/v1/payments/"+pa["id"].(string), nil, nil)
+	require.Equal(t, 404, status, "foreign GET: %v", resp)
+	status, resp = bob.Do("PATCH", s.URL+"/api/v1/payments/"+pa["id"].(string), map[string]any{"notes": "hax"}, nil)
+	require.Equal(t, 404, status, "foreign PATCH: %v", resp)
+	status, resp = bob.Do("DELETE", s.URL+"/api/v1/payments/"+pa["id"].(string), nil, nil)
+	require.Equal(t, 404, status, "foreign DELETE: %v", resp)
+	status, resp = bob.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": pa["id"].(string), "amount": "1.00", "paid_at": "2025-03-01",
+	}, nil)
+	require.Equal(t, 404, status, "foreign refund: %v", resp)
+	status, resp = bob.Do("GET", s.URL+"/api/v1/payments", nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 0, int(resp["total"].(float64)))
+
+	// Alice's list filters by subscription and record_type.
+	status, resp = alice.Do("GET", s.URL+"/api/v1/payments?subscription_id="+subA, nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 1, int(resp["total"].(float64)))
+
+	status, resp = alice.Do("GET", s.URL+"/api/v1/payments?record_type=refund", nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 0, int(resp["total"].(float64)))
+
+	status, resp = alice.Do("GET", s.URL+"/api/v1/payments?record_type=bogus", nil, nil)
+	require.Equal(t, 400, status, "bad record_type: %v", resp)
+
+	// Validation errors.
+	status, resp = alice.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"amount": "0", "currency": "USD", "paid_at": "2025-01-01",
+	}, nil)
+	require.Equal(t, 400, status, "zero amount: %v", resp)
+
+	status, resp = alice.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"amount": "5.00", "currency": "usd1", "paid_at": "2025-01-01",
+	}, nil)
+	require.Equal(t, 400, status, "bad currency: %v", resp)
+
+	status, resp = alice.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"amount": "5.00", "currency": "USD", "paid_at": "not-a-date",
+	}, nil)
+	require.Equal(t, 400, status, "bad paid_at: %v", resp)
+}

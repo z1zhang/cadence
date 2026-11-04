@@ -59,4 +59,11 @@ Request → RequestID → RealIP → logging → Recoverer
       end-to-end smoke: register -> create (period clamp) -> pause/
       resume -> list -> 401 unauth.
 - [ ] Task 10 remainder: categories / payment-methods pages, edit form
-- [ ] Task 11+: payment records, dashboard, currency, reminders
+- [x] Task 11: payment records — migration 0003 (charge/refund,
+      parent_payment_id, exchange snapshot, composite FKs incl.
+      self-reference, RESTRICT on subscription), immutable financial
+      core (metadata-only PATCH), void semantics (charges with
+      confirmed refunds refused), refund ≤ refundable remainder,
+      cross-currency charges require a manual rate (v1). OpenAPI
+      /payments added; 4 integration test groups green.
+- [ ] Task 12+: dashboard, currency, reminders, import/export

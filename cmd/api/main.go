@@ -15,6 +15,7 @@ import (
 
 	"subtrack/internal/category"
 	"subtrack/internal/identity"
+	"subtrack/internal/payment"
 	"subtrack/internal/paymentmethod"
 	"subtrack/internal/platform/config"
 	"subtrack/internal/platform/database"
@@ -68,6 +69,7 @@ func run() error {
 	categoryHandler := category.NewHandler(category.NewService(pool), log)
 	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
 	subscriptionHandler := subscription.NewHandler(subscription.NewService(pool), log)
+	paymentHandler := payment.NewHandler(payment.NewService(pool), log)
 
 	srv := httpserver.New(cfg.HTTP, log, database.Health(pool), func(r chi.Router) {
 		r.Route("/api/v1", func(r chi.Router) {
@@ -81,6 +83,7 @@ func run() error {
 				categoryHandler.Routes(r)
 				paymentMethodHandler.Routes(r)
 				subscriptionHandler.Routes(r)
+				paymentHandler.Routes(r)
 			})
 		})
 	})
