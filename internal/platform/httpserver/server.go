@@ -19,12 +19,16 @@ import (
 // Set by main once the database pool exists.
 type HealthChecker func() error
 
-// New builds the HTTP server. Domain routes are mounted by main
-// via Router().
-func New(cfg config.HTTP, log *slog.Logger) *http.Server {
+// MountFunc receives the root router and mounts domain routes (e.g.
+// /api/v1/...). main passes it here so this package stays domain-free.
+type MountFunc func(chi.Router)
+
+// New builds the HTTP server with platform middleware, /healthz and the
+// domain routes from mount.
+func New(cfg config.HTTP, log *slog.Logger, health HealthChecker, mount MountFunc) *http.Server {
 	return &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           Router(cfg, log, nil),
+		Handler:           Router(cfg, log, health, mount),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -33,7 +37,7 @@ func New(cfg config.HTTP, log *slog.Logger) *http.Server {
 }
 
 // Router returns the fully-wired root router.
-func Router(cfg config.HTTP, log *slog.Logger, health HealthChecker) http.Handler {
+func Router(cfg config.HTTP, log *slog.Logger, health HealthChecker, mount MountFunc) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
@@ -42,6 +46,10 @@ func Router(cfg config.HTTP, log *slog.Logger, health HealthChecker) http.Handle
 	r.Use(middleware.Recoverer)
 
 	r.Get("/healthz", healthz(health))
+
+	if mount != nil {
+		mount(r)
+	}
 
 	return r
 }
