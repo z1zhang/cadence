@@ -12,6 +12,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,6 +52,10 @@ func FromContext(ctx context.Context) (Authorized, bool) {
 	auth, ok := ctx.Value(authKey).(Authorized)
 	return auth, ok
 }
+
+// ErrNoScope reports a missing workspace scope — a wiring error, not a
+// client error.
+var ErrNoScope = errors.New("no workspace scope in request context")
 
 // Roles (plan §3.1; only owner exists in the Personal Edition).
 const (

@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"subtrack/internal/analytics"
 	"subtrack/internal/category"
 	"subtrack/internal/identity"
 	"subtrack/internal/payment"
@@ -72,6 +73,7 @@ func NewServer(t *testing.T) *Server {
 	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
 	subscriptionHandler := subscription.NewHandler(subscription.NewService(pool), log)
 	paymentHandler := payment.NewHandler(payment.NewService(pool), log)
+	analyticsHandler := analytics.NewHandler(analytics.NewService(pool), log)
 
 	srv := httptest.NewServer(httpserver.Router(config.HTTP{}, log, nil, func(r chi.Router) {
 		r.Route("/api/v1", func(r chi.Router) {
@@ -84,6 +86,7 @@ func NewServer(t *testing.T) *Server {
 				paymentMethodHandler.Routes(r)
 				subscriptionHandler.Routes(r)
 				paymentHandler.Routes(r)
+				analyticsHandler.Routes(r)
 			})
 		})
 	}))

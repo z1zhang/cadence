@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"subtrack/internal/analytics"
 	"subtrack/internal/category"
 	"subtrack/internal/identity"
 	"subtrack/internal/payment"
@@ -70,6 +71,7 @@ func run() error {
 	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
 	subscriptionHandler := subscription.NewHandler(subscription.NewService(pool), log)
 	paymentHandler := payment.NewHandler(payment.NewService(pool), log)
+	analyticsHandler := analytics.NewHandler(analytics.NewService(pool), log)
 
 	srv := httpserver.New(cfg.HTTP, log, database.Health(pool), func(r chi.Router) {
 		r.Route("/api/v1", func(r chi.Router) {
@@ -84,6 +86,7 @@ func run() error {
 				paymentMethodHandler.Routes(r)
 				subscriptionHandler.Routes(r)
 				paymentHandler.Routes(r)
+				analyticsHandler.Routes(r)
 			})
 		})
 	})
