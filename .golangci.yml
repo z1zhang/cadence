@@ -1,0 +1,21 @@
+version: "2"
+
+linters:
+  # standard = errcheck, govet, ineffassign, staticcheck, unused
+  # (+ golangci-lint defaults incl. copyloopvar, misspell)
+  default: standard
+  enable:
+    - unconvert
+    - gocritic
+  settings:
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+      disabled-checks:
+        - hugeParam # domain structs are passed by value deliberately in this codebase
+
+formatters:
+  enable:
+    - gofmt
