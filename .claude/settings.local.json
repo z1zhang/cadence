@@ -4,7 +4,9 @@
       "Bash(netstat *)",
       "Bash(powershell -Command \"\\(Get-Process -Id 25440\\).ProcessName\" 2>/dev/null; curl -s -o /dev/null -w \"%{http_code}\" --connect-timeout 5 -x http://127.0.0.1:7897 https://proxy.golang.org/github.com/golang.org/x/crypto/@v/list 2>&1 | head -2; echo; curl -s -o /dev/null -w \"%{http_code}\" --connect-timeout 5 -x http://127.0.0.1:7890 https://www.google.com 2>&1 | head -2)",
       "Bash(curl *)",
-      "Bash(export HTTPS_PROXY=http://127.0.0.1:7897 https_proxy=http://127.0.0.1:7897)"
+      "Bash(export HTTPS_PROXY=http://127.0.0.1:7897 https_proxy=http://127.0.0.1:7897)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
     ]
   }
 }
