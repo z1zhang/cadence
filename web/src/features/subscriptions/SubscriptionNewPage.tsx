@@ -1,13 +1,13 @@
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import { api, errorText } from "@/api/client";
-import { PageHeader, PageHeaderContent } from "@/components/page-header";
+import { api, errorText } from "@/lib/api-client";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -45,7 +45,7 @@ const units = ["day", "week", "month", "year"] as const;
 
 export function SubscriptionNewPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate({ from: "/subscriptions/new" });
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const {
@@ -72,7 +72,7 @@ export function SubscriptionNewPage() {
     onSuccess: () => {
       toast.success(t("toast.subscriptionCreated"));
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
-      void navigate({ to: "/subscriptions" });
+      void navigate("/subscriptions");
     },
     onError: (err) => {
       setError("root", { message: errorText(err) });
@@ -89,12 +89,10 @@ export function SubscriptionNewPage() {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <PageHeader>
-        <PageHeaderContent
-          title={t("subscriptionForm.title")}
-          description={t("subscriptionForm.subtitle")}
-        />
-      </PageHeader>
+      <PageHeader
+        title={t("subscriptionForm.title")}
+        description={t("subscriptionForm.subtitle")}
+      />
 
       <Card>
         <CardContent>
@@ -211,7 +209,7 @@ export function SubscriptionNewPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => void navigate({ to: "/subscriptions" })}
+                onClick={() => void navigate("/subscriptions")}
               >
                 {t("common.cancel")}
               </Button>
@@ -222,3 +220,5 @@ export function SubscriptionNewPage() {
     </div>
   );
 }
+
+export const Component = SubscriptionNewPage;

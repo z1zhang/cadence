@@ -10,7 +10,10 @@
     "total": "{{count}} total",
     "yes": "yes",
     "no": "no",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "retry": "Retry",
+    "refresh": "Refresh",
+    "collapse": "Collapse"
   },
   "nav": {
     "subscriptions": "Subscriptions",
@@ -141,5 +144,12 @@
     "cancel": "Will cancel at period end",
     "renew": "Renewed for one more cycle",
     "archived": "Subscription archived"
+  },
+  "pagination": {
+    "range": "{{start}}-{{end}} / {{total}}",
+    "size": "Rows per page",
+    "page": "page",
+    "prev": "Previous page",
+    "next": "Next page"
   }
 }

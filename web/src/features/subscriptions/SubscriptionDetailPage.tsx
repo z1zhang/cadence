@@ -1,19 +1,19 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ArchiveIcon, ExternalLinkIcon } from "lucide-react";
 
-import { api, errorText } from "@/api/client";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { api, errorText } from "@/lib/api-client";
+import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import {
   BillingCycleBadge,
   DateFormat,
   MoneyDisplay,
-  SubscriptionStatusBadge,
-} from "@/components/money";
-import { PageHeader, PageHeaderContent } from "@/components/page-header";
+} from "@/components/data-display/money";
+import { SubscriptionStatusBadge } from "@/components/data-display/StatusBadge";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -21,7 +21,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export function SubscriptionDetailPage() {
   const { t } = useTranslation();
-  const { id } = useParams({ from: "/app/subscriptions/$id" });
+  const { id } = useParams();
+  // Route is /subscriptions/:id — id is always present here.
+  const subId = id ?? "";
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -30,7 +32,7 @@ export function SubscriptionDetailPage() {
     queryKey: ["subscriptions", id],
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions/{id}", {
-        params: { path: { id } },
+        params: { path: { id: subId } },
       });
       if (error) throw error;
       return data;
@@ -43,7 +45,7 @@ export function SubscriptionDetailPage() {
 
   const transition = useMutation({
     mutationFn: async (action: "pause" | "resume" | "cancel" | "renew") => {
-      const params = { params: { path: { id } } };
+      const params = { params: { path: { id: subId } } };
       const call = {
         pause: () => api.POST("/subscriptions/{id}/pause", params),
         resume: () => api.POST("/subscriptions/{id}/resume", params),
@@ -64,14 +66,14 @@ export function SubscriptionDetailPage() {
   const archive = useMutation({
     mutationFn: async () => {
       const { error } = await api.DELETE("/subscriptions/{id}", {
-        params: { path: { id } },
+        params: { path: { id: subId } },
       });
       if (error) throw error;
     },
     onSuccess: () => {
       invalidate();
       toast.success(t("toast.archived"));
-      void navigate({ to: "/subscriptions" });
+      void navigate("/subscriptions");
     },
     onError: (err) => toast.error(errorText(err)),
   });
@@ -100,69 +102,69 @@ export function SubscriptionDetailPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader>
-        <PageHeaderContent
-          title={
-            <span className="flex flex-wrap items-center gap-3">
-              {s.name}
-              <SubscriptionStatusBadge status={s.status} />
-              <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
-            </span>
-          }
-          description={s.description || undefined}
-        />
-        <div className="flex flex-wrap gap-2">
-          {live && (
-            <>
+      <PageHeader
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            {s.name}
+            <SubscriptionStatusBadge status={s.status} />
+            <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
+          </span>
+        }
+        description={s.description || undefined}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {live && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={transition.isPending}
+                  onClick={() => transition.mutate("pause")}
+                >
+                  {t("subscriptionDetail.actions.pause")}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={transition.isPending || s.cancel_at_period_end}
+                  onClick={() => transition.mutate("cancel")}
+                >
+                  {s.cancel_at_period_end
+                    ? t("subscriptionDetail.actions.cancelling")
+                    : t("subscriptionDetail.actions.cancel")}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={transition.isPending}
+                  onClick={() => transition.mutate("renew")}
+                >
+                  {t("subscriptionDetail.actions.renew")}
+                </Button>
+              </>
+            )}
+            {s.status === "paused" && (
               <Button
                 variant="outline"
                 size="sm"
                 disabled={transition.isPending}
-                onClick={() => transition.mutate("pause")}
+                onClick={() => transition.mutate("resume")}
               >
-                {t("subscriptionDetail.actions.pause")}
+                {t("subscriptionDetail.actions.resume")}
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={transition.isPending || s.cancel_at_period_end}
-                onClick={() => transition.mutate("cancel")}
-              >
-                {s.cancel_at_period_end
-                  ? t("subscriptionDetail.actions.cancelling")
-                  : t("subscriptionDetail.actions.cancel")}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={transition.isPending}
-                onClick={() => transition.mutate("renew")}
-              >
-                {t("subscriptionDetail.actions.renew")}
-              </Button>
-            </>
-          )}
-          {s.status === "paused" && (
+            )}
             <Button
-              variant="outline"
+              variant="destructive"
               size="sm"
-              disabled={transition.isPending}
-              onClick={() => transition.mutate("resume")}
+              disabled={archive.isPending}
+              onClick={() => setConfirmArchive(true)}
             >
-              {t("subscriptionDetail.actions.resume")}
+              <ArchiveIcon aria-hidden />
+              {t("subscriptionDetail.actions.archive")}
             </Button>
-          )}
-          <Button
-            variant="destructive"
-            size="sm"
-            disabled={archive.isPending}
-            onClick={() => setConfirmArchive(true)}
-          >
-            <ArchiveIcon aria-hidden />
-            {t("subscriptionDetail.actions.archive")}
-          </Button>
-        </div>
-      </PageHeader>
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
@@ -261,3 +263,5 @@ export function SubscriptionDetailPage() {
     </div>
   );
 }
+
+export const Component = SubscriptionDetailPage;

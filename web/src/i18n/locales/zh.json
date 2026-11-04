@@ -10,7 +10,10 @@
     "total": "共 {{count}} 条",
     "yes": "是",
     "no": "否",
-    "confirm": "确认"
+    "confirm": "确认",
+    "retry": "重试",
+    "refresh": "刷新",
+    "collapse": "折叠"
   },
   "nav": {
     "subscriptions": "订阅",
@@ -141,5 +144,12 @@
     "cancel": "将在本期结束后取消",
     "renew": "已续费一个周期",
     "archived": "订阅已归档"
+  },
+  "pagination": {
+    "range": "{{start}}-{{end}} / 共 {{total}}",
+    "size": "每页条数",
+    "page": "页",
+    "prev": "上一页",
+    "next": "下一页"
   }
 }

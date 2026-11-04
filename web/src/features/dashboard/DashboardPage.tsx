@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangleIcon,
@@ -9,12 +9,12 @@ import {
   WalletIcon,
 } from "lucide-react";
 
-import { api } from "@/api/client";
-import { EmptyState } from "@/components/empty-state";
-import { MoneyDisplay, DateFormat } from "@/components/money";
-import { MonthChart } from "@/components/month-chart";
-import { PageHeader, PageHeaderContent } from "@/components/page-header";
-import { StatCard } from "@/components/stat-card";
+import { api } from "@/lib/api-client";
+import { EmptyState } from "@/components/feedback/EmptyState";
+import { MoneyDisplay, DateFormat } from "@/components/data-display/money";
+import { MonthChart } from "@/components/data-display/MonthChart";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { StatCard } from "@/components/data-display/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -68,7 +68,7 @@ export function DashboardPage() {
         params: { query: { sort_by: "next_billing_date", page_size: 5 } },
       });
       if (error) throw error;
-      return data;
+      return data as NonNullable<typeof data>;
     },
   });
 
@@ -89,12 +89,10 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader>
-        <PageHeaderContent
-          title={t("dashboard.title")}
-          description={t("dashboard.subtitle")}
-        />
-      </PageHeader>
+      <PageHeader
+        title={t("dashboard.title")}
+        description={t("dashboard.subtitle")}
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -180,8 +178,7 @@ export function DashboardPage() {
                 {upcomingItems.map((s) => (
                   <Link
                     key={s.id}
-                    to="/subscriptions/$id"
-                    params={{ id: s.id }}
+                    to={`/subscriptions/${s.id}`}
                     className="hover:bg-accent flex items-center justify-between border-b px-6 py-2.5 text-sm last:border-0"
                   >
                     <span className="font-medium">{s.name}</span>
@@ -231,3 +228,5 @@ export function DashboardPage() {
     </div>
   );
 }
+
+export const Component = DashboardPage;

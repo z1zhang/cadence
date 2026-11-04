@@ -1,5 +1,5 @@
 import createClient from "openapi-fetch";
-import type { paths } from "./schema";
+import type { paths } from "@/api/schema";
 
 // Session cookies are same-origin; the CSRF header is required on all
 // writes (plan §5.5 v1.1).

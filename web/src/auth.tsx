@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, type User } from "@/api/client";
+import { api, type User } from "@/lib/api-client";
 
 type AuthState =
   | { status: "loading" }

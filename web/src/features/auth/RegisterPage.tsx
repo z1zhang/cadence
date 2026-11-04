@@ -1,11 +1,11 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { CreditCardIcon } from "lucide-react";
 
-import { api, errorText, type User } from "@/api/client";
+import { api, errorText, type User } from "@/lib/api-client";
 import { useAuth } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +23,7 @@ type RegisterForm = z.infer<typeof registerSchema>;
 export function RegisterPage() {
   const { t } = useTranslation();
   const { setUser } = useAuth();
-  const navigate = useNavigate({ from: "/register" });
+  const navigate = useNavigate();
   const {
     register,
     handleSubmit,
@@ -38,11 +38,11 @@ export function RegisterPage() {
       return;
     }
     setUser(data.user as User);
-    void navigate({ to: "/overview" });
+    void navigate("/overview", { replace: true });
   };
 
   return (
-    <main className="bg-muted/40 flex min-h-screen items-center justify-center p-4">
+    <main className="bg-muted/40 flex min-h-dvh items-center justify-center p-4">
       <Card className="w-full max-w-sm gap-4">
         <CardHeader className="items-center text-center">
           <div className="bg-primary text-primary-foreground mx-auto mb-2 flex size-10 items-center justify-center rounded-lg">
@@ -60,9 +60,7 @@ export function RegisterPage() {
             <div className="flex flex-col gap-2">
               <Label htmlFor="email">{t("register.email")}</Label>
               <Input id="email" type="email" autoComplete="email" {...register("email")} />
-              {errors.email && (
-                <p className="text-destructive text-sm">{errors.email.message}</p>
-              )}
+              {errors.email && <p className="text-destructive text-sm">{errors.email.message}</p>}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="password">{t("register.password")}</Label>
@@ -70,11 +68,10 @@ export function RegisterPage() {
                 id="password"
                 type="password"
                 autoComplete="new-password"
+                aria-invalid={!!errors.password}
                 {...register("password")}
               />
-              {errors.password && (
-                <p className="text-destructive text-sm">{errors.password.message}</p>
-              )}
+              {errors.password && <p className="text-destructive text-sm">{errors.password.message}</p>}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="display_name">{t("register.displayName")}</Label>
@@ -95,3 +92,5 @@ export function RegisterPage() {
     </main>
   );
 }
+
+export const Component = RegisterPage;

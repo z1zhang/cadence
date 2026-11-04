@@ -1,11 +1,11 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { CreditCardIcon } from "lucide-react";
 
-import { api, errorText, type User } from "@/api/client";
+import { api, errorText, type User } from "@/lib/api-client";
 import { useAuth } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,7 +22,8 @@ type LoginForm = z.infer<typeof loginSchema>;
 export function LoginPage() {
   const { t } = useTranslation();
   const { setUser } = useAuth();
-  const navigate = useNavigate({ from: "/login" });
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
   const {
     register,
     handleSubmit,
@@ -39,11 +40,14 @@ export function LoginPage() {
       return;
     }
     setUser(data.user as User);
-    void navigate({ to: "/overview" });
+    const redirect = params.get("redirect");
+    void navigate(redirect && redirect.startsWith("/") ? redirect : "/overview", {
+      replace: true,
+    });
   };
 
   return (
-    <main className="bg-muted/40 flex min-h-screen items-center justify-center p-4">
+    <main className="bg-muted/40 flex min-h-dvh items-center justify-center p-4">
       <Card className="w-full max-w-sm gap-4">
         <CardHeader className="items-center text-center">
           <div className="bg-primary text-primary-foreground mx-auto mb-2 flex size-10 items-center justify-center rounded-lg">
@@ -66,9 +70,7 @@ export function LoginPage() {
                 aria-invalid={!!errors.email}
                 {...register("email")}
               />
-              {errors.email && (
-                <p className="text-destructive text-sm">{errors.email.message}</p>
-              )}
+              {errors.email && <p className="text-destructive text-sm">{errors.email.message}</p>}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="password">{t("login.password")}</Label>
@@ -79,9 +81,7 @@ export function LoginPage() {
                 aria-invalid={!!errors.password}
                 {...register("password")}
               />
-              {errors.password && (
-                <p className="text-destructive text-sm">{errors.password.message}</p>
-              )}
+              {errors.password && <p className="text-destructive text-sm">{errors.password.message}</p>}
             </div>
             <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
               {isSubmitting ? t("login.submitting") : t("login.submit")}
@@ -98,3 +98,5 @@ export function LoginPage() {
     </main>
   );
 }
+
+export const Component = LoginPage;
