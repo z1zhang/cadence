@@ -30,6 +30,7 @@ import (
 	"subtrack/internal/platform/config"
 	"subtrack/internal/platform/httpserver"
 	"subtrack/internal/platform/security"
+	"subtrack/internal/subscription"
 	"subtrack/internal/workspace"
 )
 
@@ -68,6 +69,7 @@ func NewServer(t *testing.T) *Server {
 	wsHandler := workspace.NewHandler(workspace.NewService(workspace.NewRepository(pool)), log)
 	categoryHandler := category.NewHandler(category.NewService(pool), log)
 	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
+	subscriptionHandler := subscription.NewHandler(subscription.NewService(pool), log)
 
 	srv := httptest.NewServer(httpserver.Router(config.HTTP{}, log, nil, func(r chi.Router) {
 		r.Route("/api/v1", func(r chi.Router) {
@@ -78,6 +80,7 @@ func NewServer(t *testing.T) *Server {
 				wsHandler.Routes(r)
 				categoryHandler.Routes(r)
 				paymentMethodHandler.Routes(r)
+				subscriptionHandler.Routes(r)
 			})
 		})
 	}))

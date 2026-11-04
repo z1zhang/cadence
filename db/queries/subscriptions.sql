@@ -6,41 +6,26 @@ INSERT INTO subscriptions (
     workspace_id, name, logo_url, website_url, management_url, description,
     category_id, payment_method_id, amount, currency,
     billing_interval, billing_unit,
-    start_date, current_period_start, current_period_end, next_billing_date,
+    start_date, anchor_date, current_period_start, current_period_end, next_billing_date,
     trial_end, auto_renew, cancel_at_period_end,
     status, notes
 ) VALUES (
     $1, $2, $3, $4, $5, $6,
     $7, $8, $9, $10,
     $11, $12,
-    $13, $14, $15, $16,
-    $17, $18, $19,
-    $20, $21
+    $13, $14, $15, $16, $17,
+    $18, $19, $20,
+    $21, $22
 )
-RETURNING id, workspace_id, name, logo_url, website_url, management_url, description,
-          category_id, payment_method_id, amount, currency,
-          billing_interval, billing_unit,
-          start_date, current_period_start, current_period_end, next_billing_date,
-          trial_end, auto_renew, cancel_at_period_end,
-          status, notes, deleted_at, created_at, updated_at;
+RETURNING *;
 
 -- name: GetSubscription :one
-SELECT id, workspace_id, name, logo_url, website_url, management_url, description,
-       category_id, payment_method_id, amount, currency,
-       billing_interval, billing_unit,
-       start_date, current_period_start, current_period_end, next_billing_date,
-       trial_end, auto_renew, cancel_at_period_end,
-       status, notes, deleted_at, created_at, updated_at
+SELECT *
 FROM subscriptions
 WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL;
 
 -- name: ListSubscriptions :many
-SELECT id, workspace_id, name, logo_url, website_url, management_url, description,
-       category_id, payment_method_id, amount, currency,
-       billing_interval, billing_unit,
-       start_date, current_period_start, current_period_end, next_billing_date,
-       trial_end, auto_renew, cancel_at_period_end,
-       status, notes, deleted_at, created_at, updated_at
+SELECT *
 FROM subscriptions
 WHERE workspace_id = $1
   AND deleted_at IS NULL
@@ -85,6 +70,7 @@ WHERE id = sqlc.arg('id') AND workspace_id = sqlc.arg('workspace_id');
 
 -- name: SetSubscriptionPeriod :exec
 UPDATE subscriptions SET
+    anchor_date = sqlc.arg('anchor_date'),
     current_period_start = sqlc.arg('period_start'),
     current_period_end = sqlc.arg('period_end'),
     next_billing_date = sqlc.arg('next_billing_date'),
@@ -93,7 +79,7 @@ UPDATE subscriptions SET
     updated_at = now()
 WHERE id = sqlc.arg('id') AND workspace_id = sqlc.arg('workspace_id');
 
--- name: ArchiveSubscription :exec
+-- name: ArchiveSubscription :execrows
 UPDATE subscriptions SET
     deleted_at = now(),
     status = 'cancelled',

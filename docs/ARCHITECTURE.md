@@ -44,7 +44,11 @@ Request → RequestID → RealIP → logging → Recoverer
 - [x] Task 7 core: pkg/recurrence + pkg/money (full table-driven tests)
 - [x] Task 4+5: auth (register/login/logout/change-password), session
       middleware, CSRF, rate limiting, personal workspace bootstrap
-- [ ] Task 5 remainder: workspace authorization context for business routes
-- [ ] Task 6: categories / payment methods API
-- [ ] Task 8: subscription domain + API
+- [x] Task 5: workspace authorization context (X-Workspace-ID verified
+      server-side; personal workspace auto-resolved)
+- [x] Task 6: categories / payment methods API (partial-patch CRUD)
+- [x] Task 8: subscription domain + API (period math via recurrence,
+      anchor_date column for manual resets, pause/resume/cancel/renew,
+      list filter/sort/paginate)
 - [ ] Task 9–10: React app
+- [ ] Task 11+: payment records, dashboard, currency, reminders

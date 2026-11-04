@@ -12,7 +12,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-const archiveSubscription = `-- name: ArchiveSubscription :exec
+const archiveSubscription = `-- name: ArchiveSubscription :execrows
 UPDATE subscriptions SET
     deleted_at = now(),
     status = 'cancelled',
@@ -25,9 +25,12 @@ type ArchiveSubscriptionParams struct {
 	WorkspaceID pgtype.UUID
 }
 
-func (q *Queries) ArchiveSubscription(ctx context.Context, arg ArchiveSubscriptionParams) error {
-	_, err := q.db.Exec(ctx, archiveSubscription, arg.ID, arg.WorkspaceID)
-	return err
+func (q *Queries) ArchiveSubscription(ctx context.Context, arg ArchiveSubscriptionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, archiveSubscription, arg.ID, arg.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const countSubscriptions = `-- name: CountSubscriptions :one
@@ -56,23 +59,18 @@ INSERT INTO subscriptions (
     workspace_id, name, logo_url, website_url, management_url, description,
     category_id, payment_method_id, amount, currency,
     billing_interval, billing_unit,
-    start_date, current_period_start, current_period_end, next_billing_date,
+    start_date, anchor_date, current_period_start, current_period_end, next_billing_date,
     trial_end, auto_renew, cancel_at_period_end,
     status, notes
 ) VALUES (
     $1, $2, $3, $4, $5, $6,
     $7, $8, $9, $10,
     $11, $12,
-    $13, $14, $15, $16,
-    $17, $18, $19,
-    $20, $21
+    $13, $14, $15, $16, $17,
+    $18, $19, $20,
+    $21, $22
 )
-RETURNING id, workspace_id, name, logo_url, website_url, management_url, description,
-          category_id, payment_method_id, amount, currency,
-          billing_interval, billing_unit,
-          start_date, current_period_start, current_period_end, next_billing_date,
-          trial_end, auto_renew, cancel_at_period_end,
-          status, notes, deleted_at, created_at, updated_at
+RETURNING id, workspace_id, name, logo_url, website_url, management_url, description, category_id, payment_method_id, amount, currency, billing_interval, billing_unit, start_date, current_period_start, current_period_end, next_billing_date, trial_end, auto_renew, cancel_at_period_end, status, notes, deleted_at, created_at, updated_at, anchor_date
 `
 
 type CreateSubscriptionParams struct {
@@ -89,6 +87,7 @@ type CreateSubscriptionParams struct {
 	BillingInterval    int32
 	BillingUnit        string
 	StartDate          pgtype.Timestamptz
+	AnchorDate         pgtype.Timestamptz
 	CurrentPeriodStart pgtype.Timestamptz
 	CurrentPeriodEnd   pgtype.Timestamptz
 	NextBillingDate    pgtype.Timestamptz
@@ -116,6 +115,7 @@ func (q *Queries) CreateSubscription(ctx context.Context, arg CreateSubscription
 		arg.BillingInterval,
 		arg.BillingUnit,
 		arg.StartDate,
+		arg.AnchorDate,
 		arg.CurrentPeriodStart,
 		arg.CurrentPeriodEnd,
 		arg.NextBillingDate,
@@ -152,17 +152,13 @@ func (q *Queries) CreateSubscription(ctx context.Context, arg CreateSubscription
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AnchorDate,
 	)
 	return i, err
 }
 
 const getSubscription = `-- name: GetSubscription :one
-SELECT id, workspace_id, name, logo_url, website_url, management_url, description,
-       category_id, payment_method_id, amount, currency,
-       billing_interval, billing_unit,
-       start_date, current_period_start, current_period_end, next_billing_date,
-       trial_end, auto_renew, cancel_at_period_end,
-       status, notes, deleted_at, created_at, updated_at
+SELECT id, workspace_id, name, logo_url, website_url, management_url, description, category_id, payment_method_id, amount, currency, billing_interval, billing_unit, start_date, current_period_start, current_period_end, next_billing_date, trial_end, auto_renew, cancel_at_period_end, status, notes, deleted_at, created_at, updated_at, anchor_date
 FROM subscriptions
 WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL
 `
@@ -201,6 +197,7 @@ func (q *Queries) GetSubscription(ctx context.Context, arg GetSubscriptionParams
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AnchorDate,
 	)
 	return i, err
 }
@@ -261,12 +258,7 @@ func (q *Queries) ListActiveSubscriptionIDsDue(ctx context.Context, nextBillingD
 }
 
 const listSubscriptions = `-- name: ListSubscriptions :many
-SELECT id, workspace_id, name, logo_url, website_url, management_url, description,
-       category_id, payment_method_id, amount, currency,
-       billing_interval, billing_unit,
-       start_date, current_period_start, current_period_end, next_billing_date,
-       trial_end, auto_renew, cancel_at_period_end,
-       status, notes, deleted_at, created_at, updated_at
+SELECT id, workspace_id, name, logo_url, website_url, management_url, description, category_id, payment_method_id, amount, currency, billing_interval, billing_unit, start_date, current_period_start, current_period_end, next_billing_date, trial_end, auto_renew, cancel_at_period_end, status, notes, deleted_at, created_at, updated_at, anchor_date
 FROM subscriptions
 WHERE workspace_id = $1
   AND deleted_at IS NULL
@@ -334,6 +326,7 @@ func (q *Queries) ListSubscriptions(ctx context.Context, arg ListSubscriptionsPa
 			&i.DeletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AnchorDate,
 		); err != nil {
 			return nil, err
 		}
@@ -347,16 +340,18 @@ func (q *Queries) ListSubscriptions(ctx context.Context, arg ListSubscriptionsPa
 
 const setSubscriptionPeriod = `-- name: SetSubscriptionPeriod :exec
 UPDATE subscriptions SET
-    current_period_start = $1,
-    current_period_end = $2,
-    next_billing_date = $3,
-    status = $4,
-    cancel_at_period_end = $5,
+    anchor_date = $1,
+    current_period_start = $2,
+    current_period_end = $3,
+    next_billing_date = $4,
+    status = $5,
+    cancel_at_period_end = $6,
     updated_at = now()
-WHERE id = $6 AND workspace_id = $7
+WHERE id = $7 AND workspace_id = $8
 `
 
 type SetSubscriptionPeriodParams struct {
+	AnchorDate        pgtype.Timestamptz
 	PeriodStart       pgtype.Timestamptz
 	PeriodEnd         pgtype.Timestamptz
 	NextBillingDate   pgtype.Timestamptz
@@ -368,6 +363,7 @@ type SetSubscriptionPeriodParams struct {
 
 func (q *Queries) SetSubscriptionPeriod(ctx context.Context, arg SetSubscriptionPeriodParams) error {
 	_, err := q.db.Exec(ctx, setSubscriptionPeriod,
+		arg.AnchorDate,
 		arg.PeriodStart,
 		arg.PeriodEnd,
 		arg.NextBillingDate,

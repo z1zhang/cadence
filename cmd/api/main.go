@@ -21,6 +21,7 @@ import (
 	"subtrack/internal/platform/httpserver"
 	"subtrack/internal/platform/logger"
 	"subtrack/internal/platform/security"
+	"subtrack/internal/subscription"
 	"subtrack/internal/workspace"
 )
 
@@ -66,6 +67,7 @@ func run() error {
 	wsHandler := workspace.NewHandler(workspace.NewService(workspace.NewRepository(pool)), log)
 	categoryHandler := category.NewHandler(category.NewService(pool), log)
 	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
+	subscriptionHandler := subscription.NewHandler(subscription.NewService(pool), log)
 
 	srv := httpserver.New(cfg.HTTP, log, database.Health(pool), func(r chi.Router) {
 		r.Route("/api/v1", func(r chi.Router) {
@@ -78,6 +80,7 @@ func run() error {
 				wsHandler.Routes(r)
 				categoryHandler.Routes(r)
 				paymentMethodHandler.Routes(r)
+				subscriptionHandler.Routes(r)
 			})
 		})
 	})

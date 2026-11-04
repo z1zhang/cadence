@@ -72,6 +72,7 @@ type Subscription struct {
 	DeletedAt          pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
+	AnchorDate         pgtype.Timestamptz
 }
 
 type User struct {
