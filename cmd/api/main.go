@@ -13,12 +13,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"subtrack/internal/category"
 	"subtrack/internal/identity"
+	"subtrack/internal/paymentmethod"
 	"subtrack/internal/platform/config"
 	"subtrack/internal/platform/database"
 	"subtrack/internal/platform/httpserver"
 	"subtrack/internal/platform/logger"
 	"subtrack/internal/platform/security"
+	"subtrack/internal/workspace"
 )
 
 func main() {
@@ -58,8 +61,25 @@ func run() error {
 	}, log)
 	identityHandler.SetMiddleware(auth)
 
+	// Workspace scope + business domains.
+	wsMiddleware := workspace.NewMiddleware(workspace.NewRepository(pool), log)
+	wsHandler := workspace.NewHandler(workspace.NewService(workspace.NewRepository(pool)), log)
+	categoryHandler := category.NewHandler(category.NewService(pool), log)
+	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
+
 	srv := httpserver.New(cfg.HTTP, log, database.Health(pool), func(r chi.Router) {
-		r.Route("/api/v1", identityHandler.Routes)
+		r.Route("/api/v1", func(r chi.Router) {
+			identityHandler.Routes(r)
+
+			// Authenticated + workspace-scoped business routes.
+			r.Group(func(r chi.Router) {
+				r.Use(auth.RequireLogin)
+				r.Use(wsMiddleware.RequireWorkspace)
+				wsHandler.Routes(r)
+				categoryHandler.Routes(r)
+				paymentMethodHandler.Routes(r)
+			})
+		})
 	})
 
 	errCh := make(chan error, 1)

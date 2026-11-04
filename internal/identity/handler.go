@@ -1,8 +1,6 @@
 package identity
 
 import (
-	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
 
@@ -77,7 +75,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		Password    string `json:"password"`
 		DisplayName string `json:"display_name"`
 	}
-	if err := decodeJSON(w, r, &req); err != nil {
+	if err := httpserver.DecodeJSON(w, r, &req); err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
@@ -107,7 +105,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
-	if err := decodeJSON(w, r, &req); err != nil {
+	if err := httpserver.DecodeJSON(w, r, &req); err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
@@ -168,7 +166,7 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		CurrentPassword string `json:"current_password"`
 		NewPassword     string `json:"new_password"`
 	}
-	if err := decodeJSON(w, r, &req); err != nil {
+	if err := httpserver.DecodeJSON(w, r, &req); err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
@@ -210,19 +208,4 @@ func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
 		Secure:   h.cfg.Secure,
 		SameSite: http.SameSiteLaxMode,
 	})
-}
-
-// decodeJSON reads a bounded JSON body into v with strict typing.
-func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		var syntax *json.SyntaxError
-		if errors.As(err, &syntax) {
-			return pkgerrors.ErrValidation.WithDetails(pkgerrors.Field("body", "invalid JSON"))
-		}
-		return pkgerrors.ErrValidation.WithDetails(pkgerrors.Field("body", "unreadable request body"))
-	}
-	return nil
 }
