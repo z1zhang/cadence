@@ -1,0 +1,154 @@
+//go:build integration
+
+// Migration integration test: runs against a REAL PostgreSQL instance.
+// Configure with:
+//
+//	SUBTRACK_DATABASE_URL=postgres://subtrack:<pw>@192.168.1.202:5432/subtrack?sslmode=disable
+//	go test -tags=integration ./internal/platform/database/
+//
+// The test creates an ephemeral scratch database, applies all
+// migrations, asserts the schema, then rolls everything back and drops
+// the scratch database. It never touches the dev database itself.
+
+package database
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/golang-migrate/migrate/v4"
+	_ "github.com/golang-migrate/migrate/v4/database/postgres"
+	"github.com/golang-migrate/migrate/v4/source/iofs"
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
+)
+
+// migrationRoot is relative to the package dir — tests run from their
+// package directory, so walk up to the repo root.
+const migrationRelPath = "../../../db/migrations"
+
+func TestMigrationsUpAndDown(t *testing.T) {
+	baseURL := os.Getenv("SUBTRACK_DATABASE_URL")
+	if baseURL == "" {
+		t.Skip("SUBTRACK_DATABASE_URL not set; skipping integration test")
+	}
+
+	ctx := context.Background()
+
+	// 1. Connect to the maintenance DB with the same credentials.
+	maintURL, err := maintenanceURL(baseURL)
+	require.NoError(t, err)
+
+	maint, err := pgx.Connect(ctx, maintURL)
+	require.NoError(t, err)
+	defer maint.Close(ctx)
+
+	// 2. Create a scratch database.
+	scratchName := fmt.Sprintf("subtrack_test_%d", time.Now().UnixNano())
+	_, err = maint.Exec(ctx, "CREATE DATABASE "+scratchName)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = maint.Exec(ctx, "DROP DATABASE IF EXISTS "+scratchName)
+	})
+
+	scratchURL, err := withDatabase(baseURL, scratchName)
+	require.NoError(t, err)
+
+	// 3. Apply all migrations.
+	source, err := iofs.New(os.DirFS(migrationRelPath), ".")
+	require.NoError(t, err)
+
+	m, err := migrate.NewWithSourceInstance("iofs", source, scratchURL)
+	require.NoError(t, err)
+	defer m.Close()
+
+	require.NoError(t, m.Up())
+
+	// 4. Assert the full Phase 1 schema exists.
+	conn, err := pgx.Connect(ctx, scratchURL)
+	require.NoError(t, err)
+	defer conn.Close(ctx)
+
+	wantTables := []string{
+		"users", "sessions", "workspaces", "workspace_members",
+		"categories", "payment_methods", "subscriptions", "schema_migrations",
+	}
+	assertTablesExist(t, conn, wantTables)
+
+	// 5. Assert the key v1.1 constraints are really in the database —
+	// not just in our SQL text.
+	assertConstraintExists(t, conn, "subscriptions", "subscriptions_billing_unit_check")
+	assertConstraintExists(t, conn, "subscriptions", "subscriptions_status_check")
+	assertIndexExists(t, conn, "users_email_unique")
+	assertIndexExists(t, conn, "categories_workspace_name_unique")
+
+	// 6. Roll back all migrations, then re-apply (tests down.sql too).
+	require.NoError(t, m.Down())
+
+	var count int
+	err = conn.QueryRow(ctx,
+		`SELECT count(*) FROM information_schema.tables
+		 WHERE table_schema = 'public' AND table_name != 'schema_migrations'`,
+	).Scan(&count)
+	require.NoError(t, err)
+	require.Zero(t, count, "expected empty schema after full down migration")
+
+	require.NoError(t, m.Up())
+	assertTablesExist(t, conn, wantTables)
+}
+
+func assertTablesExist(t *testing.T, conn *pgx.Conn, tables []string) {
+	t.Helper()
+	for _, name := range tables {
+		var exists bool
+		err := conn.QueryRow(context.Background(),
+			`SELECT EXISTS (
+			     SELECT 1 FROM information_schema.tables
+			     WHERE table_schema = 'public' AND table_name = $1)`, name,
+		).Scan(&exists)
+		require.NoError(t, err)
+		require.True(t, exists, "table %q missing after migration", name)
+	}
+}
+
+func assertConstraintExists(t *testing.T, conn *pgx.Conn, table, constraint string) {
+	t.Helper()
+	var exists bool
+	err := conn.QueryRow(context.Background(),
+		`SELECT EXISTS (
+		     SELECT 1 FROM pg_constraint
+		     WHERE conrelid = to_regclass($1) AND conname = $2)`,
+		"public."+table, constraint,
+	).Scan(&exists)
+	require.NoError(t, err)
+	require.True(t, exists, "constraint %q on %q missing", constraint, table)
+}
+
+func assertIndexExists(t *testing.T, conn *pgx.Conn, index string) {
+	t.Helper()
+	var exists bool
+	err := conn.QueryRow(context.Background(),
+		`SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = $1)`, index,
+	).Scan(&exists)
+	require.NoError(t, err)
+	require.True(t, exists, "index %q missing", index)
+}
+
+// maintenanceURL rewrites the path of dbURL to the maintenance database
+// ("postgres") so we can CREATE/DROP scratch databases.
+func maintenanceURL(dbURL string) (string, error) {
+	return withDatabase(dbURL, "postgres")
+}
+
+func withDatabase(dbURL, name string) (string, error) {
+	u, err := url.Parse(dbURL)
+	if err != nil {
+		return "", err
+	}
+	u.Path = "/" + name
+	return u.String(), nil
+}
