@@ -35,3 +35,17 @@ db/queries      sqlc query definitions
   ephemeral scratch databases; they never touch dev data.
 - The dev database used for this project lives at 192.168.1.202
   (role `subtrack`, database `subtrack`); credentials in `.env`.
+
+## Frontend (web/)
+
+```sh
+cd web
+npm install        # once
+npm run generate   # types from ../api/openapi.yaml -> src/api/schema.d.ts
+npm run dev        # vite dev server on :5173, /api proxied to :8080
+npm run build      # tsc -b && vite build -> dist/
+```
+
+Run the Go API on :8080 first (`go run ./cmd/api`). API types are
+GENERATED — never edit `src/api/schema.d.ts`; edit `api/openapi.yaml`
+and re-run `npm run generate`.

@@ -1,0 +1,511 @@
+openapi: 3.1.0
+info:
+  title: SubTrack API
+  version: 1.0.0
+  description: Personal subscription management API (plan §8).
+servers:
+  - url: /api/v1
+tags:
+  - name: auth
+  - name: workspaces
+  - name: categories
+  - name: payment-methods
+  - name: subscriptions
+
+components:
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, msg]
+          properties:
+            code: { type: string }
+            msg: { type: string }
+            status: { type: integer }
+            details:
+              type: object
+              additionalProperties: { type: string }
+
+    User:
+      type: object
+      required: [id, email, display_name, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        created_at: { type: string, format: date-time }
+
+    Workspace:
+      type: object
+      required: [id, name, type, base_currency, timezone]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [personal] }
+        base_currency: { type: string, minLength: 3, maxLength: 3 }
+        timezone: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Category:
+      type: object
+      required: [id, workspace_id, name, icon, color, sort_order, is_system]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name: { type: string }
+        icon: { type: string }
+        color: { type: string }
+        sort_order: { type: integer }
+        is_system: { type: boolean }
+
+    PaymentMethod:
+      type: object
+      required: [id, workspace_id, name, description, sort_order, is_system]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        sort_order: { type: integer }
+        is_system: { type: boolean }
+
+    Subscription:
+      type: object
+      required:
+        - id
+        - workspace_id
+        - name
+        - amount
+        - currency
+        - billing_interval
+        - billing_unit
+        - status
+        - auto_renew
+        - cancel_at_period_end
+        - start_date
+        - anchor_date
+        - current_period_start
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name: { type: string }
+        logo_url: { type: [string, "null"] }
+        website_url: { type: [string, "null"] }
+        management_url: { type: [string, "null"] }
+        description: { type: string }
+        category_id: { type: [string, "null"], format: uuid }
+        payment_method_id: { type: [string, "null"], format: uuid }
+        amount: { type: string, description: Decimal amount, never a JS number. }
+        currency: { type: string }
+        billing_interval: { type: integer, minimum: 1 }
+        billing_unit: { type: string, enum: [day, week, month, year] }
+        start_date: { type: string, format: date-time }
+        anchor_date: { type: string, format: date-time }
+        current_period_start: { type: string, format: date-time }
+        current_period_end: { type: [string, "null"], format: date-time }
+        next_billing_date: { type: [string, "null"], format: date-time }
+        trial_end: { type: [string, "null"], format: date-time }
+        auto_renew: { type: boolean }
+        cancel_at_period_end: { type: boolean }
+        status: { type: string, enum: [trial, active, paused, cancelled, expired] }
+        notes: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    SubscriptionInput:
+      type: object
+      description: Partial-patch semantics — omitted fields are unchanged.
+      properties:
+        name: { type: string, maxLength: 200 }
+        logo_url: { type: string }
+        website_url: { type: string }
+        management_url: { type: string }
+        description: { type: string }
+        category_id: { type: [string, "null"], format: uuid }
+        payment_method_id: { type: [string, "null"], format: uuid }
+        amount: { type: string }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        billing_interval: { type: integer, minimum: 1 }
+        billing_unit: { type: string, enum: [day, week, month, year] }
+        start_date: { type: string, description: "ISO 8601 date or date-time" }
+        trial_end: { type: [string, "null"] }
+        auto_renew: { type: boolean }
+        notes: { type: string }
+        next_billing_date:
+          type: string
+          description: Manual adjustment — resets the cycle anchor (v1.1).
+
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: subtrack_session
+
+security:
+  - sessionCookie: []
+
+paths:
+  /auth/register:
+    post:
+      tags: [auth]
+      summary: Register a user (creates their personal workspace)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8, maxLength: 72 }
+                display_name: { type: string, maxLength: 100 }
+      responses:
+        "201":
+          description: Registered and logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+                  workspace_id: { type: string, format: uuid }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: Email already registered, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+        "401": { description: Bad credentials, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: Rate limited, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Log out and revoke the session
+      responses:
+        "200": { description: Logged out }
+        "401": { description: Not authenticated, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /auth/session:
+    get:
+      tags: [auth]
+      summary: Current session
+      responses:
+        "200":
+          description: The logged-in user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+        "401": { description: Not authenticated, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /auth/change-password:
+    post:
+      tags: [auth]
+      summary: Change password (revokes all other sessions)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 8 }
+      responses:
+        "200": { description: Password changed, fresh session issued }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /workspaces/current:
+    get:
+      tags: [workspaces]
+      summary: Current workspace and caller role
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workspace: { $ref: "#/components/schemas/Workspace" }
+                  role: { type: string, enum: [owner, admin, member] }
+        "403": { description: No access, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    patch:
+      tags: [workspaces]
+      summary: Update workspace settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, base_currency, timezone]
+              properties:
+                name: { type: string, maxLength: 100 }
+                base_currency: { type: string, minLength: 3, maxLength: 3 }
+                timezone: { type: string }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { workspace: { $ref: "#/components/schemas/Workspace" } } } } } }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /categories:
+    get:
+      tags: [categories]
+      summary: List categories
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  categories:
+                    type: array
+                    items: { $ref: "#/components/schemas/Category" }
+    post:
+      tags: [categories]
+      summary: Create a category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 100 }
+                icon: { type: string }
+                color: { type: string }
+                sort_order: { type: integer }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { category: { $ref: "#/components/schemas/Category" } } } } } }
+        "409": { description: Name exists, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /categories/{id}:
+    patch:
+      tags: [categories]
+      summary: Patch a category (partial)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                icon: { type: string }
+                color: { type: string }
+                sort_order: { type: integer }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { category: { $ref: "#/components/schemas/Category" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [categories]
+      summary: Delete a category
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Deleted }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /payment-methods:
+    get:
+      tags: [payment-methods]
+      summary: List payment methods
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment_methods:
+                    type: array
+                    items: { $ref: "#/components/schemas/PaymentMethod" }
+    post:
+      tags: [payment-methods]
+      summary: Create a payment method
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 100 }
+                description: { type: string }
+                sort_order: { type: integer }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { payment_method: { $ref: "#/components/schemas/PaymentMethod" } } } } } }
+        "409": { description: Name exists, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /payment-methods/{id}:
+    patch:
+      tags: [payment-methods]
+      summary: Patch a payment method (partial)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string }
+                sort_order: { type: integer }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { payment_method: { $ref: "#/components/schemas/PaymentMethod" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [payment-methods]
+      summary: Delete a payment method
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Deleted }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /subscriptions:
+    get:
+      tags: [subscriptions]
+      summary: List subscriptions
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: category_id, in: query, schema: { type: string } }
+        - { name: sort_by, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subscriptions:
+                    type: array
+                    items: { $ref: "#/components/schemas/Subscription" }
+                  total: { type: integer }
+                  page: { type: integer }
+                  page_size: { type: integer }
+    post:
+      tags: [subscriptions]
+      summary: Create a subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubscriptionInput" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /subscriptions/{id}:
+    get:
+      tags: [subscriptions]
+      summary: Get a subscription
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    patch:
+      tags: [subscriptions]
+      summary: Patch a subscription (partial; recomputes periods on cycle change)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubscriptionInput" }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [subscriptions]
+      summary: Archive (soft delete) a subscription
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Archived }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /subscriptions/{id}/pause:
+    post:
+      tags: [subscriptions]
+      summary: Pause a live subscription
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Paused, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
+        "409": { description: Invalid transition, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /subscriptions/{id}/resume:
+    post:
+      tags: [subscriptions]
+      summary: Resume a paused subscription
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Resumed, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
+        "409": { description: Invalid transition, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /subscriptions/{id}/cancel:
+    post:
+      tags: [subscriptions]
+      summary: Cancel at period end (keeps the paid period)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Cancel-at-period-end set, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
+        "409": { description: Invalid transition, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /subscriptions/{id}/renew:
+    post:
+      tags: [subscriptions]
+      summary: Advance one billing cycle
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Renewed, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

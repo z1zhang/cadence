@@ -50,5 +50,13 @@ Request → RequestID → RealIP → logging → Recoverer
 - [x] Task 8: subscription domain + API (period math via recurrence,
       anchor_date column for manual resets, pause/resume/cancel/renew,
       list filter/sort/paginate)
-- [ ] Task 9–10: React app
+- [x] Task 9–10 (core): React app — Vite + TS strict, Tailwind v4,
+      TanStack Router/Query, RHF + Zod, openapi-fetch with types
+      generated from api/openapi.yaml (hand-written minimal shadcn-style
+      component set; full shadcn/ui CLI adoption deferred); auth pages,
+      app shell with route guard, subscription list/new/detail with
+      status transitions. `npm run build` (tsc + vite) verified;
+      end-to-end smoke: register -> create (period clamp) -> pause/
+      resume -> list -> 401 unauth.
+- [ ] Task 10 remainder: categories / payment-methods pages, edit form
 - [ ] Task 11+: payment records, dashboard, currency, reminders
