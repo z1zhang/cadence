@@ -11,6 +11,7 @@ tags:
   - name: categories
   - name: payment-methods
   - name: subscriptions
+  - name: analytics
   - name: payments
 
 components:
@@ -648,3 +649,57 @@ paths:
         "200": { description: Voided }
         "409": { description: Confirmed refunds exist, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /analytics/overview:
+    get:
+      tags: [analytics]
+      summary: Dashboard overview (strict Actual/Forecast separation)
+      description: Actual figures come only from confirmed payments
+        (frozen exchange snapshots, base currency). Forecast figures
+        come only from live subscriptions via cycle rules.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  actual:
+                    type: object
+                    properties:
+                      total_spent: { type: string }
+                      base_currency: { type: string }
+                      by_month:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            month: { type: string }
+                            total: { type: string }
+                      by_category:
+                        type: object
+                        additionalProperties: { type: string }
+                      by_currency:
+                        type: object
+                        additionalProperties: { type: string }
+                  forecast:
+                    type: object
+                    properties:
+                      monthly_cost_by_currency:
+                        type: object
+                        additionalProperties: { type: string }
+                      yearly_cost_by_currency:
+                        type: object
+                        additionalProperties: { type: string }
+                      by_month:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            month: { type: string }
+                            by_currency:
+                              type: object
+                              additionalProperties: { type: string }
+                  live_subscriptions: { type: integer }
+                  expiring_soon: { type: integer }

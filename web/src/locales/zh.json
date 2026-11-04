@@ -13,7 +13,8 @@
   },
   "nav": {
     "subscriptions": "订阅",
-    "signOut": "退出登录"
+    "signOut": "退出登录",
+    "overview": "总览"
   },
   "login": {
     "title": "欢迎回来",
@@ -106,5 +107,21 @@
   },
   "language": {
     "label": "语言"
+  },
+  "dashboard": {
+    "title": "总览",
+    "totalSpent": "历史总支出",
+    "totalSpentHint": "真实付款，{{currency}}",
+    "monthlyCost": "月均成本",
+    "monthlyCostHint": "按当前订阅周期归一化",
+    "liveSubscriptions": "有效订阅",
+    "expiringSoon": "即将到期",
+    "expiringSoonHint": "30 天内周期结束",
+    "actualByMonth": "实际支出 — 近 12 个月",
+    "actualHint": "仅统计已确认付款，{{currency}}",
+    "forecastByMonth": "预计支出 — 未来 12 个月",
+    "forecastHint": "按自动续费订阅推算",
+    "upcoming": "即将扣费",
+    "byCategory": "分类支出"
   }
 }

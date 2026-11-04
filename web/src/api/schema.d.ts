@@ -1373,6 +1373,76 @@ export interface paths {
         };
         trace?: never;
     };
+    "/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dashboard overview (strict Actual/Forecast separation)
+         * @description Actual figures come only from confirmed payments (frozen exchange snapshots, base currency). Forecast figures come only from live subscriptions via cycle rules.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            actual?: {
+                                total_spent?: string;
+                                base_currency?: string;
+                                by_month?: {
+                                    month?: string;
+                                    total?: string;
+                                }[];
+                                by_category?: {
+                                    [key: string]: string;
+                                };
+                                by_currency?: {
+                                    [key: string]: string;
+                                };
+                            };
+                            forecast?: {
+                                monthly_cost_by_currency?: {
+                                    [key: string]: string;
+                                };
+                                yearly_cost_by_currency?: {
+                                    [key: string]: string;
+                                };
+                                by_month?: {
+                                    month?: string;
+                                    by_currency?: {
+                                        [key: string]: string;
+                                    };
+                                }[];
+                            };
+                            live_subscriptions?: number;
+                            expiring_soon?: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {

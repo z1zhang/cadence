@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 
 import { AppLayout } from "@/pages/app-layout";
+import { DashboardPage } from "@/pages/dashboard";
 import { LoginPage } from "@/pages/login";
 import { RegisterPage } from "@/pages/register";
 import { SubscriptionsPage } from "@/pages/subscriptions";
@@ -29,7 +30,7 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   beforeLoad: () => {
-    throw redirect({ to: "/subscriptions" });
+    throw redirect({ to: "/overview" });
   },
 });
 
@@ -46,6 +47,12 @@ const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "app",
   component: AppLayout,
+});
+
+const overviewRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/overview",
+  component: DashboardPage,
 });
 
 const subscriptionsRoute = createRoute({
@@ -71,6 +78,7 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   registerRoute,
   appRoute.addChildren([
+    overviewRoute,
     subscriptionsRoute,
     subscriptionNewRoute,
     subscriptionDetailRoute,

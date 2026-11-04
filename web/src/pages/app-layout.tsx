@@ -1,16 +1,15 @@
 import { useEffect } from "react";
 import { Outlet, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { CreditCard, Languages, LogOut } from "lucide-react";
+import { CreditCard, LayoutDashboard, Languages, LogOut } from "lucide-react";
 
 import { useAuth } from "@/auth";
 import { Button } from "@/components/ui";
 import { setLanguage } from "@/i18n";
 
 const nav = [
-  { to: "/subscriptions" as const, label: "Subscriptions", icon: CreditCard },
-  // Categories / payment-methods pages follow in Task 10; the API layer
-  // is ready.
+  { to: "/overview" as const, icon: LayoutDashboard, key: "overview" },
+  { to: "/subscriptions" as const, icon: CreditCard, key: "subscriptions" },
 ];
 
 export function AppLayout() {
@@ -48,14 +47,14 @@ export function AppLayout() {
         <nav className="flex flex-1 flex-col gap-1 px-2">
           {nav.map((item) => (
             <Link
-              key={item.label}
+              key={item.key}
               to={item.to}
               className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm ${
                 active(item.to) ? "bg-accent font-medium" : "hover:bg-accent"
               }`}
             >
               <item.icon className="h-4 w-4" aria-hidden />
-              {t("nav.subscriptions")}
+              {t(`nav.${item.key}`)}
             </Link>
           ))}
         </nav>

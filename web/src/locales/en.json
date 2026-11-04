@@ -13,7 +13,8 @@
   },
   "nav": {
     "subscriptions": "Subscriptions",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "overview": "Overview"
   },
   "login": {
     "title": "Welcome back",
@@ -106,5 +107,21 @@
   },
   "language": {
     "label": "Language"
+  },
+  "dashboard": {
+    "title": "Overview",
+    "totalSpent": "Total Spent",
+    "totalSpentHint": "actual payments, in {{currency}}",
+    "monthlyCost": "Monthly Cost",
+    "monthlyCostHint": "normalized from live subscriptions",
+    "liveSubscriptions": "Active Subscriptions",
+    "expiringSoon": "Expiring Soon",
+    "expiringSoonHint": "period ends within 30 days",
+    "actualByMonth": "Actual — last 12 months",
+    "actualHint": "confirmed payments only, {{currency}}",
+    "forecastByMonth": "Forecast — next 12 months",
+    "forecastHint": "projected from auto-renewing subscriptions",
+    "upcoming": "Upcoming Payments",
+    "byCategory": "Spending by Category"
   }
 }
