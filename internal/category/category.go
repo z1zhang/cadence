@@ -20,6 +20,7 @@ import (
 	"subtrack/internal/db/generated"
 	"subtrack/internal/platform/database"
 	"subtrack/internal/platform/httpserver"
+	"subtrack/internal/platform/webutil"
 	"subtrack/internal/workspace"
 	pkgerrors "subtrack/pkg/errors"
 )
@@ -257,18 +258,43 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Delete("/categories/{id}", h.delete)
 }
 
-func payload(c Category) map[string]any {
-	return map[string]any{
-		"id":           c.ID.String(),
-		"workspace_id": c.WorkspaceID.String(),
-		"name":         c.Name,
-		"icon":         c.Icon,
-		"color":        c.Color,
-		"sort_order":   c.SortOrder,
-		"is_system":    c.IsSystem,
-		"created_at":   c.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		"updated_at":   c.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+// CategoryDTO is the wire representation.
+type CategoryDTO struct {
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspace_id"`
+	Name        string `json:"name"`
+	Icon        string `json:"icon"`
+	Color       string `json:"color"`
+	SortOrder   int    `json:"sort_order"`
+	IsSystem    bool   `json:"is_system"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+func toDTO(c Category) CategoryDTO {
+	return CategoryDTO{
+		ID:          c.ID.String(),
+		WorkspaceID: c.WorkspaceID.String(),
+		Name:        c.Name,
+		Icon:        c.Icon,
+		Color:       c.Color,
+		SortOrder:   c.SortOrder,
+		IsSystem:    c.IsSystem,
+		CreatedAt:   c.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:   c.UpdatedAt.Format(time.RFC3339),
 	}
+}
+
+type oneResponse struct {
+	Category CategoryDTO `json:"category"`
+}
+
+type listResponse struct {
+	Categories []CategoryDTO `json:"categories"`
+}
+
+type statusResponse struct {
+	Status string `json:"status"`
 }
 
 func (h *Handler) scope(r *http.Request) (uuid.UUID, error) {
@@ -290,11 +316,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	out := make([]map[string]any, len(cats))
+	out := make([]CategoryDTO, len(cats))
 	for i := range cats {
-		out[i] = payload(cats[i])
+		out[i] = toDTO(cats[i])
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"categories": out})
+	httpserver.WriteJSON(w, http.StatusOK, listResponse{Categories: out})
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -313,7 +339,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusCreated, map[string]any{"category": payload(c)})
+	httpserver.WriteJSON(w, http.StatusCreated, oneResponse{Category: toDTO(c)})
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -322,10 +348,9 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	id, err := webutil.UUIDParam(r, "id")
 	if err != nil {
-		httpserver.RespondError(w, r, h.log, pkgerrors.ErrValidation.WithDetails(
-			pkgerrors.Field("id", "must be a UUID")))
+		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
 	var in Input
@@ -338,7 +363,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"category": payload(c)})
+	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Category: toDTO(c)})
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
@@ -347,15 +372,14 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	id, err := webutil.UUIDParam(r, "id")
 	if err != nil {
-		httpserver.RespondError(w, r, h.log, pkgerrors.ErrValidation.WithDetails(
-			pkgerrors.Field("id", "must be a UUID")))
+		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
 	if err := h.svc.Delete(r.Context(), wsID, id); err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "deleted"})
 }

@@ -3,6 +3,7 @@ package workspace
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -21,21 +22,41 @@ func NewHandler(svc *Service, log *slog.Logger) *Handler {
 	return &Handler{svc: svc, log: log}
 }
 
+type currentResponse struct {
+	Workspace WorkspaceDTO `json:"workspace"`
+	Role      string       `json:"role"`
+}
+
+type updateResponse struct {
+	Workspace WorkspaceDTO `json:"workspace"`
+}
+
 // Routes mounts workspace endpoints. Requires auth + workspace scope.
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/workspaces/current", h.current)
 	r.Patch("/workspaces/current", h.update)
 }
 
-func workspacePayload(ws Workspace) map[string]any {
-	return map[string]any{
-		"id":            ws.ID.String(),
-		"name":          ws.Name,
-		"type":          ws.Type,
-		"base_currency": ws.BaseCurrency,
-		"timezone":      ws.Timezone,
-		"created_at":    ws.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		"updated_at":    ws.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+// WorkspaceDTO is the wire representation.
+type WorkspaceDTO struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Type         string `json:"type"`
+	BaseCurrency string `json:"base_currency"`
+	Timezone     string `json:"timezone"`
+	CreatedAt    string `json:"created_at"`
+	UpdatedAt    string `json:"updated_at"`
+}
+
+func toDTO(ws Workspace) WorkspaceDTO {
+	return WorkspaceDTO{
+		ID:           ws.ID.String(),
+		Name:         ws.Name,
+		Type:         ws.Type,
+		BaseCurrency: ws.BaseCurrency,
+		Timezone:     ws.Timezone,
+		CreatedAt:    ws.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:    ws.UpdatedAt.Format(time.RFC3339),
 	}
 }
 
@@ -45,9 +66,9 @@ func (h *Handler) current(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, pkgerrors.ErrForbidden)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{
-		"workspace": workspacePayload(auth.Workspace),
-		"role":      auth.Role,
+	httpserver.WriteJSON(w, http.StatusOK, currentResponse{
+		Workspace: toDTO(auth.Workspace),
+		Role:      auth.Role,
 	})
 }
 
@@ -73,5 +94,5 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"workspace": workspacePayload(updated)})
+	httpserver.WriteJSON(w, http.StatusOK, updateResponse{Workspace: toDTO(updated)})
 }

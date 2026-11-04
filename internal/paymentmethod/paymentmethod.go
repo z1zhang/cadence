@@ -242,17 +242,41 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Delete("/payment-methods/{id}", h.delete)
 }
 
-func payload(pm PaymentMethod) map[string]any {
-	return map[string]any{
-		"id":           pm.ID.String(),
-		"workspace_id": pm.WorkspaceID.String(),
-		"name":         pm.Name,
-		"description":  pm.Description,
-		"sort_order":   pm.SortOrder,
-		"is_system":    pm.IsSystem,
-		"created_at":   pm.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		"updated_at":   pm.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+// PaymentMethodDTO is the wire representation.
+type PaymentMethodDTO struct {
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspace_id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	SortOrder   int    `json:"sort_order"`
+	IsSystem    bool   `json:"is_system"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+func toDTO(pm PaymentMethod) PaymentMethodDTO {
+	return PaymentMethodDTO{
+		ID:          pm.ID.String(),
+		WorkspaceID: pm.WorkspaceID.String(),
+		Name:        pm.Name,
+		Description: pm.Description,
+		SortOrder:   pm.SortOrder,
+		IsSystem:    pm.IsSystem,
+		CreatedAt:   pm.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:   pm.UpdatedAt.Format(time.RFC3339),
 	}
+}
+
+type oneResponse struct {
+	PaymentMethod PaymentMethodDTO `json:"payment_method"`
+}
+
+type listResponse struct {
+	PaymentMethods []PaymentMethodDTO `json:"payment_methods"`
+}
+
+type statusResponse struct {
+	Status string `json:"status"`
 }
 
 func (h *Handler) scope(r *http.Request) (uuid.UUID, error) {
@@ -283,11 +307,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	out := make([]map[string]any, len(pms))
+	out := make([]PaymentMethodDTO, len(pms))
 	for i := range pms {
-		out[i] = payload(pms[i])
+		out[i] = toDTO(pms[i])
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"payment_methods": out})
+	httpserver.WriteJSON(w, http.StatusOK, listResponse{PaymentMethods: out})
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -306,7 +330,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusCreated, map[string]any{"payment_method": payload(pm)})
+	httpserver.WriteJSON(w, http.StatusCreated, oneResponse{PaymentMethod: toDTO(pm)})
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -330,7 +354,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"payment_method": payload(pm)})
+	httpserver.WriteJSON(w, http.StatusOK, oneResponse{PaymentMethod: toDTO(pm)})
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
@@ -348,5 +372,5 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "deleted"})
 }

@@ -3,6 +3,7 @@ package identity
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -37,6 +38,19 @@ func (h *Handler) SetMiddleware(m *Middleware) {
 	h.auth = m
 }
 
+type userResponse struct {
+	User UserDTO `json:"user"`
+}
+
+type registerResponse struct {
+	User        UserDTO `json:"user"`
+	WorkspaceID string  `json:"workspace_id"`
+}
+
+type statusResponse struct {
+	Status string `json:"status"`
+}
+
 // Routes mounts the auth endpoints on r (already prefixed /api/v1).
 func (h *Handler) Routes(r chi.Router) {
 	r.Post("/auth/register", h.register)
@@ -53,19 +67,20 @@ func (h *Handler) Routes(r chi.Router) {
 	})
 }
 
-type userPayload struct {
+// UserDTO is the wire representation.
+type UserDTO struct {
 	ID          string `json:"id"`
 	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`
 	CreatedAt   string `json:"created_at"`
 }
 
-func toUserPayload(u User) userPayload {
-	return userPayload{
+func toUserDTO(u User) UserDTO {
+	return UserDTO{
 		ID:          u.ID.String(),
 		Email:       u.Email,
 		DisplayName: u.DisplayName,
-		CreatedAt:   u.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		CreatedAt:   u.CreatedAt.Format(time.RFC3339),
 	}
 }
 
@@ -94,9 +109,9 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	}
 	h.setSessionCookie(w, token)
 
-	httpserver.WriteJSON(w, http.StatusCreated, map[string]any{
-		"user":         toUserPayload(result.User),
-		"workspace_id": result.WorkspaceID.String(),
+	httpserver.WriteJSON(w, http.StatusCreated, registerResponse{
+		User:        toUserDTO(result.User),
+		WorkspaceID: result.WorkspaceID.String(),
 	})
 }
 
@@ -128,7 +143,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.setSessionCookie(w, result.Token)
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"user": toUserPayload(result.User)})
+	httpserver.WriteJSON(w, http.StatusOK, userResponse{User: toUserDTO(result.User)})
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +158,7 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.clearSessionCookie(w)
-	httpserver.WriteJSON(w, http.StatusOK, map[string]string{"status": "logged_out"})
+	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "logged_out"})
 }
 
 func (h *Handler) session(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +167,7 @@ func (h *Handler) session(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, pkgerrors.ErrUnauthorized)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"user": toUserPayload(login.User)})
+	httpserver.WriteJSON(w, http.StatusOK, userResponse{User: toUserDTO(login.User)})
 }
 
 func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
@@ -178,7 +193,7 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.setSessionCookie(w, result.Token)
-	httpserver.WriteJSON(w, http.StatusOK, map[string]string{"status": "password_changed"})
+	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "password_changed"})
 }
 
 // issueSession creates a fresh session for the user.

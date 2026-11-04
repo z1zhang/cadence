@@ -3,13 +3,13 @@ package payment
 import (
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"subtrack/internal/platform/httpserver"
+	"subtrack/internal/platform/webutil"
 	"subtrack/internal/workspace"
 	pkgerrors "subtrack/pkg/errors"
 )
@@ -44,69 +44,97 @@ func (h *Handler) scope(r *http.Request) (uuid.UUID, error) {
 }
 
 func (h *Handler) parseID(r *http.Request) (uuid.UUID, error) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		return uuid.Nil, pkgerrors.ErrValidation.WithDetails(
-			pkgerrors.Field("id", "must be a UUID"))
-	}
-	return id, nil
+	return webutil.UUIDParam(r, "id")
 }
 
-// payload renders a payment; amounts are strings on the wire (§8.8).
-func payload(p Payment) map[string]any {
-	out := map[string]any{
-		"id":           p.ID.String(),
-		"workspace_id": p.WorkspaceID.String(),
-		"record_type":  p.RecordType,
-		"amount":       p.Amount.String(),
-		"currency":     p.Currency,
-		"paid_at":      p.PaidAt.UTC().Format(time.RFC3339),
-		"status":       p.Status,
-		"notes":        p.Notes,
-		"created_at":   p.CreatedAt.UTC().Format(time.RFC3339),
-		"updated_at":   p.UpdatedAt.UTC().Format(time.RFC3339),
+// ---------- DTOs (typed responses; amounts stay strings, §8.8) ----------
+
+// PaymentDTO is the wire representation of a payment.
+type PaymentDTO struct {
+	ID                 string  `json:"id"`
+	WorkspaceID        string  `json:"workspace_id"`
+	SubscriptionID     *string `json:"subscription_id"`
+	RecordType         string  `json:"record_type"`
+	ParentPaymentID    *string `json:"parent_payment_id"`
+	Amount             string  `json:"amount"`
+	Currency           string  `json:"currency"`
+	PaidAt             string  `json:"paid_at"`
+	PaymentMethodID    *string `json:"payment_method_id"`
+	TransactionID      *string `json:"transaction_id"`
+	BillingPeriodStart *string `json:"billing_period_start"`
+	BillingPeriodEnd   *string `json:"billing_period_end"`
+	Status             string  `json:"status"`
+	Notes              string  `json:"notes"`
+	BaseAmount         *string `json:"base_amount"`
+	BaseCurrency       *string `json:"base_currency"`
+	ExchangeRate       *string `json:"exchange_rate"`
+	VoidedAt           *string `json:"voided_at,omitempty"`
+	CreatedAt          string  `json:"created_at"`
+	UpdatedAt          string  `json:"updated_at"`
+}
+
+func toDTO(p Payment) PaymentDTO {
+	dto := PaymentDTO{
+		ID:            p.ID.String(),
+		WorkspaceID:   p.WorkspaceID.String(),
+		RecordType:    p.RecordType,
+		Amount:        p.Amount.String(),
+		Currency:      p.Currency,
+		PaidAt:        p.PaidAt.UTC().Format(time.RFC3339),
+		TransactionID: p.TransactionID,
+		Status:        p.Status,
+		Notes:         p.Notes,
+		CreatedAt:     p.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt:     p.UpdatedAt.UTC().Format(time.RFC3339),
 	}
-	out["subscription_id"] = uuidOrNil(p.SubscriptionID)
-	out["parent_payment_id"] = uuidOrNil(p.ParentPaymentID)
-	out["payment_method_id"] = uuidOrNil(p.PaymentMethodID)
-	if p.TransactionID != nil {
-		out["transaction_id"] = *p.TransactionID
-	} else {
-		out["transaction_id"] = nil
+	if p.SubscriptionID != nil {
+		dto.SubscriptionID = strPtr(p.SubscriptionID.String())
 	}
-	for _, d := range []struct {
-		key string
-		t   *time.Time
-	}{
-		{"billing_period_start", p.BillingPeriodStart},
-		{"billing_period_end", p.BillingPeriodEnd},
-	} {
-		if d.t != nil {
-			out[d.key] = d.t.UTC().Format(time.RFC3339)
-		} else {
-			out[d.key] = nil
-		}
+	if p.ParentPaymentID != nil {
+		dto.ParentPaymentID = strPtr(p.ParentPaymentID.String())
+	}
+	if p.PaymentMethodID != nil {
+		dto.PaymentMethodID = strPtr(p.PaymentMethodID.String())
+	}
+	if p.BillingPeriodStart != nil {
+		dto.BillingPeriodStart = strPtr(p.BillingPeriodStart.UTC().Format(time.RFC3339))
+	}
+	if p.BillingPeriodEnd != nil {
+		dto.BillingPeriodEnd = strPtr(p.BillingPeriodEnd.UTC().Format(time.RFC3339))
 	}
 	if p.BaseAmount != nil {
-		out["base_amount"] = p.BaseAmount.String()
-	} else {
-		out["base_amount"] = nil
+		dto.BaseAmount = strPtr(p.BaseAmount.String())
 	}
 	if p.BaseCurrency != nil {
-		out["base_currency"] = *p.BaseCurrency
-	} else {
-		out["base_currency"] = nil
+		dto.BaseCurrency = p.BaseCurrency
 	}
 	if p.ExchangeRate != nil {
-		out["exchange_rate"] = p.ExchangeRate.String()
-	} else {
-		out["exchange_rate"] = nil
+		dto.ExchangeRate = strPtr(p.ExchangeRate.String())
 	}
 	if p.VoidedAt != nil {
-		out["voided_at"] = p.VoidedAt.UTC().Format(time.RFC3339)
+		dto.VoidedAt = strPtr(p.VoidedAt.UTC().Format(time.RFC3339))
 	}
-	return out
+	return dto
 }
+
+func strPtr(s string) *string { return &s }
+
+type oneResponse struct {
+	Payment PaymentDTO `json:"payment"`
+}
+
+type listResponse struct {
+	Payments []PaymentDTO `json:"payments"`
+	Total    int64        `json:"total"`
+	Page     int          `json:"page"`
+	PageSize int          `json:"page_size"`
+}
+
+type statusResponse struct {
+	Status string `json:"status"`
+}
+
+// ---------- handlers ----------
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	wsID, err := h.scope(r)
@@ -114,31 +142,26 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	q := r.URL.Query()
-	query := ListQuery{}
-	if v := q.Get("subscription_id"); v != "" {
-		query.SubscriptionID = &v
+	query := ListQuery{
+		SubscriptionID: webutil.QueryValue(r, "subscription_id"),
+		RecordType:     webutil.QueryValue(r, "record_type"),
+		Page:           webutil.QueryInt(r, "page", 1),
+		PageSize:       webutil.QueryInt(r, "page_size", 50),
 	}
-	if v := q.Get("record_type"); v != "" {
-		query.RecordType = &v
-	}
-	query.Page = parseIntDefault(q.Get("page"), 1)
-	query.PageSize = parseIntDefault(q.Get("page_size"), 50)
-
 	payments, total, err := h.svc.List(r.Context(), wsID, query)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	out := make([]map[string]any, len(payments))
+	out := make([]PaymentDTO, len(payments))
 	for i := range payments {
-		out[i] = payload(payments[i])
+		out[i] = toDTO(payments[i])
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{
-		"payments":  out,
-		"total":     total,
-		"page":      query.Page,
-		"page_size": query.PageSize,
+	httpserver.WriteJSON(w, http.StatusOK, listResponse{
+		Payments: out,
+		Total:    total,
+		Page:     query.Page,
+		PageSize: query.PageSize,
 	})
 }
 
@@ -158,7 +181,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusCreated, map[string]any{"payment": payload(p)})
+	httpserver.WriteJSON(w, http.StatusCreated, oneResponse{Payment: toDTO(p)})
 }
 
 func (h *Handler) createRefund(w http.ResponseWriter, r *http.Request) {
@@ -177,7 +200,7 @@ func (h *Handler) createRefund(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusCreated, map[string]any{"payment": payload(p)})
+	httpserver.WriteJSON(w, http.StatusCreated, oneResponse{Payment: toDTO(p)})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -196,7 +219,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"payment": payload(p)})
+	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Payment: toDTO(p)})
 }
 
 func (h *Handler) updateMetadata(w http.ResponseWriter, r *http.Request) {
@@ -220,7 +243,7 @@ func (h *Handler) updateMetadata(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"payment": payload(p)})
+	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Payment: toDTO(p)})
 }
 
 func (h *Handler) void(w http.ResponseWriter, r *http.Request) {
@@ -238,24 +261,5 @@ func (h *Handler) void(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]string{"status": "voided"})
-}
-
-func uuidOrNil(id *uuid.UUID) any {
-	if id == nil {
-		return nil
-	}
-	return id.String()
-}
-
-// parseIntDefault parses a query parameter with a fallback.
-func parseIntDefault(raw string, def int) int {
-	if raw == "" {
-		return def
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil {
-		return def
-	}
-	return n
+	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "voided"})
 }

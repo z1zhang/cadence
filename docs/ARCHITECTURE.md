@@ -13,6 +13,18 @@ Browser ── React SPA ── REST /api/v1 ── Go (Chi)
                                     PostgreSQL
 ```
 
+## Module layering convention (plan §7)
+
+Every domain module follows the same four files:
+
+
+
+Shared plumbing lives in  (field errors,
+DB error mapping, UUID/date/query parsing) — modules never
+re-implement it. analytics/importexport use typed query services but
+keep nested report maps (documented deviation: report shapes are
+per-endpoint aggregates).
+
 ## Request pipeline
 
 ```
