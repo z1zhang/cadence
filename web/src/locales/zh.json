@@ -9,7 +9,8 @@
     "notFound": "未找到该订阅。",
     "total": "共 {{count}} 条",
     "yes": "是",
-    "no": "否"
+    "no": "否",
+    "confirm": "确认"
   },
   "nav": {
     "subscriptions": "订阅",
@@ -66,7 +67,8 @@
     "autoRenew": "自动续费",
     "notes": "备注（可选）",
     "create": "创建",
-    "creating": "创建中…"
+    "creating": "创建中…",
+    "subtitle": "添加一项新的周期性支出"
   },
   "subscriptionDetail": {
     "billing": "账单",
@@ -89,7 +91,8 @@
       "cancelling": "本期结束后取消",
       "renew": "续费",
       "archive": "归档"
-    }
+    },
+    "archiveHint": "归档后将不再出现在仪表盘与列表中。"
   },
   "cycle": {
     "day": "按日",
@@ -122,6 +125,21 @@
     "forecastByMonth": "预计支出 — 未来 12 个月",
     "forecastHint": "按自动续费订阅推算",
     "upcoming": "即将扣费",
-    "byCategory": "分类支出"
+    "byCategory": "分类支出",
+    "subtitle": "你的支出一览",
+    "upcomingEmpty": "暂无即将扣费"
+  },
+  "theme": {
+    "light": "浅色",
+    "dark": "深色",
+    "system": "跟随系统"
+  },
+  "toast": {
+    "subscriptionCreated": "订阅已创建",
+    "pause": "已暂停订阅",
+    "resume": "已恢复订阅",
+    "cancel": "将在本期结束后取消",
+    "renew": "已续费一个周期",
+    "archived": "订阅已归档"
   }
 }

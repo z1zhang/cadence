@@ -2,22 +2,30 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Plus } from "lucide-react";
+import { CreditCardIcon, PlusIcon, SearchIcon } from "lucide-react";
 
 import { api } from "@/api/client";
-import { Card, Input } from "@/components/ui";
+import { EmptyState } from "@/components/empty-state";
+import { BillingCycleBadge, DateFormat, MoneyDisplay, SubscriptionStatusBadge } from "@/components/money";
+import { PageHeader, PageHeaderContent } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  BillingCycleBadge,
-  DateFormat,
-  MoneyDisplay,
-  SubscriptionStatusBadge,
-} from "@/components/money";
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 export function SubscriptionsPage() {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["subscriptions"],
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions", {
@@ -33,100 +41,98 @@ export function SubscriptionsPage() {
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">{t("subscriptions.title")}</h1>
-          <p className="text-sm text-muted-foreground">
-            {data ? t("common.total", { count: data.total }) : "…"}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Input
-            placeholder={t("subscriptions.search")}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-48"
-            aria-label={t("subscriptions.search")}
-          />
+    <div className="flex flex-col gap-6">
+      <PageHeader>
+        <PageHeaderContent
+          title={t("subscriptions.title")}
+          description={data ? t("common.total", { count: data.total }) : undefined}
+        />
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <SearchIcon className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("subscriptions.search")}
+              className="w-48 pl-8"
+              aria-label={t("subscriptions.search")}
+            />
+          </div>
           <Link
             to="/subscriptions/new"
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
+            className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-4 text-sm font-medium shadow-xs transition-colors"
           >
-            <Plus className="h-4 w-4" aria-hidden />
+            <PlusIcon aria-hidden />
             {t("subscriptions.new")}
           </Link>
         </div>
-      </div>
+      </PageHeader>
 
-      {isLoading && <p className="text-sm text-muted-foreground">{t("common.loading")}</p>}
-      {isError && (
-        <p className="text-sm text-destructive">{t("common.error")}</p>
-      )}
-
-      {data && (
-        <Card>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground">
-                <th className="px-4 py-3 font-medium">{t("subscriptions.columns.service")}</th>
-                <th className="px-4 py-3 font-medium">{t("subscriptions.columns.cycle")}</th>
-                <th className="px-4 py-3 text-right font-medium">{t("subscriptions.columns.amount")}</th>
-                <th className="px-4 py-3 font-medium">{t("subscriptions.columns.nextBilling")}</th>
-                <th className="px-4 py-3 font-medium">{t("subscriptions.columns.status")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {subs.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={5}
-                    className="px-4 py-8 text-center text-muted-foreground"
-                  >
-                    {data.total === 0
-                      ? t("subscriptions.empty")
-                      : t("subscriptions.noMatches")}
-                  </td>
-                </tr>
-              )}
+      <Card className="gap-0 overflow-hidden py-0">
+        {isLoading ? (
+          <div className="flex flex-col gap-2 p-4">
+            {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}
+          </div>
+        ) : subs.length === 0 ? (
+          <EmptyState
+            icon={<CreditCardIcon />}
+            title={t("subscriptions.empty")}
+            action={
+              <Button variant="outline" size="sm">
+                <Link to="/subscriptions/new">{t("subscriptions.new")}</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>{t("subscriptions.columns.service")}</TableHead>
+                <TableHead>{t("subscriptions.columns.cycle")}</TableHead>
+                <TableHead className="text-right">{t("subscriptions.columns.amount")}</TableHead>
+                <TableHead>{t("subscriptions.columns.nextBilling")}</TableHead>
+                <TableHead>{t("subscriptions.columns.status")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {subs.map((s) => (
-                <tr key={s.id} className="border-b border-border last:border-0">
-                  <td className="px-4 py-3">
+                <TableRow key={s.id}>
+                  <TableCell>
                     <Link
                       to="/subscriptions/$id"
                       params={{ id: s.id }}
-                      className="font-medium hover:underline underline-offset-4"
+                      className="font-medium underline-offset-4 hover:underline"
                     >
                       {s.name}
                     </Link>
-                  </td>
-                  <td className="px-4 py-3">
-                    <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <MoneyDisplay amount={s.amount} currency={s.currency} />
-                  </td>
-                  <td className="px-4 py-3">
-                    {s.next_billing_date ? (
-                      <DateFormat date={s.next_billing_date} />
-                    ) : (
-                      <span className="text-muted-foreground">{t("subscriptions.none")}</span>
-                    )}
                     {s.cancel_at_period_end && (
-                      <span className="ml-2 text-xs text-amber-600 dark:text-amber-400">
+                      <span className="text-amber-600 dark:text-amber-400 ml-2 text-xs">
                         {t("subscriptions.cancelsAtPeriodEnd")}
                       </span>
                     )}
-                  </td>
-                  <td className="px-4 py-3">
+                  </TableCell>
+                  <TableCell>
+                    <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    <MoneyDisplay amount={s.amount} currency={s.currency} />
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {s.next_billing_date ? (
+                      <DateFormat date={s.next_billing_date} />
+                    ) : (
+                      t("subscriptions.none")
+                    )}
+                  </TableCell>
+                  <TableCell>
                     <SubscriptionStatusBadge status={s.status} />
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+            </TableBody>
+          </Table>
+        )}
+      </Card>
     </div>
   );
 }

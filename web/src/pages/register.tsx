@@ -2,23 +2,20 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CreditCard } from "lucide-react";
-
 import { useTranslation } from "react-i18next";
+import { CreditCardIcon } from "lucide-react";
 
 import { api, errorText, type User } from "@/api/client";
 import { useAuth } from "@/auth";
-import { Button, Card, FieldError, Input, Label } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 const registerSchema = z.object({
-  email: z.string().email("Enter a valid email address"),
-  password: z
-    .string()
-    .min(8, "At least 8 characters")
-    .max(72, "At most 72 characters")
-    .regex(/[A-Za-z]/, "Must contain a letter")
-    .regex(/[0-9]/, "Must contain a digit"),
-  display_name: z.string().max(100, "At most 100 characters").optional(),
+  email: z.string().min(1),
+  password: z.string().min(1),
+  display_name: z.string().optional(),
 });
 
 type RegisterForm = z.infer<typeof registerSchema>;
@@ -35,60 +32,65 @@ export function RegisterPage() {
   } = useForm<RegisterForm>({ resolver: zodResolver(registerSchema) });
 
   const onSubmit = async (values: RegisterForm) => {
-    const { data, error } = await api.POST("/auth/register", {
-      body: values,
-    });
+    const { data, error } = await api.POST("/auth/register", { body: values });
     if (error || !data?.user) {
       setError("root", { message: errorText(error) });
       return;
     }
     setUser(data.user as User);
-    void navigate({ to: "/subscriptions" });
+    void navigate({ to: "/overview" });
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
-        <div className="flex flex-col items-center gap-2 px-6 pt-8">
-          <CreditCard className="h-8 w-8" aria-hidden />
-          <h1 className="text-lg font-semibold">{t('register.title')}</h1>
-          <p className="text-sm text-muted-foreground">{t('register.subtitle')}</p>
-        </div>
-        <form
-          className="flex flex-col gap-4 px-6 pb-6 pt-6"
-          onSubmit={(e) => void handleSubmit(onSubmit)(e)}
-        >
-          <FieldError>{errors.root?.message}</FieldError>
-          <div>
-            <Label htmlFor="email">{t('register.email')}</Label>
-            <Input id="email" type="email" autoComplete="email" {...register("email")} />
-            <FieldError>{errors.email?.message}</FieldError>
+    <main className="bg-muted/40 flex min-h-screen items-center justify-center p-4">
+      <Card className="w-full max-w-sm gap-4">
+        <CardHeader className="items-center text-center">
+          <div className="bg-primary text-primary-foreground mx-auto mb-2 flex size-10 items-center justify-center rounded-lg">
+            <CreditCardIcon className="size-5" aria-hidden />
           </div>
-          <div>
-            <Label htmlFor="password">{t('register.password')}</Label>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              {...register("password")}
-            />
-            <FieldError>{errors.password?.message}</FieldError>
-          </div>
-          <div>
-            <Label htmlFor="display_name">{t('register.displayName')}</Label>
-            <Input id="display_name" autoComplete="name" {...register("display_name")} />
-            <FieldError>{errors.display_name?.message}</FieldError>
-          </div>
-          <Button type="submit" disabled={isSubmitting} className="mt-2">
-            {isSubmitting ? t('register.submitting') : t('register.submit')}
-          </Button>
-          <p className="text-center text-sm text-muted-foreground">
-            {t('register.alreadyRegistered')}{" "}
-            <Link to="/login" className="font-medium underline underline-offset-4">
-              {t('register.signIn')}
+          <CardTitle className="text-xl">{t("register.title")}</CardTitle>
+          <CardDescription>{t("register.subtitle")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => void handleSubmit(onSubmit)(e)}
+          >
+            {errors.root && <p className="text-destructive text-sm">{errors.root.message}</p>}
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="email">{t("register.email")}</Label>
+              <Input id="email" type="email" autoComplete="email" {...register("email")} />
+              {errors.email && (
+                <p className="text-destructive text-sm">{errors.email.message}</p>
+              )}
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="password">{t("register.password")}</Label>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="new-password"
+                {...register("password")}
+              />
+              {errors.password && (
+                <p className="text-destructive text-sm">{errors.password.message}</p>
+              )}
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="display_name">{t("register.displayName")}</Label>
+              <Input id="display_name" autoComplete="name" {...register("display_name")} />
+            </div>
+            <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
+              {isSubmitting ? t("register.submitting") : t("register.submit")}
+            </Button>
+          </form>
+          <p className="text-muted-foreground mt-6 text-center text-sm">
+            {t("register.alreadyRegistered")}{" "}
+            <Link to="/login" className="text-foreground font-medium underline underline-offset-4">
+              {t("register.signIn")}
             </Link>
           </p>
-        </form>
+        </CardContent>
       </Card>
     </main>
   );

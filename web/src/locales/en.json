@@ -9,7 +9,8 @@
     "notFound": "Subscription not found.",
     "total": "{{count}} total",
     "yes": "yes",
-    "no": "no"
+    "no": "no",
+    "confirm": "Confirm"
   },
   "nav": {
     "subscriptions": "Subscriptions",
@@ -66,7 +67,8 @@
     "autoRenew": "Auto renew",
     "notes": "Notes (optional)",
     "create": "Create",
-    "creating": "Creating…"
+    "creating": "Creating…",
+    "subtitle": "Track a new recurring cost"
   },
   "subscriptionDetail": {
     "billing": "Billing",
@@ -89,7 +91,8 @@
       "cancelling": "Cancels at period end",
       "renew": "Renew",
       "archive": "Archive"
-    }
+    },
+    "archiveHint": "Archived subscriptions disappear from dashboards and lists."
   },
   "cycle": {
     "day": "daily",
@@ -122,6 +125,21 @@
     "forecastByMonth": "Forecast — next 12 months",
     "forecastHint": "projected from auto-renewing subscriptions",
     "upcoming": "Upcoming Payments",
-    "byCategory": "Spending by Category"
+    "byCategory": "Spending by Category",
+    "subtitle": "Your spending at a glance",
+    "upcomingEmpty": "No upcoming payments"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "toast": {
+    "subscriptionCreated": "Subscription created",
+    "pause": "Subscription paused",
+    "resume": "Subscription resumed",
+    "cancel": "Will cancel at period end",
+    "renew": "Renewed for one more cycle",
+    "archived": "Subscription archived"
   }
 }

@@ -1,11 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, CreditCard, TrendingUp, Wallet } from "lucide-react";
+import {
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  CreditCardIcon,
+  TrendingUpIcon,
+  WalletIcon,
+} from "lucide-react";
 
 import { api } from "@/api/client";
-import { Card, CardHeader, Badge } from "@/components/ui";
+import { EmptyState } from "@/components/empty-state";
 import { MoneyDisplay, DateFormat } from "@/components/money";
+import { MonthChart } from "@/components/month-chart";
+import { PageHeader, PageHeaderContent } from "@/components/page-header";
+import { StatCard } from "@/components/stat-card";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Overview = {
   actual: {
@@ -24,50 +36,14 @@ type Overview = {
   expiring_soon: number;
 };
 
-function StatTile({ icon, label, value, hint }: {
-  icon: React.ReactNode;
-  label: string;
-  value: React.ReactNode;
-  hint?: string;
-}) {
+function MultiCurrencyAmount({ entries }: { entries: [string, string][] }) {
+  if (entries.length === 0) return <>—</>;
   return (
-    <Card className="p-4">
-      <div className="flex items-center gap-2 text-muted-foreground">
-        {icon}
-        <span className="text-sm">{label}</span>
-      </div>
-      <div className="mt-2 text-2xl font-semibold tabular-nums">{value}</div>
-      {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
-    </Card>
-  );
-}
-
-/** Simple CSS bar chart — no chart library needed for 12 data points. */
-function MonthBars({ data, tone }: {
-  data: { month: string; value: number }[];
-  tone: "actual" | "forecast";
-}) {
-  if (data.length === 0) {
-    return <p className="px-5 py-8 text-center text-sm text-muted-foreground">—</p>;
-  }
-  const max = Math.max(...data.map((d) => d.value), 1);
-  return (
-    <div className="flex h-36 items-end gap-1 px-5 pb-4 pt-2">
-      {data.map((d) => (
-        <div key={d.month} className="group relative flex h-full flex-1 items-end">
-          <div
-            className={`w-full rounded-t ${
-              tone === "actual"
-                ? "bg-foreground/80 group-hover:bg-foreground"
-                : "bg-foreground/30 group-hover:bg-foreground/50"
-            }`}
-            style={{ height: `${Math.max((d.value / max) * 100, 2)}%` }}
-            title={`${d.month}: ${d.value}`}
-          />
-          <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[10px] text-muted-foreground">
-            {d.month.slice(2)}
-          </span>
-        </div>
+    <div className="flex flex-col">
+      {entries.map(([cur, amt]) => (
+        <span key={cur} className="tabular-nums leading-tight">
+          <MoneyDisplay amount={amt} currency={cur} />
+        </span>
       ))}
     </div>
   );
@@ -76,7 +52,7 @@ function MonthBars({ data, tone }: {
 export function DashboardPage() {
   const { t } = useTranslation();
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["analytics", "overview"],
     queryFn: async () => {
       const { data, error } = await api.GET("/analytics/overview");
@@ -96,117 +72,160 @@ export function DashboardPage() {
     },
   });
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
-  if (isError || !data) {
-    return <p className="text-sm text-destructive">{t("common.error")}</p>;
-  }
-
-  const currencyList = (m: Record<string, string>) =>
-    Object.entries(m).map(([cur, amt]) => ({ cur, amt }));
-
-  const actualBars = data.actual.by_month.map((m) => ({
+  const upcomingItems = (upcoming.data?.subscriptions ?? []).filter((s) => s.next_billing_date);
+  const monthlyEntries = Object.entries(data?.forecast.monthly_cost_by_currency ?? {});
+  const actualBars = (data?.actual.by_month ?? []).map((m) => ({
     month: m.month,
     value: Number(m.total),
+    label: m.total,
   }));
-  const forecastBars = data.forecast.by_month.map((m) => ({
+  const forecastBars = (data?.forecast.by_month ?? []).map((m) => ({
     month: m.month,
     value: Object.values(m.by_currency).reduce((s, v) => s + Number(v), 0),
+    label: Object.entries(m.by_currency)
+      .map(([cur, v]) => `${cur} ${v}`)
+      .join(" · "),
   }));
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">{t("dashboard.title")}</h1>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile
-          icon={<Wallet className="h-4 w-4" aria-hidden />}
-          label={t("dashboard.totalSpent")}
-          value={<MoneyDisplay amount={data.actual.total_spent} currency={data.actual.base_currency} />}
-          hint={t("dashboard.totalSpentHint", { currency: data.actual.base_currency })}
+    <div className="flex flex-col gap-6">
+      <PageHeader>
+        <PageHeaderContent
+          title={t("dashboard.title")}
+          description={t("dashboard.subtitle")}
         />
-        <StatTile
-          icon={<TrendingUp className="h-4 w-4" aria-hidden />}
-          label={t("dashboard.monthlyCost")}
+      </PageHeader>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          loading={isLoading}
+          icon={<WalletIcon />}
+          label={t("dashboard.totalSpent")}
           value={
-            currencyList(data.forecast.monthly_cost_by_currency).length > 0 ? (
-              currencyList(data.forecast.monthly_cost_by_currency).map(({ cur, amt }) => (
-                <div key={cur} className="tabular-nums">
-                  <MoneyDisplay amount={amt} currency={cur} />
-                </div>
-              ))
-            ) : (
-              "—"
-            )
+            data ? (
+              <MoneyDisplay amount={data.actual.total_spent} currency={data.actual.base_currency} />
+            ) : null
           }
+          hint={data ? t("dashboard.totalSpentHint", { currency: data.actual.base_currency }) : undefined}
+        />
+        <StatCard
+          loading={isLoading}
+          icon={<TrendingUpIcon />}
+          label={t("dashboard.monthlyCost")}
+          value={data ? <MultiCurrencyAmount entries={monthlyEntries} /> : null}
           hint={t("dashboard.monthlyCostHint")}
         />
-        <StatTile
-          icon={<CreditCard className="h-4 w-4" aria-hidden />}
+        <StatCard
+          loading={isLoading}
+          icon={<CreditCardIcon />}
           label={t("dashboard.liveSubscriptions")}
-          value={data.live_subscriptions}
+          value={data?.live_subscriptions ?? 0}
         />
-        <StatTile
-          icon={<AlertTriangle className="h-4 w-4" aria-hidden />}
+        <StatCard
+          loading={isLoading}
+          icon={<AlertTriangleIcon />}
           label={t("dashboard.expiringSoon")}
-          value={data.expiring_soon}
+          value={data?.expiring_soon ?? 0}
           hint={t("dashboard.expiringSoonHint")}
         />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title={t("dashboard.actualByMonth")} description={t("dashboard.actualHint", { currency: data.actual.base_currency })} />
-          <MonthBars data={actualBars} tone="actual" />
+          <CardHeader>
+            <CardTitle>{t("dashboard.actualByMonth")}</CardTitle>
+            <CardDescription>
+              {data
+                ? t("dashboard.actualHint", { currency: data.actual.base_currency })
+                : undefined}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? <Skeleton className="h-56 w-full" /> : (
+              <MonthChart data={actualBars} colorToken="var(--color-chart-1)" />
+            )}
+          </CardContent>
         </Card>
         <Card>
-          <CardHeader title={t("dashboard.forecastByMonth")} description={t("dashboard.forecastHint")} />
-          <MonthBars data={forecastBars} tone="forecast" />
+          <CardHeader>
+            <CardTitle>{t("dashboard.forecastByMonth")}</CardTitle>
+            <CardDescription>{t("dashboard.forecastHint")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? <Skeleton className="h-56 w-full" /> : (
+              <MonthChart data={forecastBars} colorToken="var(--color-chart-2)" />
+            )}
+          </CardContent>
         </Card>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title={t("dashboard.upcoming")} />
-          <div className="px-2">
-            {(upcoming.data?.subscriptions ?? [])
-              .filter((s) => s.next_billing_date)
-              .slice(0, 5)
-              .map((s) => (
-                <Link
-                  key={s.id}
-                  to="/subscriptions/$id"
-                  params={{ id: s.id }}
-                  className="flex items-center justify-between border-b border-border px-3 py-2.5 text-sm last:border-0 hover:bg-accent"
-                >
-                  <span className="font-medium">{s.name}</span>
-                  <span className="flex items-center gap-3 text-muted-foreground">
-                    <MoneyDisplay amount={s.amount} currency={s.currency} />
-                    <DateFormat date={s.next_billing_date!} />
-                  </span>
-                </Link>
-              ))}
-            {(upcoming.data?.subscriptions ?? []).filter((s) => s.next_billing_date).length === 0 && (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">—</p>
+          <CardHeader>
+            <CardTitle>{t("dashboard.upcoming")}</CardTitle>
+          </CardHeader>
+          <CardContent className="px-0">
+            {upcoming.isLoading ? (
+              <div className="flex flex-col gap-2 px-6">
+                {[0, 1, 2].map((i) => <Skeleton key={i} className="h-9 w-full" />)}
+              </div>
+            ) : upcomingItems.length === 0 ? (
+              <EmptyState
+                icon={<CreditCardIcon />}
+                title={t("dashboard.upcomingEmpty")}
+                className="py-10"
+              />
+            ) : (
+              <div className="flex flex-col">
+                {upcomingItems.map((s) => (
+                  <Link
+                    key={s.id}
+                    to="/subscriptions/$id"
+                    params={{ id: s.id }}
+                    className="hover:bg-accent flex items-center justify-between border-b px-6 py-2.5 text-sm last:border-0"
+                  >
+                    <span className="font-medium">{s.name}</span>
+                    <span className="text-muted-foreground flex items-center gap-3 tabular-nums">
+                      <MoneyDisplay amount={s.amount} currency={s.currency} />
+                      <DateFormat date={s.next_billing_date!} />
+                      <ArrowRightIcon className="size-3.5" aria-hidden />
+                    </span>
+                  </Link>
+                ))}
+              </div>
             )}
-          </div>
+          </CardContent>
         </Card>
 
         <Card>
-          <CardHeader title={t("dashboard.byCategory")} />
-          <div className="px-2">
-            {Object.entries(data.actual.by_category).map(([cat, total]) => (
-              <div
-                key={cat}
-                className="flex items-center justify-between border-b border-border px-3 py-2.5 text-sm last:border-0"
-              >
-                <Badge tone="muted">{cat}</Badge>
-                <MoneyDisplay amount={total} currency={data.actual.base_currency} className="tabular-nums" />
+          <CardHeader>
+            <CardTitle>{t("dashboard.byCategory")}</CardTitle>
+          </CardHeader>
+          <CardContent className="px-0">
+            {isLoading ? (
+              <div className="flex flex-col gap-2 px-6">
+                {[0, 1, 2].map((i) => <Skeleton key={i} className="h-9 w-full" />)}
               </div>
-            ))}
-            {Object.keys(data.actual.by_category).length === 0 && (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">—</p>
+            ) : Object.keys(data?.actual.by_category ?? {}).length === 0 ? (
+              <EmptyState title="—" className="py-10" />
+            ) : (
+              <div className="flex flex-col">
+                {Object.entries(data?.actual.by_category ?? {}).map(([cat, total]) => (
+                  <div
+                    key={cat}
+                    className="flex items-center justify-between border-b px-6 py-2.5 text-sm last:border-0"
+                  >
+                    <Badge variant="muted">{cat}</Badge>
+                    <MoneyDisplay
+                      amount={total}
+                      currency={data!.actual.base_currency}
+                      className="tabular-nums"
+                    />
+                  </div>
+                ))}
+              </div>
             )}
-          </div>
+          </CardContent>
         </Card>
       </div>
     </div>

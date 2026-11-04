@@ -1,33 +1,47 @@
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import { api, errorText } from "@/api/client";
-import { Button, Card, FieldError, Input, Label } from "@/components/ui";
+import { PageHeader, PageHeaderContent } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 
-// Amount stays a string end-to-end (plan §8.8 — no JS Number).
 const decimalRe = /^\d+(\.\d+)?$/;
 
 const formSchema = z.object({
-  name: z.string().min(1, "Name is required").max(200),
-  amount: z.string().regex(decimalRe, "Enter a positive decimal amount, e.g. 9.99"),
+  name: z.string().min(1),
+  amount: z.string().regex(decimalRe),
   currency: z
     .string()
-    .length(3, "ISO 4217 code, 3 letters")
-    .regex(/^[A-Za-z]{3}$/, "ISO 4217 code, 3 letters")
+    .length(3)
+    .regex(/^[A-Za-z]{3}$/)
     .transform((s) => s.toUpperCase()),
-  billing_interval: z.coerce.number().int().min(1, "Must be ≥ 1"),
+  billing_interval: z.coerce.number().int().min(1),
   billing_unit: z.enum(["day", "week", "month", "year"]),
-  start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+  start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   trial_end: z.string().optional(),
   auto_renew: z.boolean(),
-  notes: z.string().max(5000).optional(),
+  notes: z.string().optional(),
 });
 
 type Form = z.input<typeof formSchema>;
+
+const units = ["day", "week", "month", "year"] as const;
 
 export function SubscriptionNewPage() {
   const { t } = useTranslation();
@@ -37,6 +51,7 @@ export function SubscriptionNewPage() {
   const {
     register,
     handleSubmit,
+    control,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<Form>({
@@ -55,6 +70,7 @@ export function SubscriptionNewPage() {
       return data;
     },
     onSuccess: () => {
+      toast.success(t("toast.subscriptionCreated"));
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
       void navigate({ to: "/subscriptions" });
     },
@@ -69,98 +85,139 @@ export function SubscriptionNewPage() {
     create.mutate(body);
   };
 
+  const err = (msg?: string) => (msg ? <p className="text-destructive text-sm">{msg}</p> : null);
+
   return (
-    <div className="mx-auto max-w-xl">
-      <h1 className="mb-4 text-xl font-semibold">{t("subscriptionForm.title")}</h1>
-      <Card className="p-6">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => void handleSubmit(onSubmit)(e)}
-        >
-          <FieldError>{errors.root?.message}</FieldError>
+    <div className="mx-auto flex max-w-xl flex-col gap-6">
+      <PageHeader>
+        <PageHeaderContent
+          title={t("subscriptionForm.title")}
+          description={t("subscriptionForm.subtitle")}
+        />
+      </PageHeader>
 
-          <div>
-            <Label htmlFor="name">{t("subscriptionForm.name")}</Label>
-            <Input id="name" placeholder={t("subscriptionForm.namePlaceholder")} {...register("name")} />
-            <FieldError>{errors.name?.message}</FieldError>
-          </div>
+      <Card>
+        <CardContent>
+          <form
+            className="flex flex-col gap-5"
+            onSubmit={(e) => void handleSubmit(onSubmit)(e)}
+          >
+            {errors.root && err(errors.root.message as string)}
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="amount">{t("subscriptionForm.amount")}</Label>
-              <Input id="amount" inputMode="decimal" placeholder="289.00" {...register("amount")} />
-              <FieldError>{errors.amount?.message}</FieldError>
-            </div>
-            <div>
-              <Label htmlFor="currency">{t("subscriptionForm.currency")}</Label>
-              <Input id="currency" placeholder="USD" maxLength={3} {...register("currency")} />
-              <FieldError>{errors.currency?.message}</FieldError>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="billing_interval">{t("subscriptionForm.billingInterval")}</Label>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="name">{t("subscriptionForm.name")}</Label>
               <Input
-                id="billing_interval"
-                type="number"
-                min={1}
-                {...register("billing_interval")}
+                id="name"
+                placeholder={t("subscriptionForm.namePlaceholder")}
+                aria-invalid={!!errors.name}
+                {...register("name")}
               />
-              <FieldError>{errors.billing_interval?.message}</FieldError>
+              {err(errors.name?.message)}
             </div>
-            <div>
-              <Label htmlFor="billing_unit">{t("subscriptionForm.billingUnit")}</Label>
-              <select
-                id="billing_unit"
-                className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm"
-                {...register("billing_unit")}
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="amount">{t("subscriptionForm.amount")}</Label>
+                <Input
+                  id="amount"
+                  inputMode="decimal"
+                  placeholder="289.00"
+                  aria-invalid={!!errors.amount}
+                  {...register("amount")}
+                />
+                {err(errors.amount?.message)}
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="currency">{t("subscriptionForm.currency")}</Label>
+                <Input
+                  id="currency"
+                  placeholder="USD"
+                  maxLength={3}
+                  className="uppercase"
+                  aria-invalid={!!errors.currency}
+                  {...register("currency")}
+                />
+                {err(errors.currency?.message)}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="billing_interval">{t("subscriptionForm.billingInterval")}</Label>
+                <Input
+                  id="billing_interval"
+                  type="number"
+                  min={1}
+                  aria-invalid={!!errors.billing_interval}
+                  {...register("billing_interval")}
+                />
+                {err(errors.billing_interval?.message)}
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label>{t("subscriptionForm.billingUnit")}</Label>
+                <Controller
+                  control={control}
+                  name="billing_unit"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger aria-invalid={!!errors.billing_unit}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {units.map((u) => (
+                          <SelectItem key={u} value={u}>
+                            {t(`cycle.${u}`)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="start_date">{t("subscriptionForm.startDate")}</Label>
+                <Input id="start_date" type="date" {...register("start_date")} />
+                {err(errors.start_date?.message)}
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="trial_end">{t("subscriptionForm.trialEnd")}</Label>
+                <Input id="trial_end" type="date" {...register("trial_end")} />
+              </div>
+            </div>
+
+            <Controller
+              control={control}
+              name="auto_renew"
+              render={({ field }) => (
+                <label className="flex cursor-pointer items-center justify-between rounded-md border p-3">
+                  <span className="text-sm font-medium">{t("subscriptionForm.autoRenew")}</span>
+                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                </label>
+              )}
+            />
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="notes">{t("subscriptionForm.notes")}</Label>
+              <Input id="notes" {...register("notes")} />
+            </div>
+
+            <div className="mt-1 flex gap-2">
+              <Button type="submit" disabled={isSubmitting || create.isPending}>
+                {create.isPending ? t("subscriptionForm.creating") : t("subscriptionForm.create")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void navigate({ to: "/subscriptions" })}
               >
-                <option value="day">{t("cycle.day")}</option>
-                <option value="week">{t("cycle.week")}</option>
-                <option value="month">{t("cycle.month")}</option>
-                <option value="year">{t("cycle.year")}</option>
-              </select>
-              <FieldError>{errors.billing_unit?.message}</FieldError>
+                {t("common.cancel")}
+              </Button>
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="start_date">{t("subscriptionForm.startDate")}</Label>
-              <Input id="start_date" type="date" {...register("start_date")} />
-              <FieldError>{errors.start_date?.message}</FieldError>
-            </div>
-            <div>
-              <Label htmlFor="trial_end">{t("subscriptionForm.trialEnd")}</Label>
-              <Input id="trial_end" type="date" {...register("trial_end")} />
-              <FieldError>{errors.trial_end?.message}</FieldError>
-            </div>
-          </div>
-
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="h-4 w-4" {...register("auto_renew")} />
-            {t("subscriptionForm.autoRenew")}
-          </label>
-
-          <div>
-            <Label htmlFor="notes">{t("subscriptionForm.notes")}</Label>
-            <Input id="notes" {...register("notes")} />
-          </div>
-
-          <div className="mt-2 flex gap-2">
-            <Button type="submit" disabled={isSubmitting || create.isPending}>
-              {create.isPending ? t("subscriptionForm.creating") : t("subscriptionForm.create")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void navigate({ to: "/subscriptions" })}
-            >
-              {t("common.cancel")}
-            </Button>
-          </div>
-        </form>
+          </form>
+        </CardContent>
       </Card>
     </div>
   );

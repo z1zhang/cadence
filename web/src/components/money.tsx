@@ -1,7 +1,7 @@
-import { formatDistanceToNow, format } from "date-fns";
+import { format } from "date-fns";
 import { useTranslation } from "react-i18next";
 
-import { Badge } from "./ui";
+import { Badge } from "@/components/ui/badge";
 
 /** Renders an amount string + currency without going through Number. */
 export function MoneyDisplay({
@@ -13,8 +13,6 @@ export function MoneyDisplay({
   currency: string;
   className?: string;
 }) {
-  // Group the integer part only; keep the decimals verbatim (string
-  // math, no float rounding).
   const negative = amount.startsWith("-");
   const raw = negative ? amount.slice(1) : amount;
   const [int, dec] = raw.split(".");
@@ -32,18 +30,16 @@ export function DateFormat({ date }: { date: string }) {
   return <>{format(new Date(date), "yyyy-MM-dd")}</>;
 }
 
-export function DateFromNow({ date }: { date: string }) {
-  return <>{formatDistanceToNow(new Date(date), { addSuffix: true })}</>;
-}
-
 export function BillingCycleBadge({ interval, unit }: { interval: number; unit: string }) {
   const { t } = useTranslation();
   const label =
-    interval === 1 ? t(`cycle.${unit}`) : t("cycle.every", { interval, unit: t(`cycle.${unit}`) });
-  return <Badge tone="muted">{label}</Badge>;
+    interval === 1
+      ? t(`cycle.${unit}`)
+      : t("cycle.every", { interval, unit: t(`cycle.${unit}`) });
+  return <Badge variant="muted">{label}</Badge>;
 }
 
-const statusTone: Record<string, "success" | "warning" | "default" | "muted" | "danger"> = {
+const statusVariant: Record<string, "success" | "warning" | "default" | "muted" | "danger"> = {
   trial: "warning",
   active: "success",
   paused: "muted",
@@ -53,6 +49,5 @@ const statusTone: Record<string, "success" | "warning" | "default" | "muted" | "
 
 export function SubscriptionStatusBadge({ status }: { status: string }) {
   const { t } = useTranslation();
-  return <Badge tone={statusTone[status] ?? "default"}>{t(`status.${status}`)}</Badge>;
+  return <Badge variant={statusVariant[status] ?? "default"}>{t(`status.${status}`)}</Badge>;
 }
-

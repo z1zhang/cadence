@@ -2,17 +2,19 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CreditCard } from "lucide-react";
-
 import { useTranslation } from "react-i18next";
+import { CreditCardIcon } from "lucide-react";
 
 import { api, errorText, type User } from "@/api/client";
 import { useAuth } from "@/auth";
-import { Button, Card, FieldError, Input, Label } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 const loginSchema = z.object({
-  email: z.string().email("Enter a valid email address"),
-  password: z.string().min(1, "Enter your password"),
+  email: z.string().min(1),
+  password: z.string().min(1),
 });
 
 type LoginForm = z.infer<typeof loginSchema>;
@@ -29,9 +31,7 @@ export function LoginPage() {
   } = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
 
   const onSubmit = async (values: LoginForm) => {
-    const { data, error } = await api.POST("/auth/login", {
-      body: values,
-    });
+    const { data, error } = await api.POST("/auth/login", { body: values });
     if (error || !data?.user) {
       setError("password", {
         message: errorText(error, "Email or password is incorrect."),
@@ -39,46 +39,61 @@ export function LoginPage() {
       return;
     }
     setUser(data.user as User);
-    void navigate({ to: "/subscriptions" });
+    void navigate({ to: "/overview" });
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
-        <div className="flex flex-col items-center gap-2 px-6 pt-8">
-          <CreditCard className="h-8 w-8" aria-hidden />
-          <h1 className="text-lg font-semibold">{t('login.title')}</h1>
-          <p className="text-sm text-muted-foreground">{t('login.subtitle')}</p>
-        </div>
-        <form
-          className="flex flex-col gap-4 px-6 pb-6 pt-6"
-          onSubmit={(e) => void handleSubmit(onSubmit)(e)}
-        >
-          <div>
-            <Label htmlFor="email">{t('login.email')}</Label>
-            <Input id="email" type="email" autoComplete="email" {...register("email")} />
-            <FieldError>{errors.email?.message}</FieldError>
+    <main className="bg-muted/40 flex min-h-screen items-center justify-center p-4">
+      <Card className="w-full max-w-sm gap-4">
+        <CardHeader className="items-center text-center">
+          <div className="bg-primary text-primary-foreground mx-auto mb-2 flex size-10 items-center justify-center rounded-lg">
+            <CreditCardIcon className="size-5" aria-hidden />
           </div>
-          <div>
-            <Label htmlFor="password">{t('login.password')}</Label>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              {...register("password")}
-            />
-            <FieldError>{errors.password?.message}</FieldError>
-          </div>
-          <Button type="submit" disabled={isSubmitting} className="mt-2">
-            {isSubmitting ? t('login.submitting') : t('login.submit')}
-          </Button>
-          <p className="text-center text-sm text-muted-foreground">
-            {t('login.noAccount')}{" "}
-            <Link to="/register" className="font-medium underline underline-offset-4">
-              {t('login.createOne')}
+          <CardTitle className="text-xl">{t("login.title")}</CardTitle>
+          <CardDescription>{t("login.subtitle")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => void handleSubmit(onSubmit)(e)}
+          >
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="email">{t("login.email")}</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                aria-invalid={!!errors.email}
+                {...register("email")}
+              />
+              {errors.email && (
+                <p className="text-destructive text-sm">{errors.email.message}</p>
+              )}
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="password">{t("login.password")}</Label>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                aria-invalid={!!errors.password}
+                {...register("password")}
+              />
+              {errors.password && (
+                <p className="text-destructive text-sm">{errors.password.message}</p>
+              )}
+            </div>
+            <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
+              {isSubmitting ? t("login.submitting") : t("login.submit")}
+            </Button>
+          </form>
+          <p className="text-muted-foreground mt-6 text-center text-sm">
+            {t("login.noAccount")}{" "}
+            <Link to="/register" className="text-foreground font-medium underline underline-offset-4">
+              {t("login.createOne")}
             </Link>
           </p>
-        </form>
+        </CardContent>
       </Card>
     </main>
   );

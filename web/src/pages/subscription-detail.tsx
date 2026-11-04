@@ -1,21 +1,30 @@
+import { useState } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { ArchiveIcon, ExternalLinkIcon } from "lucide-react";
 
 import { api, errorText } from "@/api/client";
-import { Button, Card, CardHeader } from "@/components/ui";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   BillingCycleBadge,
   DateFormat,
   MoneyDisplay,
   SubscriptionStatusBadge,
 } from "@/components/money";
+import { PageHeader, PageHeaderContent } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function SubscriptionDetailPage() {
   const { t } = useTranslation();
   const { id } = useParams({ from: "/app/subscriptions/$id" });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [confirmArchive, setConfirmArchive] = useState(false);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["subscriptions", id],
@@ -27,6 +36,10 @@ export function SubscriptionDetailPage() {
       return data;
     },
   });
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+  };
 
   const transition = useMutation({
     mutationFn: async (action: "pause" | "resume" | "cancel" | "renew") => {
@@ -41,9 +54,11 @@ export function SubscriptionDetailPage() {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+    onSuccess: (_d, action) => {
+      invalidate();
+      toast.success(t(`toast.${action}`));
     },
+    onError: (err) => toast.error(errorText(err)),
   });
 
   const archive = useMutation({
@@ -54,51 +69,62 @@ export function SubscriptionDetailPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      invalidate();
+      toast.success(t("toast.archived"));
       void navigate({ to: "/subscriptions" });
     },
+    onError: (err) => toast.error(errorText(err)),
   });
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">{t("common.loading")}</p>;
-  if (isError) {
-    return <p className="text-sm text-destructive">{t("common.error")}</p>;
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-6">
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="h-56 w-full" />
+      </div>
+    );
   }
-  if (!data?.subscription) {
-    return <p className="text-sm text-muted-foreground">{t("common.notFound")}</p>;
+  if (isError || !data?.subscription) {
+    return <p className="text-muted-foreground text-sm">{t("common.notFound")}</p>;
   }
 
   const s = data.subscription;
-  const errText = transition.error ? errorText(transition.error) : null;
+  const live = s.status === "active" || s.status === "trial";
 
   const row = (label: string, value: React.ReactNode) => (
-    <div className="flex justify-between gap-4 border-b border-border px-5 py-3 last:border-0">
+    <div className="flex justify-between gap-4 py-2.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <span className="text-right">{value}</span>
     </div>
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold">{s.name}</h1>
-          <SubscriptionStatusBadge status={s.status} />
-          <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
-        </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader>
+        <PageHeaderContent
+          title={
+            <span className="flex flex-wrap items-center gap-3">
+              {s.name}
+              <SubscriptionStatusBadge status={s.status} />
+              <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
+            </span>
+          }
+          description={s.description || undefined}
+        />
         <div className="flex flex-wrap gap-2">
-          {(s.status === "active" || s.status === "trial") && (
+          {live && (
             <>
               <Button
-                size="sm"
                 variant="outline"
+                size="sm"
                 disabled={transition.isPending}
                 onClick={() => transition.mutate("pause")}
               >
                 {t("subscriptionDetail.actions.pause")}
               </Button>
               <Button
-                size="sm"
                 variant="outline"
+                size="sm"
                 disabled={transition.isPending || s.cancel_at_period_end}
                 onClick={() => transition.mutate("cancel")}
               >
@@ -107,8 +133,8 @@ export function SubscriptionDetailPage() {
                   : t("subscriptionDetail.actions.cancel")}
               </Button>
               <Button
-                size="sm"
                 variant="outline"
+                size="sm"
                 disabled={transition.isPending}
                 onClick={() => transition.mutate("renew")}
               >
@@ -118,8 +144,8 @@ export function SubscriptionDetailPage() {
           )}
           {s.status === "paused" && (
             <Button
-              size="sm"
               variant="outline"
+              size="sm"
               disabled={transition.isPending}
               onClick={() => transition.mutate("resume")}
             >
@@ -127,72 +153,111 @@ export function SubscriptionDetailPage() {
             </Button>
           )}
           <Button
-            size="sm"
             variant="destructive"
+            size="sm"
             disabled={archive.isPending}
-            onClick={() => {
-              if (confirm(t("common.confirmDelete", { name: s.name }))) archive.mutate();
-            }}
+            onClick={() => setConfirmArchive(true)}
           >
+            <ArchiveIcon aria-hidden />
             {t("subscriptionDetail.actions.archive")}
           </Button>
         </div>
+      </PageHeader>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("subscriptionDetail.billing")}</CardTitle>
+            <CardDescription>{t("subscriptionDetail.billingDesc")}</CardDescription>
+          </CardHeader>
+          <CardContent className="divide-y divide-border">
+            {row(
+              t("subscriptionDetail.amount"),
+              <MoneyDisplay amount={s.amount} currency={s.currency} className="font-medium tabular-nums" />,
+            )}
+            {row(t("subscriptionDetail.startDate"), <DateFormat date={s.start_date} />)}
+            {row(
+              t("subscriptionDetail.currentPeriod"),
+              s.current_period_end ? (
+                <>
+                  <DateFormat date={s.current_period_start} /> → <DateFormat date={s.current_period_end} />
+                </>
+              ) : (
+                "—"
+              ),
+            )}
+            {row(
+              t("subscriptionDetail.nextBilling"),
+              s.next_billing_date ? <DateFormat date={s.next_billing_date} /> : "—",
+            )}
+            {row(t("subscriptionDetail.trialEnd"), s.trial_end ? <DateFormat date={s.trial_end} /> : "—")}
+            {row(
+              t("subscriptionDetail.autoRenew"),
+              s.auto_renew
+                ? s.cancel_at_period_end
+                  ? t("subscriptionDetail.autoRenewUntilPeriodEnd")
+                  : t("common.yes")
+                : t("common.no"),
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("subscriptionDetail.details")}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 text-sm">
+            {s.notes && (
+              <>
+                <div>
+                  <div className="text-muted-foreground mb-1 text-xs font-medium uppercase tracking-wide">
+                    {t("subscriptionDetail.notes")}
+                  </div>
+                  <p>{s.notes}</p>
+                </div>
+                <Separator />
+              </>
+            )}
+            <div className="flex flex-col gap-2">
+              {s.website_url && (
+                <a
+                  href={s.website_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary flex items-center gap-1.5 text-sm underline-offset-4 hover:underline"
+                >
+                  <ExternalLinkIcon className="size-3.5" aria-hidden />
+                  {t("subscriptionDetail.website")}
+                </a>
+              )}
+              {s.management_url && (
+                <a
+                  href={s.management_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary flex items-center gap-1.5 text-sm underline-offset-4 hover:underline"
+                >
+                  <ExternalLinkIcon className="size-3.5" aria-hidden />
+                  {t("subscriptionDetail.manage")}
+                </a>
+              )}
+              {!s.website_url && !s.management_url && !s.notes && (
+                <p className="text-muted-foreground">—</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
-      {errText && <p className="text-sm text-destructive">{errText}</p>}
-
-      <Card>
-        <CardHeader title={t("subscriptionDetail.billing")} description={t("subscriptionDetail.billingDesc")} />
-        {row("Amount", <MoneyDisplay amount={s.amount} currency={s.currency} className="font-medium" />)}
-        {row(t("subscriptionDetail.startDate"), <DateFormat date={s.start_date} />)}
-        {row(t("subscriptionDetail.currentPeriod"), s.current_period_end ? (
-          <>
-            <DateFormat date={s.current_period_start} /> → <DateFormat date={s.current_period_end} />
-          </>
-        ) : "—")}
-        {row(t("subscriptionDetail.nextBilling"), s.next_billing_date ? <DateFormat date={s.next_billing_date} /> : t("subscriptions.none"))}
-        {row(t("subscriptionDetail.trialEnd"), s.trial_end ? <DateFormat date={s.trial_end} /> : t("subscriptions.none"))}
-        {row(
-          t("subscriptionDetail.autoRenew"),
-          s.auto_renew
-            ? s.cancel_at_period_end
-              ? t("subscriptionDetail.autoRenewUntilPeriodEnd")
-              : t("common.yes")
-            : t("common.no"),
-        )}
-      </Card>
-
-      {(s.description || s.notes || s.website_url || s.management_url) && (
-        <Card>
-          <CardHeader title={t("subscriptionDetail.details")} />
-          {s.description && row(t("subscriptionDetail.description"), s.description)}
-          {s.notes && row(t("subscriptionDetail.notes"), s.notes)}
-          {s.website_url && (
-            <div className="px-5 py-3">
-              <a
-                href={s.website_url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-sm underline underline-offset-4"
-              >
-                {t("subscriptionDetail.website")} ↗
-              </a>
-            </div>
-          )}
-          {s.management_url && (
-            <div className="px-5 py-3">
-              <a
-                href={s.management_url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-sm underline underline-offset-4"
-              >
-                {t("subscriptionDetail.manage")} ↗
-              </a>
-            </div>
-          )}
-        </Card>
-      )}
+      <ConfirmDialog
+        open={confirmArchive}
+        onOpenChange={setConfirmArchive}
+        title={t("common.confirmDelete", { name: s.name })}
+        description={t("subscriptionDetail.archiveHint")}
+        confirmLabel={t("subscriptionDetail.actions.archive")}
+        destructive
+        onConfirm={() => archive.mutate()}
+      />
     </div>
   );
 }
