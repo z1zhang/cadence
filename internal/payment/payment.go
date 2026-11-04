@@ -594,6 +594,12 @@ func pgNum(d decimal.Decimal) pgtype.Numeric {
 	return pgtype.Numeric{Int: d.Coefficient(), Exp: d.Exponent(), Valid: true}
 }
 
+// DecNum converts a pgtype numeric back into a decimal (exported for
+// adjacent domains that read NUMERIC columns).
+func DecNum(n pgtype.Numeric) decimal.Decimal {
+	return decNum(n)
+}
+
 // decNum converts a pgtype numeric back into a decimal.
 func decNum(n pgtype.Numeric) decimal.Decimal {
 	if !n.Valid || n.Int == nil {
