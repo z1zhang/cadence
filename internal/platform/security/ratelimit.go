@@ -69,10 +69,10 @@ func (rl *RateLimiter) evictLocked(now time.Time) {
 	}
 }
 
-// ClientIP extracts a best-effort client IP for rate limit keys.
+// ClientIP extracts the client IP for rate limit keys. It deliberately
+// reads only RemoteAddr — X-Forwarded-For is client-controlled and must
+// not influence rate-limit keys (see httpserver.Router).
 func ClientIP(r *http.Request) string {
-	// chi's RealIP middleware has already resolved X-Forwarded-For when
-	// trusted; RemoteAddr is the fallback.
 	if host := r.RemoteAddr; host != "" {
 		if idx := strings.LastIndex(host, ":"); idx > 0 {
 			return host[:idx]

@@ -42,7 +42,10 @@ func Router(cfg config.HTTP, log *slog.Logger, health HealthChecker, mount Mount
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
+	// No RealIP: chi's RealIP unconditionally trusts X-Forwarded-For,
+	// which would let clients spoof their IP and dilute rate-limit keys
+	// (security.ClientIP reads RemoteAddr). Behind a trusted reverse
+	// proxy, terminate and forward at the proxy instead.
 	r.Use(secureHeaders)
 	r.Use(requestLogger(log))
 	r.Use(middleware.Recoverer)
