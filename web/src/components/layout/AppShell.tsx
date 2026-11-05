@@ -9,8 +9,11 @@ import {
   MenuIcon,
   MonitorIcon,
   MoonIcon,
+  ReceiptTextIcon,
   SettingsIcon,
   SunIcon,
+  TagsIcon,
+  WalletIcon,
 } from "lucide-react";
 
 import { useAuth } from "@/auth";
@@ -29,6 +32,9 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { to: "/overview", icon: LayoutDashboardIcon, key: "overview" },
   { to: "/subscriptions", icon: CreditCardIcon, key: "subscriptions" },
+  { to: "/payments", icon: ReceiptTextIcon, key: "payments" },
+  { to: "/categories", icon: TagsIcon, key: "categories" },
+  { to: "/payment-methods", icon: WalletIcon, key: "paymentMethods" },
   { to: "/settings/currency", icon: SettingsIcon, key: "settings" },
 ];
 

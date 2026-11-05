@@ -20,13 +20,17 @@
     "amountFormat": "Enter a valid amount (a number)",
     "currencyInvalid": "Select a currency",
     "intervalInvalid": "Enter a whole number greater than 0",
-    "dateFormat": "Pick a date"
+    "dateFormat": "Pick a date",
+    "urlFormat": "Enter a URL starting with http:// or https://"
   },
   "nav": {
     "subscriptions": "Subscriptions",
     "signOut": "Sign out",
     "overview": "Overview",
-    "settings": "Settings"
+    "settings": "Settings",
+    "payments": "Payments",
+    "categories": "Categories",
+    "paymentMethods": "Payment Methods"
   },
   "login": {
     "title": "Welcome back",
@@ -67,6 +71,7 @@
   },
   "subscriptionForm": {
     "title": "New subscription",
+    "editTitle": "Edit subscription",
     "name": "Service name",
     "namePlaceholder": "Enter the service name",
     "amountPlaceholder": "Enter the amount",
@@ -79,9 +84,65 @@
     "autoRenew": "Auto renew",
     "notes": "Notes",
     "notesPlaceholder": "Notes for this subscription",
+    "website": "Website URL",
+    "management": "Management URL",
     "create": "Create",
     "creating": "Creating…",
     "subtitle": "Track a new recurring cost"
+  },
+  "payments": {
+    "title": "Payments",
+    "empty": "No payments yet — record your first one.",
+    "noMatches": "No matches.",
+    "newCharge": "Record payment",
+    "chargeDesc": "Record money actually paid; financial fields are immutable — void and re-record to fix mistakes.",
+    "newRefund": "Record refund",
+    "refundAgainst": "Refund against the {{currency}} {{amount}} charge",
+    "charge": "charge",
+    "refund": "refund",
+    "allTypes": "All types",
+    "type": "Type",
+    "subscription": "Subscription",
+    "noSubscription": "No subscription",
+    "amount": "Amount",
+    "amountPlaceholder": "Enter the amount",
+    "currency": "Currency",
+    "exchangeRate": "Rate (1 unit = ? {{base}})",
+    "paidAt": "Paid on",
+    "method": "Payment method",
+    "noMethod": "None",
+    "notes": "Notes",
+    "saving": "Saving…",
+    "save": "Save",
+    "void": "Void",
+    "voidConfirm": "Void this {{currency}} {{amount}} record?",
+    "voidHint": "Voided records leave statistics. A charge with confirmed refunds needs those voided first.",
+    "columns": {
+      "type": "Type",
+      "subscription": "Subscription",
+      "amount": "Amount",
+      "paidAt": "Paid on",
+      "actions": "Actions"
+    }
+  },
+  "categories": {
+    "title": "Categories",
+    "empty": "No categories yet.",
+    "name": "Name",
+    "namePlaceholder": "New category name",
+    "icon": "Icon",
+    "actions": "Actions",
+    "add": "Add category"
+  },
+  "paymentMethods": {
+    "title": "Payment Methods",
+    "empty": "No payment methods yet.",
+    "name": "Name",
+    "namePlaceholder": "New payment method",
+    "description": "Description",
+    "descriptionPlaceholder": "Enter a description",
+    "actions": "Actions",
+    "add": "Add payment method"
   },
   "subscriptionDetail": {
     "billing": "Billing",
@@ -103,7 +164,8 @@
       "cancel": "Cancel",
       "cancelling": "Cancels at period end",
       "renew": "Renew",
-      "archive": "Archive"
+      "archive": "Archive",
+      "edit": "Edit"
     },
     "archiveHint": "Archived subscriptions disappear from dashboards and lists."
   },
@@ -177,11 +239,21 @@
   },
   "toast": {
     "subscriptionCreated": "Subscription created",
+    "subscriptionSaved": "Subscription saved",
     "pause": "Subscription paused",
     "resume": "Subscription resumed",
     "cancel": "Will cancel at period end",
     "renew": "Renewed for one more cycle",
-    "archived": "Subscription archived"
+    "archived": "Subscription archived",
+    "paymentCreated": "Payment recorded",
+    "refundCreated": "Refund recorded",
+    "paymentVoided": "Record voided",
+    "categoryCreated": "Category created",
+    "categorySaved": "Category saved",
+    "categoryRemoved": "Category removed",
+    "methodCreated": "Payment method created",
+    "methodSaved": "Payment method saved",
+    "methodRemoved": "Payment method removed"
   },
   "pagination": {
     "range": "{{start}}-{{end}} / {{total}}",

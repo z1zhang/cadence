@@ -40,6 +40,22 @@ export function AppRouter() {
               lazy: () => import("@/features/subscriptions/SubscriptionDetailPage"),
             },
             {
+              path: "/subscriptions/:id/edit",
+              lazy: () => import("@/features/subscriptions/SubscriptionEditPage"),
+            },
+            {
+              path: "/payments",
+              lazy: () => import("@/features/payments/PaymentsPage"),
+            },
+            {
+              path: "/categories",
+              lazy: () => import("@/features/categories/CategoriesPage"),
+            },
+            {
+              path: "/payment-methods",
+              lazy: () => import("@/features/paymentmethods/PaymentMethodsPage"),
+            },
+            {
               path: "/settings/currency",
               lazy: () => import("@/features/settings/CurrencySettingsPage"),
             },

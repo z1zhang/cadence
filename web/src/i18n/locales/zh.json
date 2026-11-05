@@ -20,13 +20,17 @@
     "amountFormat": "请输入有效的金额（数字）",
     "currencyInvalid": "请选择币种",
     "intervalInvalid": "请输入大于 0 的整数",
-    "dateFormat": "请选择日期"
+    "dateFormat": "请选择日期",
+    "urlFormat": "请输入以 http:// 或 https:// 开头的网址"
   },
   "nav": {
     "subscriptions": "订阅",
     "signOut": "退出登录",
     "overview": "总览",
-    "settings": "设置"
+    "settings": "设置",
+    "payments": "付款记录",
+    "categories": "分类",
+    "paymentMethods": "付款方式"
   },
   "login": {
     "title": "欢迎回来",
@@ -67,6 +71,7 @@
   },
   "subscriptionForm": {
     "title": "新建订阅",
+    "editTitle": "编辑订阅",
     "name": "服务名称",
     "namePlaceholder": "填写服务名称",
     "amountPlaceholder": "填写金额",
@@ -79,9 +84,65 @@
     "autoRenew": "自动续费",
     "notes": "备注",
     "notesPlaceholder": "备注信息",
+    "website": "官网地址",
+    "management": "管理后台地址",
     "create": "创建",
     "creating": "创建中…",
     "subtitle": "添加一项新的周期性支出"
+  },
+  "payments": {
+    "title": "付款记录",
+    "empty": "还没有付款记录，记下第一笔吧。",
+    "noMatches": "没有匹配结果。",
+    "newCharge": "记一笔付款",
+    "chargeDesc": "记录一笔真实发生的支出；金额一经记录不可修改，改错请作废后重记。",
+    "newRefund": "记退款",
+    "refundAgainst": "针对 {{currency}} {{amount}} 的付款退款",
+    "charge": "付款",
+    "refund": "退款",
+    "allTypes": "全部类型",
+    "type": "类型",
+    "subscription": "关联订阅",
+    "noSubscription": "不关联订阅",
+    "amount": "金额",
+    "amountPlaceholder": "填写金额",
+    "currency": "币种",
+    "exchangeRate": "汇率（1 单位 = ? {{base}}）",
+    "paidAt": "付款日期",
+    "method": "付款方式",
+    "noMethod": "不选择",
+    "notes": "备注",
+    "saving": "保存中…",
+    "save": "保存",
+    "void": "作废",
+    "voidConfirm": "作废这笔 {{currency}} {{amount}} 的记录？",
+    "voidHint": "作废后不再计入统计。含未作废退款的付款需先作废退款。",
+    "columns": {
+      "type": "类型",
+      "subscription": "订阅",
+      "amount": "金额",
+      "paidAt": "付款日期",
+      "actions": "操作"
+    }
+  },
+  "categories": {
+    "title": "分类管理",
+    "empty": "还没有分类。",
+    "name": "名称",
+    "namePlaceholder": "新分类名称",
+    "icon": "图标标识",
+    "actions": "操作",
+    "add": "添加分类"
+  },
+  "paymentMethods": {
+    "title": "付款方式管理",
+    "empty": "还没有付款方式。",
+    "name": "名称",
+    "namePlaceholder": "新付款方式",
+    "description": "说明",
+    "descriptionPlaceholder": "填写说明",
+    "actions": "操作",
+    "add": "添加付款方式"
   },
   "subscriptionDetail": {
     "billing": "账单",
@@ -103,7 +164,8 @@
       "cancel": "取消",
       "cancelling": "本期结束后取消",
       "renew": "续费",
-      "archive": "归档"
+      "archive": "归档",
+      "edit": "编辑"
     },
     "archiveHint": "归档后将不再出现在仪表盘与列表中。"
   },
@@ -177,11 +239,21 @@
   },
   "toast": {
     "subscriptionCreated": "订阅已创建",
+    "subscriptionSaved": "订阅已保存",
     "pause": "已暂停订阅",
     "resume": "已恢复订阅",
     "cancel": "将在本期结束后取消",
     "renew": "已续费一个周期",
-    "archived": "订阅已归档"
+    "archived": "订阅已归档",
+    "paymentCreated": "付款已记录",
+    "refundCreated": "退款已记录",
+    "paymentVoided": "记录已作废",
+    "categoryCreated": "分类已创建",
+    "categorySaved": "分类已保存",
+    "categoryRemoved": "分类已删除",
+    "methodCreated": "付款方式已创建",
+    "methodSaved": "付款方式已保存",
+    "methodRemoved": "付款方式已删除"
   },
   "pagination": {
     "range": "{{start}}-{{end}} / 共 {{total}}",

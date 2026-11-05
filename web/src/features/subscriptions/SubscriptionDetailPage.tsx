@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ArchiveIcon, ExternalLinkIcon } from "lucide-react";
+import { ArchiveIcon, ExternalLinkIcon, PencilIcon } from "lucide-react";
 
 import { api, errorText } from "@/lib/api-client";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
@@ -113,6 +113,12 @@ export function SubscriptionDetailPage() {
         description={s.description || undefined}
         actions={
           <div className="flex flex-wrap gap-2">
+            <Link to={`/subscriptions/${s.id}/edit`}>
+              <Button variant="outline" size="sm">
+                <PencilIcon aria-hidden />
+                {t("subscriptionDetail.actions.edit")}
+              </Button>
+            </Link>
             {live && (
               <>
                 <Button

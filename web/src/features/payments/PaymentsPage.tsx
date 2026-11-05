@@ -1,0 +1,654 @@
+import { useMemo, useState } from "react";
+import { format } from "date-fns";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { PlusIcon, ReceiptTextIcon, RotateCcwIcon, TrashIcon } from "lucide-react";
+import { useForm, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+
+import { api, errorText, type Payment, type PaymentMethod, type Subscription } from "@/lib/api-client";
+import { usePagination } from "@/hooks/use-pagination";
+import { useWorkspace } from "@/lib/currency";
+import { CurrencySelect } from "@/components/data-display/CurrencySelect";
+import { MoneyDisplay } from "@/components/data-display/money";
+import { Pagination } from "@/components/data-display/Pagination";
+import { TableSkeleton } from "@/components/data-display/TableSkeleton";
+import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
+import { EmptyState } from "@/components/feedback/EmptyState";
+import { ErrorState } from "@/components/feedback/ErrorState";
+import { RefreshButton } from "@/components/feedback/RefreshButton";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableStickyCell,
+  TableActionCell,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+
+// ---------- dialogs ----------
+
+// ChargeDialog records a new charge. The exchange rate field only
+// appears (and is required) when the currency differs from the
+// workspace base currency.
+function ChargeDialog({
+  open,
+  onOpenChange,
+  subscriptions,
+  methods,
+  base,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  subscriptions: Subscription[];
+  methods: PaymentMethod[];
+  base?: string;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+
+  const schema = useMemo(
+    () =>
+      z.object({
+        subscription_id: z.string().optional(),
+        amount: z.string().regex(/^\d+(\.\d+)?$/, t("errors.amountFormat")),
+        currency: z.string().length(3, t("errors.currencyInvalid")),
+        exchange_rate: z.string().optional(),
+        paid_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t("errors.dateFormat")),
+        payment_method_id: z.string().optional(),
+        notes: z.string().optional(),
+      }),
+    [t],
+  );
+  type ChargeForm = z.infer<typeof schema>;
+
+  const {
+    register,
+    handleSubmit,
+    control,
+    watch,
+    reset,
+    formState: { errors },
+  } = useForm<ChargeForm>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      paid_at: format(new Date(), "yyyy-MM-dd"),
+      currency: "",
+    },
+  });
+
+  const currency = watch("currency");
+  const needsRate = !!base && !!currency && currency !== base;
+
+  const create = useMutation({
+    mutationFn: async (values: ChargeForm) => {
+      const body: {
+        amount: string;
+        currency: string;
+        paid_at: string;
+        subscription_id?: string;
+        payment_method_id?: string;
+        notes?: string;
+        exchange_rate?: string;
+      } = {
+        amount: values.amount,
+        currency: values.currency,
+        paid_at: values.paid_at,
+      };
+      if (values.subscription_id) body.subscription_id = values.subscription_id;
+      if (values.payment_method_id) body.payment_method_id = values.payment_method_id;
+      if (values.notes) body.notes = values.notes;
+      if (needsRate && values.exchange_rate) body.exchange_rate = values.exchange_rate;
+      const { data, error } = await api.POST("/payments", { body });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      toast.success(t("toast.paymentCreated"));
+      void queryClient.invalidateQueries({ queryKey: ["payments"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      reset({ paid_at: format(new Date(), "yyyy-MM-dd"), currency: "" });
+      onOpenChange(false);
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
+  const err = (msg?: string) => (msg ? <p className="text-destructive text-sm">{msg}</p> : null);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t("payments.newCharge")}</DialogTitle>
+          <DialogDescription>{t("payments.chargeDesc")}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => void handleSubmit((v) => create.mutate(v))(e)}
+        >
+          <div className="flex flex-col gap-2">
+            <Label>{t("payments.subscription")}</Label>
+            <Controller
+              control={control}
+              name="subscription_id"
+              render={({ field }) => (
+                <Select
+                  value={field.value || undefined}
+                  onValueChange={field.onChange}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder={t("payments.noSubscription")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {subscriptions.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="charge-amount">{t("payments.amount")}</Label>
+              <Input
+                id="charge-amount"
+                inputMode="decimal"
+                placeholder={t("payments.amountPlaceholder")}
+                aria-invalid={!!errors.amount}
+                {...register("amount")}
+              />
+              {err(errors.amount?.message)}
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label>{t("payments.currency")}</Label>
+              <Controller
+                control={control}
+                name="currency"
+                render={({ field }) => (
+                  <CurrencySelect
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    aria-invalid={!!errors.currency}
+                  />
+                )}
+              />
+              {err(errors.currency?.message)}
+            </div>
+          </div>
+
+          {needsRate && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="charge-rate">
+                {t("payments.exchangeRate", { base: base ?? "" })}
+              </Label>
+              <Input
+                id="charge-rate"
+                inputMode="decimal"
+                placeholder="7.25"
+                aria-invalid={!!errors.exchange_rate}
+                {...register("exchange_rate")}
+              />
+              {err(errors.exchange_rate?.message)}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-2">
+              <Label>{t("payments.paidAt")}</Label>
+              <Controller
+                control={control}
+                name="paid_at"
+                render={({ field }) => (
+                  <DatePicker
+                    value={field.value}
+                    onChange={field.onChange}
+                    placeholder={t("payments.paidAt")}
+                    aria-invalid={!!errors.paid_at}
+                  />
+                )}
+              />
+              {err(errors.paid_at?.message)}
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label>{t("payments.method")}</Label>
+              <Controller
+                control={control}
+                name="payment_method_id"
+                render={({ field }) => (
+                  <Select
+                    value={field.value || undefined}
+                    onValueChange={field.onChange}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder={t("payments.noMethod")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {methods.map((m) => (
+                        <SelectItem key={m.id} value={m.id}>
+                          {m.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="charge-notes">{t("payments.notes")}</Label>
+            <Textarea id="charge-notes" rows={2} {...register("notes")} />
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" disabled={create.isPending}>
+              {create.isPending ? t("payments.saving") : t("payments.save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// RefundDialog records a refund against one charge. The refund inherits
+// the charge's currency and exchange snapshot (v1.1).
+function RefundDialog({
+  charge,
+  onOpenChange,
+}: {
+  charge: Payment | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+
+  const schema = useMemo(
+    () =>
+      z.object({
+        amount: z.string().regex(/^\d+(\.\d+)?$/, t("errors.amountFormat")),
+        paid_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t("errors.dateFormat")),
+        notes: z.string().optional(),
+      }),
+    [t],
+  );
+  type RefundForm = z.infer<typeof schema>;
+
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+    formState: { errors },
+  } = useForm<RefundForm>({
+    resolver: zodResolver(schema),
+    defaultValues: { paid_at: format(new Date(), "yyyy-MM-dd") },
+  });
+
+  const create = useMutation({
+    mutationFn: async (values: RefundForm) => {
+      const { data, error } = await api.POST("/payments/refunds", {
+        body: {
+          parent_payment_id: charge!.id,
+          amount: values.amount,
+          paid_at: values.paid_at,
+          ...(values.notes ? { notes: values.notes } : {}),
+        },
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      toast.success(t("toast.refundCreated"));
+      void queryClient.invalidateQueries({ queryKey: ["payments"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      reset({ paid_at: format(new Date(), "yyyy-MM-dd") });
+      onOpenChange(false);
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
+  const err = (msg?: string) => (msg ? <p className="text-destructive text-sm">{msg}</p> : null);
+
+  return (
+    <Dialog open={!!charge} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t("payments.newRefund")}</DialogTitle>
+          <DialogDescription>
+            {charge && (
+              <>
+                {t("payments.refundAgainst", {
+                  amount: charge.amount,
+                  currency: charge.currency,
+                })}
+              </>
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => void handleSubmit((v) => create.mutate(v))(e)}
+        >
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="refund-amount">{t("payments.amount")}</Label>
+              <Input
+                id="refund-amount"
+                inputMode="decimal"
+                placeholder={t("payments.amountPlaceholder")}
+                aria-invalid={!!errors.amount}
+                {...register("amount")}
+              />
+              {err(errors.amount?.message)}
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label>{t("payments.paidAt")}</Label>
+              <Controller
+                control={control}
+                name="paid_at"
+                render={({ field }) => (
+                  <DatePicker
+                    value={field.value}
+                    onChange={field.onChange}
+                    placeholder={t("payments.paidAt")}
+                    aria-invalid={!!errors.paid_at}
+                  />
+                )}
+              />
+              {err(errors.paid_at?.message)}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="refund-notes">{t("payments.notes")}</Label>
+            <Textarea id="refund-notes" rows={2} {...register("notes")} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" disabled={create.isPending}>
+              {create.isPending ? t("payments.saving") : t("payments.save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------- page ----------
+
+export function PaymentsPage() {
+  const { t } = useTranslation();
+  const { page, pageSize, setPage, setPageSize } = usePagination();
+  const [recordType, setRecordType] = useState<string>("");
+  const [chargeOpen, setChargeOpen] = useState(false);
+  const [refundTarget, setRefundTarget] = useState<Payment | null>(null);
+  const [voidTarget, setVoidTarget] = useState<Payment | null>(null);
+
+  const { data: ws } = useWorkspace();
+  const base = ws?.workspace.base_currency;
+
+  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
+    queryKey: ["payments", page, pageSize, recordType],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/payments", {
+        params: {
+          query: {
+            page,
+            page_size: pageSize,
+            ...(recordType ? { record_type: recordType as "charge" | "refund" } : {}),
+          },
+        },
+      });
+      if (error) throw error;
+      return data as NonNullable<typeof data>;
+    },
+  });
+
+  // Subscription picker + name lookup for the table.
+  const subsQuery = useQuery({
+    queryKey: ["subscriptions", "picker"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/subscriptions", {
+        params: { query: { sort_by: "name", page_size: 100 } },
+      });
+      if (error) throw error;
+      return data as NonNullable<typeof data>;
+    },
+  });
+  const subs = subsQuery.data?.subscriptions ?? [];
+  const subName = useMemo(
+    () => new Map(subs.map((s) => [s.id, s.name])),
+    [subs],
+  );
+
+  const methodsQuery = useQuery({
+    queryKey: ["payment-methods"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/payment-methods");
+      if (error) throw error;
+      return data as NonNullable<typeof data>;
+    },
+  });
+
+  const queryClient = useQueryClient();
+
+  const voidPayment = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await api.DELETE("/payments/{id}", {
+        params: { path: { id } },
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("toast.paymentVoided"));
+      void queryClient.invalidateQueries({ queryKey: ["payments"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      setVoidTarget(null);
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
+  const payments = data?.payments ?? [];
+  const total = data?.total ?? 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title={t("payments.title")}
+        description={total > 0 ? t("common.total", { count: total }) : undefined}
+        actions={
+          <>
+            <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
+            <Button size="sm" onClick={() => setChargeOpen(true)}>
+              <PlusIcon />
+              {t("payments.newCharge")}
+            </Button>
+          </>
+        }
+      />
+
+      <div className="flex items-center gap-2">
+        <Select value={recordType || "all"} onValueChange={(v) => { setPage(1); setRecordType(v === "all" ? "" : v); }}>
+          <SelectTrigger className="w-40" aria-label={t("payments.type")}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t("payments.allTypes")}</SelectItem>
+            <SelectItem value="charge">{t("payments.charge")}</SelectItem>
+            <SelectItem value="refund">{t("payments.refund")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="overflow-hidden rounded-lg border">
+        {isPending ? (
+          <TableSkeleton cols={5} />
+        ) : isError ? (
+          <ErrorState
+            message={String((error as { error?: { msg?: string } })?.error?.msg ?? error)}
+            onRetry={() => void refetch()}
+          />
+        ) : payments.length === 0 ? (
+          <EmptyState
+            icon={<ReceiptTextIcon />}
+            title={recordType ? t("payments.noMatches") : t("payments.empty")}
+            bordered={false}
+            action={
+              <Button variant="outline" size="sm" onClick={() => setChargeOpen(true)}>
+                {t("payments.newCharge")}
+              </Button>
+            }
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow data-head="true">
+                <TableStickyCell className="font-medium" corner="tl">
+                  {t("payments.columns.type")}
+                </TableStickyCell>
+                <TableHead>{t("payments.columns.subscription")}</TableHead>
+                <TableHead className="text-right">{t("payments.columns.amount")}</TableHead>
+                <TableHead>{t("payments.columns.paidAt")}</TableHead>
+                <TableActionCell corner="tr">{t("payments.columns.actions")}</TableActionCell>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {payments.map((p, i) => {
+                const refund = p.record_type === "refund";
+                return (
+                  <TableRow key={p.id}>
+                    <TableStickyCell corner={i === payments.length - 1 ? "bl" : undefined}>
+                      <Badge variant={refund ? "warning" : "success"}>
+                        {t(`payments.${p.record_type}`)}
+                      </Badge>
+                    </TableStickyCell>
+                    <TableCell className="text-muted-foreground">
+                      {p.subscription_id
+                        ? (subName.get(p.subscription_id) ?? "—")
+                        : t("payments.noSubscription")}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {refund ? (
+                        <span className="text-muted-foreground">
+                          <MoneyDisplay amount={`-${p.amount}`} currency={p.currency} />
+                        </span>
+                      ) : (
+                        <MoneyDisplay amount={p.amount} currency={p.currency} />
+                      )}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {p.paid_at.slice(0, 10)}
+                    </TableCell>
+                    <TableActionCell corner={i === payments.length - 1 ? "br" : undefined}>
+                      <div className="flex justify-end gap-1">
+                        {!refund && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t("payments.newRefund")}
+                            title={t("payments.newRefund")}
+                            onClick={() => setRefundTarget(p)}
+                          >
+                            <RotateCcwIcon className="size-4" />
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("payments.void")}
+                          title={t("payments.void")}
+                          disabled={voidPayment.isPending}
+                          onClick={() => setVoidTarget(p)}
+                        >
+                          <TrashIcon className="size-4" />
+                        </Button>
+                      </div>
+                    </TableActionCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+
+      {total > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          onPage={setPage}
+          onPageSize={(s) => {
+            setPageSize(s);
+            setPage(1);
+          }}
+        />
+      )}
+
+      <ChargeDialog
+        open={chargeOpen}
+        onOpenChange={setChargeOpen}
+        subscriptions={subs}
+        methods={methodsQuery.data?.payment_methods ?? []}
+        base={base}
+      />
+
+      <RefundDialog charge={refundTarget} onOpenChange={(open) => !open && setRefundTarget(null)} />
+
+      <ConfirmDialog
+        open={!!voidTarget}
+        onOpenChange={(open) => !open && setVoidTarget(null)}
+        title={t("payments.voidConfirm", {
+          amount: voidTarget?.amount ?? "",
+          currency: voidTarget?.currency ?? "",
+        })}
+        description={t("payments.voidHint")}
+        confirmLabel={t("payments.void")}
+        destructive
+        onConfirm={() => voidTarget && voidPayment.mutate(voidTarget.id)}
+      />
+    </div>
+  );
+}
+
+export const Component = PaymentsPage;

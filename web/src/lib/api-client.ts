@@ -57,3 +57,6 @@ export type CurrencyRow =
 
 export type AvailableCurrency =
   NonNullable<paths["/currencies"]["get"]["responses"][200]["content"]["application/json"]["available"]>[number];
+
+export type Payment =
+  NonNullable<paths["/payments"]["get"]["responses"][200]["content"]["application/json"]["payments"]>[number];
