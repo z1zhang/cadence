@@ -185,7 +185,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
   return (
     <td
       data-slot="table-cell"
-      className={cn("px-3 py-2 align-middle whitespace-nowrap", className)}
+      className={cn("px-3 py-3 align-middle whitespace-nowrap", className)}
       {...props}
     />
   );
@@ -206,7 +206,7 @@ function TableStickyCell({ className, corner, ...props }: React.ComponentProps<"
         "group-data-[head=true]:z-20",
         corner === "tl" && "rounded-tl-lg",
         corner === "bl" && "rounded-bl-lg",
-        "px-3 py-2 align-middle whitespace-nowrap",
+        "px-3 py-3 align-middle whitespace-nowrap",
         className,
       )}
       {...props}
@@ -227,7 +227,7 @@ function TableActionCell({ className, corner, ...props }: React.ComponentProps<"
         "group-data-[head=true]:z-20",
         corner === "tr" && "rounded-tr-lg",
         corner === "br" && "rounded-br-lg",
-        "px-3 py-2 align-middle whitespace-nowrap",
+        "px-3 py-3 align-middle whitespace-nowrap",
         className,
       )}
       {...props}
