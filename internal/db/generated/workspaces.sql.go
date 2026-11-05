@@ -12,7 +12,7 @@ import (
 )
 
 const addWorkspaceMember = `-- name: AddWorkspaceMember :exec
-INSERT INTO workspace_members (workspace_id, user_id, role)
+INSERT INTO workspace_member (workspace_id, user_id, role)
 VALUES ($1, $2, $3)
 `
 
@@ -29,7 +29,7 @@ func (q *Queries) AddWorkspaceMember(ctx context.Context, arg AddWorkspaceMember
 
 const countUsersInWorkspace = `-- name: CountUsersInWorkspace :one
 SELECT count(*)::bigint
-FROM workspace_members
+FROM workspace_member
 WHERE workspace_id = $1
 `
 
@@ -42,7 +42,7 @@ func (q *Queries) CountUsersInWorkspace(ctx context.Context, workspaceID pgtype.
 
 const createWorkspace = `-- name: CreateWorkspace :one
 
-INSERT INTO workspaces (name, type, base_currency, timezone)
+INSERT INTO workspace (name, type, base_currency, timezone)
 VALUES ($1, $2, $3, $4)
 RETURNING id, name, type, base_currency, timezone, created_at, updated_at, display_converted
 `
@@ -54,7 +54,7 @@ type CreateWorkspaceParams struct {
 	Timezone     string
 }
 
-// workspaces + membership.
+// workspace + membership.
 func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error) {
 	row := q.db.QueryRow(ctx, createWorkspace,
 		arg.Name,
@@ -78,8 +78,8 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 
 const getPersonalWorkspaceForUser = `-- name: GetPersonalWorkspaceForUser :one
 SELECT w.id, w.name, w.type, w.base_currency, w.timezone, w.created_at, w.updated_at, w.display_converted
-FROM workspaces w
-JOIN workspace_members m ON m.workspace_id = w.id
+FROM workspace w
+JOIN workspace_member m ON m.workspace_id = w.id
 WHERE m.user_id = $1 AND w.type = 'personal'
 ORDER BY m.created_at
 LIMIT 1
@@ -103,7 +103,7 @@ func (q *Queries) GetPersonalWorkspaceForUser(ctx context.Context, userID pgtype
 
 const getUserRole = `-- name: GetUserRole :one
 SELECT role
-FROM workspace_members
+FROM workspace_member
 WHERE workspace_id = $1 AND user_id = $2
 `
 
@@ -121,7 +121,7 @@ func (q *Queries) GetUserRole(ctx context.Context, arg GetUserRoleParams) (strin
 
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
 SELECT id, name, type, base_currency, timezone, created_at, updated_at, display_converted
-FROM workspaces
+FROM workspace
 WHERE id = $1
 `
 
@@ -145,8 +145,8 @@ const listWorkspacesForUser = `-- name: ListWorkspacesForUser :many
 SELECT w.id, w.name, w.type, w.base_currency, w.timezone, w.created_at, w.updated_at,
        w.display_converted,
        m.role
-FROM workspaces w
-JOIN workspace_members m ON m.workspace_id = w.id
+FROM workspace w
+JOIN workspace_member m ON m.workspace_id = w.id
 WHERE m.user_id = $1
 ORDER BY m.created_at
 `
@@ -194,7 +194,7 @@ func (q *Queries) ListWorkspacesForUser(ctx context.Context, userID pgtype.UUID)
 }
 
 const updateWorkspace = `-- name: UpdateWorkspace :exec
-UPDATE workspaces
+UPDATE workspace
 SET name = $2, base_currency = $3, timezone = $4, display_converted = $5, updated_at = now()
 WHERE id = $1
 `

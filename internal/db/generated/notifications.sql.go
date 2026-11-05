@@ -14,8 +14,8 @@ import (
 
 const countUnreadNotifications = `-- name: CountUnreadNotifications :one
 SELECT count(*)::bigint
-FROM notification_logs n
-JOIN subscriptions s ON s.id = n.subscription_id AND s.deleted_at IS NULL
+FROM notification_log n
+JOIN subscription s ON s.id = n.subscription_id AND s.deleted_at IS NULL
 WHERE n.workspace_id = $1 AND n.read_at IS NULL
 `
 
@@ -27,11 +27,11 @@ func (q *Queries) CountUnreadNotifications(ctx context.Context, workspaceID pgty
 }
 
 const createDueNotifications = `-- name: CreateDueNotifications :execrows
-INSERT INTO notification_logs (workspace_id, subscription_id, period_end,
+INSERT INTO notification_log (workspace_id, subscription_id, period_end,
                                rule_offset_days, amount, currency)
 SELECT s.workspace_id, s.id, s.current_period_end, r.offset_days, s.amount, s.currency
-FROM subscriptions s
-JOIN reminder_rules r
+FROM subscription s
+JOIN reminder_rule r
   ON r.workspace_id = s.workspace_id AND r.enabled
 WHERE s.deleted_at IS NULL
   AND s.status IN ('trial', 'active')
@@ -53,7 +53,7 @@ func (q *Queries) CreateDueNotifications(ctx context.Context) (int64, error) {
 }
 
 const createReminderRule = `-- name: CreateReminderRule :one
-INSERT INTO reminder_rules (workspace_id, offset_days)
+INSERT INTO reminder_rule (workspace_id, offset_days)
 VALUES ($1, $2)
 ON CONFLICT (workspace_id, offset_days) DO UPDATE
 SET enabled = TRUE, updated_at = now()
@@ -84,8 +84,8 @@ const listNotifications = `-- name: ListNotifications :many
 SELECT n.id, n.workspace_id, n.subscription_id, n.period_end, n.rule_offset_days,
        n.amount, n.currency, n.created_at, n.read_at,
        s.name AS subscription_name
-FROM notification_logs n
-JOIN subscriptions s ON s.id = n.subscription_id AND s.deleted_at IS NULL
+FROM notification_log n
+JOIN subscription s ON s.id = n.subscription_id AND s.deleted_at IS NULL
 WHERE n.workspace_id = $1
 ORDER BY n.created_at DESC
 LIMIT $2
@@ -143,7 +143,7 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 
 const listReminderRules = `-- name: ListReminderRules :many
 SELECT id, workspace_id, offset_days, enabled, created_at, updated_at
-FROM reminder_rules
+FROM reminder_rule
 WHERE workspace_id = $1
 ORDER BY offset_days DESC
 `
@@ -176,7 +176,7 @@ func (q *Queries) ListReminderRules(ctx context.Context, workspaceID pgtype.UUID
 }
 
 const markAllNotificationsRead = `-- name: MarkAllNotificationsRead :execrows
-UPDATE notification_logs
+UPDATE notification_log
 SET read_at = now()
 WHERE workspace_id = $1 AND read_at IS NULL
 `
@@ -190,7 +190,7 @@ func (q *Queries) MarkAllNotificationsRead(ctx context.Context, workspaceID pgty
 }
 
 const markNotificationRead = `-- name: MarkNotificationRead :execrows
-UPDATE notification_logs
+UPDATE notification_log
 SET read_at = now()
 WHERE id = $1 AND workspace_id = $2 AND read_at IS NULL
 `
@@ -209,7 +209,7 @@ func (q *Queries) MarkNotificationRead(ctx context.Context, arg MarkNotification
 }
 
 const setReminderRuleEnabled = `-- name: SetReminderRuleEnabled :execrows
-UPDATE reminder_rules
+UPDATE reminder_rule
 SET enabled = $3, updated_at = now()
 WHERE id = $1 AND workspace_id = $2
 `

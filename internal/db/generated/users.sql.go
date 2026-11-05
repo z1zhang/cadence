@@ -13,7 +13,7 @@ import (
 
 const createUser = `-- name: CreateUser :one
 
-INSERT INTO users (email, password_hash, display_name)
+INSERT INTO "user" (email, password_hash, display_name)
 VALUES ($1, $2, $3)
 RETURNING id, email, display_name, created_at, updated_at
 `
@@ -32,7 +32,7 @@ type CreateUserRow struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
-// users: identity queries.
+// "user": identity queries.
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
 	row := q.db.QueryRow(ctx, createUser, arg.Email, arg.PasswordHash, arg.DisplayName)
 	var i CreateUserRow
@@ -48,7 +48,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 
 const getUserByEmail = `-- name: GetUserByEmail :one
 SELECT id, email, password_hash, display_name, created_at, updated_at
-FROM users
+FROM "user"
 WHERE lower(email) = lower($1)
 `
 
@@ -68,7 +68,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error
 
 const getUserByID = `-- name: GetUserByID :one
 SELECT id, email, password_hash, display_name, created_at, updated_at
-FROM users
+FROM "user"
 WHERE id = $1
 `
 
@@ -87,7 +87,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 }
 
 const updateUserPassword = `-- name: UpdateUserPassword :exec
-UPDATE users
+UPDATE "user"
 SET password_hash = $2, updated_at = now()
 WHERE id = $1
 `
@@ -103,7 +103,7 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 }
 
 const updateUserProfile = `-- name: UpdateUserProfile :exec
-UPDATE users
+UPDATE "user"
 SET display_name = $2, updated_at = now()
 WHERE id = $1
 `
@@ -119,7 +119,7 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 }
 
 const userEmailExists = `-- name: UserEmailExists :one
-SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($1))
+SELECT EXISTS (SELECT 1 FROM "user" WHERE lower(email) = lower($1))
 `
 
 func (q *Queries) UserEmailExists(ctx context.Context, lower string) (bool, error) {

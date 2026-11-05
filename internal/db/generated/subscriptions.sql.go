@@ -13,7 +13,7 @@ import (
 )
 
 const archiveSubscription = `-- name: ArchiveSubscription :execrows
-UPDATE subscriptions SET
+UPDATE subscription SET
     deleted_at = now(),
     status = 'cancelled',
     updated_at = now()
@@ -35,7 +35,7 @@ func (q *Queries) ArchiveSubscription(ctx context.Context, arg ArchiveSubscripti
 
 const countSubscriptions = `-- name: CountSubscriptions :one
 SELECT count(*)::bigint
-FROM subscriptions
+FROM subscription
 WHERE workspace_id = $1
   AND deleted_at IS NULL
   AND ($2::text IS NULL OR status = $2)
@@ -55,7 +55,7 @@ func (q *Queries) CountSubscriptions(ctx context.Context, arg CountSubscriptions
 
 const createSubscription = `-- name: CreateSubscription :one
 
-INSERT INTO subscriptions (
+INSERT INTO subscription (
     workspace_id, name, logo_url, website_url, management_url, description,
     category_id, payment_method_id, amount, currency,
     billing_interval, billing_unit,
@@ -98,7 +98,7 @@ type CreateSubscriptionParams struct {
 	Notes              string
 }
 
-// subscriptions: workspace-scoped CRUD + period/status transitions.
+// subscription: workspace-scoped CRUD + period/status transitions.
 // All money as NUMERIC mapped to decimal.Decimal; amounts never float.
 func (q *Queries) CreateSubscription(ctx context.Context, arg CreateSubscriptionParams) (Subscription, error) {
 	row := q.db.QueryRow(ctx, createSubscription,
@@ -158,7 +158,7 @@ func (q *Queries) CreateSubscription(ctx context.Context, arg CreateSubscription
 }
 
 const expirePassedSubscriptions = `-- name: ExpirePassedSubscriptions :execrows
-UPDATE subscriptions
+UPDATE subscription
 SET status = 'expired', next_billing_date = NULL, updated_at = now()
 WHERE deleted_at IS NULL
   AND status IN ('trial', 'active')
@@ -167,7 +167,7 @@ WHERE deleted_at IS NULL
   AND (next_billing_date IS NULL OR next_billing_date <= now())
 `
 
-// Worker step 2: live subscriptions whose period ended and whose next
+// Worker step 2: live subscription whose period ended and whose next
 // billing is not in the future (renewing ones were advanced first, so
 // this catches cancel-at-period-end and non-renewing rows).
 func (q *Queries) ExpirePassedSubscriptions(ctx context.Context) (int64, error) {
@@ -180,7 +180,7 @@ func (q *Queries) ExpirePassedSubscriptions(ctx context.Context) (int64, error) 
 
 const getSubscription = `-- name: GetSubscription :one
 SELECT id, workspace_id, name, logo_url, website_url, management_url, description, category_id, payment_method_id, amount, currency, billing_interval, billing_unit, start_date, current_period_start, current_period_end, next_billing_date, trial_end, auto_renew, cancel_at_period_end, status, notes, deleted_at, created_at, updated_at, anchor_date
-FROM subscriptions
+FROM subscription
 WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL
 `
 
@@ -227,7 +227,7 @@ const listActiveSubscriptionIDsDue = `-- name: ListActiveSubscriptionIDsDue :man
 SELECT id, workspace_id, next_billing_date, current_period_start, current_period_end,
        anchor_date, billing_interval, billing_unit, status, auto_renew, cancel_at_period_end,
        amount, currency
-FROM subscriptions
+FROM subscription
 WHERE deleted_at IS NULL
   AND status IN ('trial', 'active')
   AND next_billing_date IS NOT NULL
@@ -287,7 +287,7 @@ func (q *Queries) ListActiveSubscriptionIDsDue(ctx context.Context, nextBillingD
 
 const listSubscriptions = `-- name: ListSubscriptions :many
 SELECT id, workspace_id, name, logo_url, website_url, management_url, description, category_id, payment_method_id, amount, currency, billing_interval, billing_unit, start_date, current_period_start, current_period_end, next_billing_date, trial_end, auto_renew, cancel_at_period_end, status, notes, deleted_at, created_at, updated_at, anchor_date
-FROM subscriptions
+FROM subscription
 WHERE workspace_id = $1
   AND deleted_at IS NULL
   AND ($2::text IS NULL OR status = $2)
@@ -367,7 +367,7 @@ func (q *Queries) ListSubscriptions(ctx context.Context, arg ListSubscriptionsPa
 }
 
 const setSubscriptionPeriod = `-- name: SetSubscriptionPeriod :exec
-UPDATE subscriptions SET
+UPDATE subscription SET
     anchor_date = $1,
     current_period_start = $2,
     current_period_end = $3,
@@ -404,7 +404,7 @@ func (q *Queries) SetSubscriptionPeriod(ctx context.Context, arg SetSubscription
 }
 
 const updateSubscription = `-- name: UpdateSubscription :exec
-UPDATE subscriptions SET
+UPDATE subscription SET
     name = $1,
     logo_url = $2,
     website_url = $3,

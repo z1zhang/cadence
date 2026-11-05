@@ -14,7 +14,7 @@ import (
 
 const countConfirmedRefundsForParent = `-- name: CountConfirmedRefundsForParent :one
 SELECT count(*)::bigint
-FROM payment_records
+FROM payment_record
 WHERE parent_payment_id = $1
   AND workspace_id = $2
   AND status = 'confirmed'
@@ -35,7 +35,7 @@ func (q *Queries) CountConfirmedRefundsForParent(ctx context.Context, arg CountC
 
 const countPayments = `-- name: CountPayments :one
 SELECT count(*)::bigint
-FROM payment_records
+FROM payment_record
 WHERE workspace_id = $1
   AND status <> 'voided'
   AND ($2::uuid IS NULL OR subscription_id = $2)
@@ -57,7 +57,7 @@ func (q *Queries) CountPayments(ctx context.Context, arg CountPaymentsParams) (i
 
 const createPayment = `-- name: CreatePayment :one
 
-INSERT INTO payment_records (
+INSERT INTO payment_record (
     workspace_id, subscription_id, record_type, parent_payment_id,
     amount, currency, paid_at, payment_method_id, transaction_id,
     billing_period_start, billing_period_end,
@@ -138,7 +138,7 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 }
 
 const getPayment = `-- name: GetPayment :one
-SELECT id, workspace_id, subscription_id, record_type, parent_payment_id, amount, currency, paid_at, payment_method_id, transaction_id, billing_period_start, billing_period_end, status, notes, base_amount, base_currency, exchange_rate, voided_at, created_at, updated_at FROM payment_records
+SELECT id, workspace_id, subscription_id, record_type, parent_payment_id, amount, currency, paid_at, payment_method_id, transaction_id, billing_period_start, billing_period_end, status, notes, base_amount, base_currency, exchange_rate, voided_at, created_at, updated_at FROM payment_record
 WHERE id = $1 AND workspace_id = $2 AND status <> 'voided'
 `
 
@@ -176,7 +176,7 @@ func (q *Queries) GetPayment(ctx context.Context, arg GetPaymentParams) (Payment
 }
 
 const getPaymentForUpdate = `-- name: GetPaymentForUpdate :one
-SELECT id, workspace_id, subscription_id, record_type, parent_payment_id, amount, currency, paid_at, payment_method_id, transaction_id, billing_period_start, billing_period_end, status, notes, base_amount, base_currency, exchange_rate, voided_at, created_at, updated_at FROM payment_records
+SELECT id, workspace_id, subscription_id, record_type, parent_payment_id, amount, currency, paid_at, payment_method_id, transaction_id, billing_period_start, billing_period_end, status, notes, base_amount, base_currency, exchange_rate, voided_at, created_at, updated_at FROM payment_record
 WHERE id = $1 AND workspace_id = $2 AND status <> 'voided'
 FOR UPDATE
 `
@@ -218,7 +218,7 @@ func (q *Queries) GetPaymentForUpdate(ctx context.Context, arg GetPaymentForUpda
 }
 
 const getPaymentIncludingVoided = `-- name: GetPaymentIncludingVoided :one
-SELECT id, workspace_id, subscription_id, record_type, parent_payment_id, amount, currency, paid_at, payment_method_id, transaction_id, billing_period_start, billing_period_end, status, notes, base_amount, base_currency, exchange_rate, voided_at, created_at, updated_at FROM payment_records
+SELECT id, workspace_id, subscription_id, record_type, parent_payment_id, amount, currency, paid_at, payment_method_id, transaction_id, billing_period_start, billing_period_end, status, notes, base_amount, base_currency, exchange_rate, voided_at, created_at, updated_at FROM payment_record
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -256,7 +256,7 @@ func (q *Queries) GetPaymentIncludingVoided(ctx context.Context, arg GetPaymentI
 }
 
 const listPayments = `-- name: ListPayments :many
-SELECT id, workspace_id, subscription_id, record_type, parent_payment_id, amount, currency, paid_at, payment_method_id, transaction_id, billing_period_start, billing_period_end, status, notes, base_amount, base_currency, exchange_rate, voided_at, created_at, updated_at FROM payment_records
+SELECT id, workspace_id, subscription_id, record_type, parent_payment_id, amount, currency, paid_at, payment_method_id, transaction_id, billing_period_start, billing_period_end, status, notes, base_amount, base_currency, exchange_rate, voided_at, created_at, updated_at FROM payment_record
 WHERE workspace_id = $1
   AND status <> 'voided'
   AND ($2::uuid IS NULL OR subscription_id = $2)
@@ -322,7 +322,7 @@ func (q *Queries) ListPayments(ctx context.Context, arg ListPaymentsParams) ([]P
 
 const sumConfirmedRefundsForParent = `-- name: SumConfirmedRefundsForParent :one
 SELECT COALESCE(SUM(amount), 0)::numeric
-FROM payment_records
+FROM payment_record
 WHERE parent_payment_id = $1
   AND workspace_id = $2
   AND status = 'confirmed'
@@ -342,7 +342,7 @@ func (q *Queries) SumConfirmedRefundsForParent(ctx context.Context, arg SumConfi
 }
 
 const updatePaymentMetadata = `-- name: UpdatePaymentMetadata :exec
-UPDATE payment_records SET
+UPDATE payment_record SET
     notes = $1,
     transaction_id = $2,
     payment_method_id = $3,
@@ -380,7 +380,7 @@ func (q *Queries) UpdatePaymentMetadata(ctx context.Context, arg UpdatePaymentMe
 }
 
 const voidPayment = `-- name: VoidPayment :execrows
-UPDATE payment_records SET
+UPDATE payment_record SET
     status = 'voided',
     voided_at = now(),
     updated_at = now()

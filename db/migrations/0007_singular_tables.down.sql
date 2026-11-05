@@ -1,0 +1,12 @@
+ALTER TABLE reminder_rule RENAME TO reminder_rules;
+ALTER TABLE notification_log RENAME TO notification_logs;
+ALTER TABLE exchange_rate RENAME TO exchange_rates;
+ALTER TABLE workspace_currency RENAME TO workspace_currencies;
+ALTER TABLE payment_record RENAME TO payment_records;
+ALTER TABLE subscription RENAME TO subscriptions;
+ALTER TABLE payment_method RENAME TO payment_methods;
+ALTER TABLE category RENAME TO categories;
+ALTER TABLE workspace_member RENAME TO workspace_members;
+ALTER TABLE workspace RENAME TO workspaces;
+ALTER TABLE session RENAME TO sessions;
+ALTER TABLE "user" RENAME TO users;

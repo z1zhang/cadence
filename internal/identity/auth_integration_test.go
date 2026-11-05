@@ -133,14 +133,14 @@ func TestRegisterCreatesUserWorkspaceAndDefaults(t *testing.T) {
 	// The workspace got the default categories and payment methods.
 	var userID uuid.UUID
 	require.NoError(t, pool.QueryRow(context.Background(),
-		`SELECT id FROM users WHERE email = $1`, email).Scan(&userID))
+		`SELECT id FROM "user" WHERE email = $1`, email).Scan(&userID))
 	wsID := personalWorkspaceID(t, pool, userID)
 
 	var nCat, nPM int
 	require.NoError(t, pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM categories WHERE workspace_id = $1`, wsID).Scan(&nCat))
+		`SELECT count(*) FROM category WHERE workspace_id = $1`, wsID).Scan(&nCat))
 	require.NoError(t, pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM payment_methods WHERE workspace_id = $1`, wsID).Scan(&nPM))
+		`SELECT count(*) FROM payment_method WHERE workspace_id = $1`, wsID).Scan(&nPM))
 	require.Equal(t, 9, nCat, "default categories (plan §4.5)")
 	require.Equal(t, 7, nPM, "default payment methods (plan §4.6)")
 }
@@ -277,8 +277,8 @@ func personalWorkspaceID(t *testing.T, pool *pgxpool.Pool, userID uuid.UUID) uui
 	t.Helper()
 	var wsID uuid.UUID
 	require.NoError(t, pool.QueryRow(context.Background(),
-		`SELECT w.id FROM workspaces w
-		 JOIN workspace_members m ON m.workspace_id = w.id
+		`SELECT w.id FROM workspace w
+		 JOIN workspace_member m ON m.workspace_id = w.id
 		 WHERE m.user_id = $1 AND w.type = 'personal'`, userID).Scan(&wsID))
 	return wsID
 }

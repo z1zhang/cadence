@@ -2,7 +2,7 @@
 -- never updated — corrections void and recreate (v1.1).
 
 -- name: CreatePayment :one
-INSERT INTO payment_records (
+INSERT INTO payment_record (
     workspace_id, subscription_id, record_type, parent_payment_id,
     amount, currency, paid_at, payment_method_id, transaction_id,
     billing_period_start, billing_period_end,
@@ -16,15 +16,15 @@ INSERT INTO payment_records (
 RETURNING *;
 
 -- name: GetPayment :one
-SELECT * FROM payment_records
+SELECT * FROM payment_record
 WHERE id = $1 AND workspace_id = $2 AND status <> 'voided';
 
 -- name: GetPaymentIncludingVoided :one
-SELECT * FROM payment_records
+SELECT * FROM payment_record
 WHERE id = $1 AND workspace_id = $2;
 
 -- name: ListPayments :many
-SELECT * FROM payment_records
+SELECT * FROM payment_record
 WHERE workspace_id = $1
   AND status <> 'voided'
   AND (sqlc.narg('subscription_id')::uuid IS NULL OR subscription_id = sqlc.narg('subscription_id'))
@@ -34,7 +34,7 @@ LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
 -- name: CountPayments :one
 SELECT count(*)::bigint
-FROM payment_records
+FROM payment_record
 WHERE workspace_id = $1
   AND status <> 'voided'
   AND (sqlc.narg('subscription_id')::uuid IS NULL OR subscription_id = sqlc.narg('subscription_id'))
@@ -43,7 +43,7 @@ WHERE workspace_id = $1
 -- name: UpdatePaymentMetadata :exec
 -- Only non-financial fields; amount/currency/paid_at/rates are
 -- immutable by design (v1.1) and simply have no update path.
-UPDATE payment_records SET
+UPDATE payment_record SET
     notes = sqlc.arg('notes'),
     transaction_id = sqlc.narg('transaction_id'),
     payment_method_id = sqlc.narg('payment_method_id'),
@@ -55,7 +55,7 @@ WHERE id = sqlc.arg('id')
   AND status = 'confirmed';
 
 -- name: VoidPayment :execrows
-UPDATE payment_records SET
+UPDATE payment_record SET
     status = 'voided',
     voided_at = now(),
     updated_at = now()
@@ -63,7 +63,7 @@ WHERE id = $1 AND workspace_id = $2 AND status = 'confirmed';
 
 -- name: SumConfirmedRefundsForParent :one
 SELECT COALESCE(SUM(amount), 0)::numeric
-FROM payment_records
+FROM payment_record
 WHERE parent_payment_id = $1
   AND workspace_id = $2
   AND status = 'confirmed'
@@ -71,7 +71,7 @@ WHERE parent_payment_id = $1
 
 -- name: CountConfirmedRefundsForParent :one
 SELECT count(*)::bigint
-FROM payment_records
+FROM payment_record
 WHERE parent_payment_id = $1
   AND workspace_id = $2
   AND status = 'confirmed'
@@ -81,6 +81,6 @@ WHERE parent_payment_id = $1
 -- Row lock for refund/void invariant checks: the caller holds the
 -- charge row while validating refundable balance / dependent refunds,
 -- so concurrent writers serialize on the lock instead of racing.
-SELECT * FROM payment_records
+SELECT * FROM payment_record
 WHERE id = $1 AND workspace_id = $2 AND status <> 'voided'
 FOR UPDATE;

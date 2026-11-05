@@ -13,7 +13,7 @@ import (
 
 const countCategories = `-- name: CountCategories :one
 SELECT count(*)::bigint
-FROM categories
+FROM category
 WHERE workspace_id = $1
 `
 
@@ -26,7 +26,7 @@ func (q *Queries) CountCategories(ctx context.Context, workspaceID pgtype.UUID) 
 
 const createCategory = `-- name: CreateCategory :one
 
-INSERT INTO categories (workspace_id, name, icon, color, sort_order, is_system)
+INSERT INTO category (workspace_id, name, icon, color, sort_order, is_system)
 VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id, workspace_id, name, icon, color, sort_order, is_system, created_at, updated_at
 `
@@ -40,7 +40,7 @@ type CreateCategoryParams struct {
 	IsSystem    bool
 }
 
-// categories: workspace-scoped CRUD.
+// category: workspace-scoped CRUD.
 func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) (Category, error) {
 	row := q.db.QueryRow(ctx, createCategory,
 		arg.WorkspaceID,
@@ -66,7 +66,7 @@ func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) 
 }
 
 const deleteCategory = `-- name: DeleteCategory :execrows
-DELETE FROM categories
+DELETE FROM category
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -85,7 +85,7 @@ func (q *Queries) DeleteCategory(ctx context.Context, arg DeleteCategoryParams) 
 
 const getCategory = `-- name: GetCategory :one
 SELECT id, workspace_id, name, icon, color, sort_order, is_system, created_at, updated_at
-FROM categories
+FROM category
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -113,7 +113,7 @@ func (q *Queries) GetCategory(ctx context.Context, arg GetCategoryParams) (Categ
 
 const getCategoryByName = `-- name: GetCategoryByName :one
 SELECT id, workspace_id, name, icon, color, sort_order, is_system, created_at, updated_at
-FROM categories
+FROM category
 WHERE workspace_id = $1 AND name = $2
 `
 
@@ -141,7 +141,7 @@ func (q *Queries) GetCategoryByName(ctx context.Context, arg GetCategoryByNamePa
 
 const listCategories = `-- name: ListCategories :many
 SELECT id, workspace_id, name, icon, color, sort_order, is_system, created_at, updated_at
-FROM categories
+FROM category
 WHERE workspace_id = $1
 ORDER BY sort_order, name
 `
@@ -177,7 +177,7 @@ func (q *Queries) ListCategories(ctx context.Context, workspaceID pgtype.UUID) (
 }
 
 const updateCategory = `-- name: UpdateCategory :exec
-UPDATE categories
+UPDATE category
 SET name = $3, icon = $4, color = $5, sort_order = $6, updated_at = now()
 WHERE id = $1 AND workspace_id = $2
 `

@@ -12,7 +12,7 @@ import (
 )
 
 const addWorkspaceCurrency = `-- name: AddWorkspaceCurrency :execrows
-INSERT INTO workspace_currencies (workspace_id, code)
+INSERT INTO workspace_currency (workspace_id, code)
 VALUES ($1, $2)
 ON CONFLICT (workspace_id, code) DO NOTHING
 `
@@ -31,7 +31,7 @@ func (q *Queries) AddWorkspaceCurrency(ctx context.Context, arg AddWorkspaceCurr
 }
 
 const deleteWorkspaceCurrency = `-- name: DeleteWorkspaceCurrency :execrows
-DELETE FROM workspace_currencies
+DELETE FROM workspace_currency
 WHERE workspace_id = $1 AND code = $2
 `
 
@@ -51,13 +51,13 @@ func (q *Queries) DeleteWorkspaceCurrency(ctx context.Context, arg DeleteWorkspa
 const listWorkspaceCurrencies = `-- name: ListWorkspaceCurrencies :many
 
 SELECT workspace_id, code, created_at, updated_at
-FROM workspace_currencies
+FROM workspace_currency
 WHERE workspace_id = $1
 ORDER BY code
 `
 
-// workspace_currencies: the workspace's configured currency set.
-// Rates live in exchange_rates (dated, insert-only).
+// workspace_currency: the workspace's configured currency set.
+// Rates live in exchange_rate (dated, insert-only).
 func (q *Queries) ListWorkspaceCurrencies(ctx context.Context, workspaceID pgtype.UUID) ([]WorkspaceCurrency, error) {
 	rows, err := q.db.Query(ctx, listWorkspaceCurrencies, workspaceID)
 	if err != nil {
@@ -85,8 +85,8 @@ func (q *Queries) ListWorkspaceCurrencies(ctx context.Context, workspaceID pgtyp
 
 const listWorkspaceCurrenciesWithBase = `-- name: ListWorkspaceCurrenciesWithBase :many
 SELECT w.id AS workspace_id, w.base_currency, c.code AS quote_currency
-FROM workspaces w
-LEFT JOIN workspace_currencies c ON c.workspace_id = w.id
+FROM workspace w
+LEFT JOIN workspace_currency c ON c.workspace_id = w.id
 ORDER BY w.id, c.code
 `
 

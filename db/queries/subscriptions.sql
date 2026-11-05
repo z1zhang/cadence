@@ -1,8 +1,8 @@
--- subscriptions: workspace-scoped CRUD + period/status transitions.
+-- subscription: workspace-scoped CRUD + period/status transitions.
 -- All money as NUMERIC mapped to decimal.Decimal; amounts never float.
 
 -- name: CreateSubscription :one
-INSERT INTO subscriptions (
+INSERT INTO subscription (
     workspace_id, name, logo_url, website_url, management_url, description,
     category_id, payment_method_id, amount, currency,
     billing_interval, billing_unit,
@@ -21,12 +21,12 @@ RETURNING *;
 
 -- name: GetSubscription :one
 SELECT *
-FROM subscriptions
+FROM subscription
 WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL;
 
 -- name: ListSubscriptions :many
 SELECT *
-FROM subscriptions
+FROM subscription
 WHERE workspace_id = $1
   AND deleted_at IS NULL
   AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
@@ -43,13 +43,13 @@ LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
 -- name: CountSubscriptions :one
 SELECT count(*)::bigint
-FROM subscriptions
+FROM subscription
 WHERE workspace_id = $1
   AND deleted_at IS NULL
   AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'));
 
 -- name: UpdateSubscription :exec
-UPDATE subscriptions SET
+UPDATE subscription SET
     name = sqlc.arg('name'),
     logo_url = sqlc.narg('logo_url'),
     website_url = sqlc.narg('website_url'),
@@ -69,7 +69,7 @@ UPDATE subscriptions SET
 WHERE id = sqlc.arg('id') AND workspace_id = sqlc.arg('workspace_id');
 
 -- name: SetSubscriptionPeriod :exec
-UPDATE subscriptions SET
+UPDATE subscription SET
     anchor_date = sqlc.arg('anchor_date'),
     current_period_start = sqlc.arg('period_start'),
     current_period_end = sqlc.arg('period_end'),
@@ -80,7 +80,7 @@ UPDATE subscriptions SET
 WHERE id = sqlc.arg('id') AND workspace_id = sqlc.arg('workspace_id');
 
 -- name: ArchiveSubscription :execrows
-UPDATE subscriptions SET
+UPDATE subscription SET
     deleted_at = now(),
     status = 'cancelled',
     updated_at = now()
@@ -90,7 +90,7 @@ WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL;
 SELECT id, workspace_id, next_billing_date, current_period_start, current_period_end,
        anchor_date, billing_interval, billing_unit, status, auto_renew, cancel_at_period_end,
        amount, currency
-FROM subscriptions
+FROM subscription
 WHERE deleted_at IS NULL
   AND status IN ('trial', 'active')
   AND next_billing_date IS NOT NULL
@@ -98,10 +98,10 @@ WHERE deleted_at IS NULL
 ORDER BY next_billing_date;
 
 -- name: ExpirePassedSubscriptions :execrows
--- Worker step 2: live subscriptions whose period ended and whose next
+-- Worker step 2: live subscription whose period ended and whose next
 -- billing is not in the future (renewing ones were advanced first, so
 -- this catches cancel-at-period-end and non-renewing rows).
-UPDATE subscriptions
+UPDATE subscription
 SET status = 'expired', next_billing_date = NULL, updated_at = now()
 WHERE deleted_at IS NULL
   AND status IN ('trial', 'active')

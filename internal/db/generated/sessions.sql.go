@@ -14,7 +14,7 @@ import (
 
 const createSession = `-- name: CreateSession :one
 
-INSERT INTO sessions (user_id, token_hash, expires_at, ip, user_agent)
+INSERT INTO session (user_id, token_hash, expires_at, ip, user_agent)
 VALUES ($1, $2, $3, $4, $5)
 RETURNING id, user_id, created_at, expires_at
 `
@@ -34,7 +34,7 @@ type CreateSessionRow struct {
 	ExpiresAt pgtype.Timestamptz
 }
 
-// sessions: opaque cookie-token sessions. The cookie holds a random
+// session: opaque cookie-token session. The cookie holds a random
 // token; the database stores only its SHA-256 hash.
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error) {
 	row := q.db.QueryRow(ctx, createSession,
@@ -55,7 +55,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (C
 }
 
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :execrows
-DELETE FROM sessions
+DELETE FROM session
 WHERE expires_at < now() OR revoked_at < now() - interval '30 days'
 `
 
@@ -70,8 +70,8 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context) (int64, error) {
 const getValidSessionByTokenHash = `-- name: GetValidSessionByTokenHash :one
 SELECT s.id, s.user_id, s.token_hash, s.created_at, s.expires_at,
        u.email, u.display_name
-FROM sessions s
-JOIN users u ON u.id = s.user_id
+FROM session s
+JOIN "user" u ON u.id = s.user_id
 WHERE s.token_hash = $1
   AND s.revoked_at IS NULL
   AND s.expires_at > now()
@@ -103,7 +103,7 @@ func (q *Queries) GetValidSessionByTokenHash(ctx context.Context, tokenHash stri
 }
 
 const revokeAllUserSessions = `-- name: RevokeAllUserSessions :execrows
-UPDATE sessions
+UPDATE session
 SET revoked_at = now()
 WHERE user_id = $1 AND revoked_at IS NULL
 `
@@ -117,7 +117,7 @@ func (q *Queries) RevokeAllUserSessions(ctx context.Context, userID pgtype.UUID)
 }
 
 const revokeSession = `-- name: RevokeSession :exec
-UPDATE sessions
+UPDATE session
 SET revoked_at = now()
 WHERE id = $1 AND user_id = $2
 `
@@ -133,7 +133,7 @@ func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) er
 }
 
 const touchSession = `-- name: TouchSession :exec
-UPDATE sessions
+UPDATE session
 SET last_seen_at = now(), ip = $2, user_agent = $3
 WHERE id = $1
 `

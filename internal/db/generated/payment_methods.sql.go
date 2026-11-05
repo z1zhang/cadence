@@ -13,7 +13,7 @@ import (
 
 const createPaymentMethod = `-- name: CreatePaymentMethod :one
 
-INSERT INTO payment_methods (workspace_id, name, description, sort_order, is_system)
+INSERT INTO payment_method (workspace_id, name, description, sort_order, is_system)
 VALUES ($1, $2, $3, $4, $5)
 RETURNING id, workspace_id, name, description, sort_order, is_system, created_at, updated_at
 `
@@ -26,7 +26,7 @@ type CreatePaymentMethodParams struct {
 	IsSystem    bool
 }
 
-// payment_methods: workspace-scoped CRUD. Only display metadata —
+// payment_method: workspace-scoped CRUD. Only display metadata —
 // never card numbers or credentials (plan §4.6).
 func (q *Queries) CreatePaymentMethod(ctx context.Context, arg CreatePaymentMethodParams) (PaymentMethod, error) {
 	row := q.db.QueryRow(ctx, createPaymentMethod,
@@ -51,7 +51,7 @@ func (q *Queries) CreatePaymentMethod(ctx context.Context, arg CreatePaymentMeth
 }
 
 const deletePaymentMethod = `-- name: DeletePaymentMethod :execrows
-DELETE FROM payment_methods
+DELETE FROM payment_method
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -70,7 +70,7 @@ func (q *Queries) DeletePaymentMethod(ctx context.Context, arg DeletePaymentMeth
 
 const getPaymentMethod = `-- name: GetPaymentMethod :one
 SELECT id, workspace_id, name, description, sort_order, is_system, created_at, updated_at
-FROM payment_methods
+FROM payment_method
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -97,7 +97,7 @@ func (q *Queries) GetPaymentMethod(ctx context.Context, arg GetPaymentMethodPara
 
 const getPaymentMethodByName = `-- name: GetPaymentMethodByName :one
 SELECT id, workspace_id, name, description, sort_order, is_system, created_at, updated_at
-FROM payment_methods
+FROM payment_method
 WHERE workspace_id = $1 AND name = $2
 `
 
@@ -124,7 +124,7 @@ func (q *Queries) GetPaymentMethodByName(ctx context.Context, arg GetPaymentMeth
 
 const listPaymentMethods = `-- name: ListPaymentMethods :many
 SELECT id, workspace_id, name, description, sort_order, is_system, created_at, updated_at
-FROM payment_methods
+FROM payment_method
 WHERE workspace_id = $1
 ORDER BY sort_order, name
 `
@@ -159,7 +159,7 @@ func (q *Queries) ListPaymentMethods(ctx context.Context, workspaceID pgtype.UUI
 }
 
 const updatePaymentMethod = `-- name: UpdatePaymentMethod :exec
-UPDATE payment_methods
+UPDATE payment_method
 SET name = $3, description = $4, sort_order = $5, updated_at = now()
 WHERE id = $1 AND workspace_id = $2
 `

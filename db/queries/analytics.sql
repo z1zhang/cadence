@@ -2,12 +2,12 @@
 --
 -- ACTUAL figures come ONLY from confirmed payment records, using the
 -- frozen exchange snapshots (base_amount) — never from subscription
--- prices. FORECAST figures are computed in Go from live subscriptions
+-- prices. FORECAST figures are computed in Go from live subscription
 -- via pkg/recurrence; they never touch this file.
 
 -- name: CountLiveSubscriptions :one
 SELECT count(*)::bigint
-FROM subscriptions
+FROM subscription
 WHERE workspace_id = $1
   AND deleted_at IS NULL
   AND status IN ('trial', 'active');
@@ -16,14 +16,14 @@ WHERE workspace_id = $1
 SELECT id, workspace_id, name, amount, currency, billing_interval, billing_unit,
        start_date, anchor_date, current_period_start, current_period_end,
        next_billing_date, auto_renew, cancel_at_period_end, status
-FROM subscriptions
+FROM subscription
 WHERE workspace_id = $1
   AND deleted_at IS NULL
   AND status IN ('trial', 'active');
 
 -- name: CountExpiringBetween :one
 SELECT count(*)::bigint
-FROM subscriptions
+FROM subscription
 WHERE workspace_id = $1
   AND deleted_at IS NULL
   AND status IN ('trial', 'active')
@@ -38,7 +38,7 @@ SELECT COALESCE(SUM(
          THEN COALESCE(base_amount, amount)
          ELSE -COALESCE(base_amount, amount) END
 ), 0)::numeric AS total
-FROM payment_records
+FROM payment_record
 WHERE workspace_id = $1
   AND status = 'confirmed';
 
@@ -51,7 +51,7 @@ SELECT date_trunc('month', paid_at)::date AS month,
                 THEN COALESCE(base_amount, amount)
                 ELSE -COALESCE(base_amount, amount) END
        ), 0)::numeric AS total
-FROM payment_records
+FROM payment_record
 WHERE workspace_id = $1
   AND status = 'confirmed'
   AND paid_at >= $2
@@ -66,9 +66,9 @@ SELECT COALESCE(c.name, 'Uncategorized') AS category,
                 THEN COALESCE(pr.base_amount, pr.amount)
                 ELSE -COALESCE(pr.base_amount, pr.amount) END
        ), 0)::numeric AS total
-FROM payment_records pr
-LEFT JOIN subscriptions s ON s.id = pr.subscription_id
-LEFT JOIN categories c ON c.id = s.category_id
+FROM payment_record pr
+LEFT JOIN subscription s ON s.id = pr.subscription_id
+LEFT JOIN category c ON c.id = s.category_id
 WHERE pr.workspace_id = $1
   AND pr.status = 'confirmed'
 GROUP BY 1
@@ -80,7 +80,7 @@ SELECT pr.currency AS currency,
        COALESCE(SUM(
            CASE WHEN pr.record_type = 'charge' THEN pr.amount ELSE -pr.amount END
        ), 0)::numeric AS total
-FROM payment_records pr
+FROM payment_record pr
 WHERE pr.workspace_id = $1
   AND pr.status = 'confirmed'
 GROUP BY 1
