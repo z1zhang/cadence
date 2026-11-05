@@ -19,6 +19,7 @@ type Config struct {
 	Database Database `koanf:"database"`
 	Log      Log      `koanf:"log"`
 	Session  Session  `koanf:"session"`
+	Exchange Exchange `koanf:"exchange"`
 }
 
 type HTTP struct {
@@ -33,6 +34,13 @@ type Database struct {
 type Log struct {
 	Level  string `koanf:"level"`
 	Format string `koanf:"format"`
+}
+
+type Exchange struct {
+	// Source selects the exchange-rate provider: "manual" (default,
+	// rates entered by hand) or "frankfurter" (the optional single free
+	// source, plan v1.1 §4.7).
+	Source string `koanf:"source"`
 }
 
 type Session struct {
@@ -95,6 +103,7 @@ func defaults() Config {
 			CookieName: "subtrack_session",
 			Secure:     true,
 		},
+		Exchange: Exchange{Source: "manual"},
 	}
 }
 
@@ -114,6 +123,11 @@ func (c Config) validate() error {
 	}
 	if c.Session.TTL <= 0 {
 		return fmt.Errorf("session.ttl must be positive")
+	}
+	switch c.Exchange.Source {
+	case "manual", "frankfurter":
+	default:
+		return fmt.Errorf("exchange.source must be manual or frankfurter, got %q", c.Exchange.Source)
 	}
 	return nil
 }

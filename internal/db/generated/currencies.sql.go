@@ -9,8 +9,26 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/shopspring/decimal"
 )
+
+const addWorkspaceCurrency = `-- name: AddWorkspaceCurrency :execrows
+INSERT INTO workspace_currencies (workspace_id, code)
+VALUES ($1, $2)
+ON CONFLICT (workspace_id, code) DO NOTHING
+`
+
+type AddWorkspaceCurrencyParams struct {
+	WorkspaceID pgtype.UUID
+	Code        string
+}
+
+func (q *Queries) AddWorkspaceCurrency(ctx context.Context, arg AddWorkspaceCurrencyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addWorkspaceCurrency, arg.WorkspaceID, arg.Code)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const deleteWorkspaceCurrency = `-- name: DeleteWorkspaceCurrency :execrows
 DELETE FROM workspace_currencies
@@ -32,14 +50,14 @@ func (q *Queries) DeleteWorkspaceCurrency(ctx context.Context, arg DeleteWorkspa
 
 const listWorkspaceCurrencies = `-- name: ListWorkspaceCurrencies :many
 
-SELECT workspace_id, code, rate_to_base, created_at, updated_at
+SELECT workspace_id, code, created_at, updated_at
 FROM workspace_currencies
 WHERE workspace_id = $1
 ORDER BY code
 `
 
-// workspace_currencies: the workspace's configured currency set with
-// manual rates to the workspace base currency (display conversion only).
+// workspace_currencies: the workspace's configured currency set.
+// Rates live in exchange_rates (dated, insert-only).
 func (q *Queries) ListWorkspaceCurrencies(ctx context.Context, workspaceID pgtype.UUID) ([]WorkspaceCurrency, error) {
 	rows, err := q.db.Query(ctx, listWorkspaceCurrencies, workspaceID)
 	if err != nil {
@@ -52,7 +70,6 @@ func (q *Queries) ListWorkspaceCurrencies(ctx context.Context, workspaceID pgtyp
 		if err := rows.Scan(
 			&i.WorkspaceID,
 			&i.Code,
-			&i.RateToBase,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -66,29 +83,37 @@ func (q *Queries) ListWorkspaceCurrencies(ctx context.Context, workspaceID pgtyp
 	return items, nil
 }
 
-const upsertWorkspaceCurrency = `-- name: UpsertWorkspaceCurrency :one
-INSERT INTO workspace_currencies (workspace_id, code, rate_to_base)
-VALUES ($1, $2, $3)
-ON CONFLICT (workspace_id, code) DO UPDATE
-SET rate_to_base = EXCLUDED.rate_to_base, updated_at = NOW()
-RETURNING workspace_id, code, rate_to_base, created_at, updated_at
+const listWorkspaceCurrenciesWithBase = `-- name: ListWorkspaceCurrenciesWithBase :many
+SELECT w.id AS workspace_id, w.base_currency, c.code AS quote_currency
+FROM workspaces w
+LEFT JOIN workspace_currencies c ON c.workspace_id = w.id
+ORDER BY w.id, c.code
 `
 
-type UpsertWorkspaceCurrencyParams struct {
-	WorkspaceID pgtype.UUID
-	Code        string
-	RateToBase  decimal.Decimal
+type ListWorkspaceCurrenciesWithBaseRow struct {
+	WorkspaceID   pgtype.UUID
+	BaseCurrency  string
+	QuoteCurrency *string
 }
 
-func (q *Queries) UpsertWorkspaceCurrency(ctx context.Context, arg UpsertWorkspaceCurrencyParams) (WorkspaceCurrency, error) {
-	row := q.db.QueryRow(ctx, upsertWorkspaceCurrency, arg.WorkspaceID, arg.Code, arg.RateToBase)
-	var i WorkspaceCurrency
-	err := row.Scan(
-		&i.WorkspaceID,
-		&i.Code,
-		&i.RateToBase,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+// Per workspace: the base currency plus every configured quote code —
+// the frankfurter refresh iterates these.
+func (q *Queries) ListWorkspaceCurrenciesWithBase(ctx context.Context) ([]ListWorkspaceCurrenciesWithBaseRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceCurrenciesWithBase)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWorkspaceCurrenciesWithBaseRow
+	for rows.Next() {
+		var i ListWorkspaceCurrenciesWithBaseRow
+		if err := rows.Scan(&i.WorkspaceID, &i.BaseCurrency, &i.QuoteCurrency); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

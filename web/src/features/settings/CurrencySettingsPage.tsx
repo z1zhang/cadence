@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { PlusIcon, TrashIcon } from "lucide-react";
 
-import { api, errorText } from "@/lib/api-client";
-import { useCurrencies, useWorkspace } from "@/lib/currency";
+import { api, errorText, type CurrencyRow, type ExchangeRate } from "@/lib/api-client";
+import { useCurrencies, useExchangeRates, useWorkspace } from "@/lib/currency";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ export function CurrencySettingsPage() {
   const queryClient = useQueryClient();
   const ws = useWorkspace();
   const curs = useCurrencies();
+  const ratesQuery = useExchangeRates();
 
   const invalidate = (keys: string[][]) => {
     for (const key of keys) void queryClient.invalidateQueries({ queryKey: key });
@@ -51,22 +52,19 @@ export function CurrencySettingsPage() {
       return data;
     },
     onSuccess: (_data, vars) => {
-      invalidate([["workspace"], ["analytics"], ["currencies"]]);
+      invalidate([["workspace"], ["analytics"], ["exchange-rates"]]);
       // Switching the base currency (no display_converted in the patch):
-      // rates must be re-entered.
+      // recorded rates no longer apply and must be re-entered.
       if (vars.display_converted === undefined) toast.info(t("currencySettings.baseHint"));
       else toast.success(t("currencySettings.toastWorkspaceSaved"));
     },
     onError: (err) => toast.error(errorText(err)),
   });
 
-  const upsertCurrency = useMutation({
-    mutationFn: async (vars: { code: string; rate: string }) => {
-      const { data, error } = await api.POST("/currencies", {
-        body: { code: vars.code, rate_to_base: vars.rate },
-      });
+  const addCurrency = useMutation({
+    mutationFn: async (code: string) => {
+      const { error } = await api.POST("/currencies", { body: { code } });
       if (error) throw error;
-      return data;
     },
     onSuccess: () => {
       invalidate([["currencies"]]);
@@ -83,19 +81,39 @@ export function CurrencySettingsPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      invalidate([["currencies"]]);
+      invalidate([["currencies"], ["exchange-rates"]]);
       toast.success(t("currencySettings.toastRemoved"));
     },
     onError: (err) => toast.error(errorText(err)),
   });
 
-  if (ws.isError || curs.isError) {
+  const recordRate = useMutation({
+    mutationFn: async (vars: { quote: string; rate: string; rateDate?: string }) => {
+      const { data, error } = await api.POST("/exchange-rates", {
+        body: {
+          quote_currency: vars.quote,
+          rate: vars.rate,
+          ...(vars.rateDate ? { rate_date: vars.rateDate } : {}),
+        },
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      invalidate([["exchange-rates"]]);
+      toast.success(t("currencySettings.toastRateSaved"));
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
+  if (ws.isError || curs.isError || ratesQuery.isError) {
     return (
       <ErrorState
-        message={errorText(ws.error ?? curs.error)}
+        message={errorText(ws.error ?? curs.error ?? ratesQuery.error)}
         onRetry={() => {
           if (ws.isError) void ws.refetch();
           if (curs.isError) void curs.refetch();
+          if (ratesQuery.isError) void ratesQuery.refetch();
         }}
       />
     );
@@ -105,6 +123,10 @@ export function CurrencySettingsPage() {
   const currencies = curs.data?.currencies ?? [];
   const available = curs.data?.available ?? [];
   const names = useMemo(() => new Map(available.map((a) => [a.code, a.name])), [available]);
+  const latestRates = useMemo(
+    () => new Map((ratesQuery.data?.rates ?? []).map((r) => [r.quote_currency, r])),
+    [ratesQuery.data],
+  );
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
@@ -172,7 +194,7 @@ export function CurrencySettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Configured currencies + add form */}
+      {/* Configured currencies + append-only rate history */}
       <Card>
         <CardHeader>
           <CardTitle>{t("currencySettings.currencies")}</CardTitle>
@@ -182,9 +204,12 @@ export function CurrencySettingsPage() {
           <CurrencyTable
             rows={currencies}
             names={names}
+            latestRates={latestRates}
             base={workspace?.base_currency}
-            saving={upsertCurrency.isPending || removeCurrency.isPending}
-            onSave={(code, rate) => upsertCurrency.mutate({ code, rate })}
+            saving={addCurrency.isPending || removeCurrency.isPending || recordRate.isPending}
+            onRecordRate={(quote, rate, rateDate) =>
+              recordRate.mutate({ quote, rate, rateDate })
+            }
             onRemove={(code) => removeCurrency.mutate(code)}
           />
           <AddCurrencyRow
@@ -194,8 +219,8 @@ export function CurrencySettingsPage() {
               .sort()}
             names={names}
             base={workspace?.base_currency}
-            disabled={upsertCurrency.isPending}
-            onAdd={(code, rate) => upsertCurrency.mutate({ code, rate })}
+            disabled={addCurrency.isPending}
+            onAdd={(code) => addCurrency.mutate(code)}
           />
           <p className="text-muted-foreground text-xs">{t("currencySettings.rateHint")}</p>
         </CardContent>
@@ -207,23 +232,25 @@ export function CurrencySettingsPage() {
 function CurrencyTable({
   rows,
   names,
+  latestRates,
   base,
   saving,
-  onSave,
+  onRecordRate,
   onRemove,
 }: {
-  rows: { code: string; rate_to_base: string; updated_at: string }[];
+  rows: CurrencyRow[];
   names: Map<string, string>;
+  latestRates: Map<string, ExchangeRate>;
   base?: string;
   saving: boolean;
-  onSave: (code: string, rate: string) => void;
+  onRecordRate: (quote: string, rate: string, rateDate?: string) => void;
   onRemove: (code: string) => void;
 }) {
   const { t } = useTranslation();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const baseRow = base
-    ? [{ code: base, rate_to_base: "1", updated_at: "", isBase: true }]
+    ? [{ code: base, updated_at: "", isBase: true }]
     : [];
 
   return (
@@ -231,9 +258,9 @@ function CurrencyTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>{t("currencySettings.code")}</TableHead>
-            <TableHead>{t("currencySettings.name")}</TableHead>
-            <TableHead>{t("currencySettings.rateShort")}</TableHead>
+            <TableHead className="font-medium">{t("currencySettings.code")}</TableHead>
+            <TableHead>{t("currencySettings.currentRate")}</TableHead>
+            <TableHead>{t("currencySettings.newRate")}</TableHead>
             <TableHead className="text-right">{t("currencySettings.actions")}</TableHead>
           </TableRow>
         </TableHeader>
@@ -241,32 +268,43 @@ function CurrencyTable({
           {baseRow.map((row) => (
             <TableRow key={row.code}>
               <TableCell className="font-medium">{row.code}</TableCell>
-              <TableCell className="text-muted-foreground">
-                {names.get(row.code) ?? "—"}
-              </TableCell>
-              <TableCell className="text-muted-foreground tabular-nums">
-                1 = 1 {row.code}
-              </TableCell>
-              <TableCell className="text-muted-foreground text-right text-xs">
+              <TableCell className="text-muted-foreground">1 = 1</TableCell>
+              <TableCell className="text-muted-foreground text-xs">
                 {t("currencySettings.baseCurrency")}
               </TableCell>
+              <TableCell />
             </TableRow>
           ))}
           {rows.map((row) => {
+            const latest = latestRates.get(row.code);
             const draft = drafts[row.code];
-            const dirty = draft !== undefined && draft !== row.rate_to_base;
             return (
               <TableRow key={row.code}>
-                <TableCell className="font-medium">{row.code}</TableCell>
-                <TableCell className="text-muted-foreground">
-                  {names.get(row.code) ?? "—"}
+                <TableCell className="font-medium">
+                  {row.code}
+                  {names.get(row.code) ? (
+                    <span className="text-muted-foreground ml-2 text-xs">{names.get(row.code)}</span>
+                  ) : null}
+                </TableCell>
+                <TableCell className="text-muted-foreground tabular-nums">
+                  {latest ? (
+                    <>
+                      {base ? `1 = ${latest.rate} ${base}` : latest.rate}
+                      <span className="block text-xs">
+                        {latest.rate_date} · {latest.source}
+                      </span>
+                    </>
+                  ) : (
+                    "—"
+                  )}
                 </TableCell>
                 <TableCell>
                   <Input
                     className="h-8 w-32 tabular-nums"
                     inputMode="decimal"
-                    aria-label={t("currencySettings.rate")}
-                    value={draft ?? row.rate_to_base}
+                    aria-label={t("currencySettings.newRate")}
+                    placeholder={base ? `1 → ${base}` : undefined}
+                    value={draft ?? ""}
                     onChange={(e) =>
                       setDrafts((d) => ({ ...d, [row.code]: e.target.value }))
                     }
@@ -277,9 +315,12 @@ function CurrencyTable({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={!dirty || saving}
-                      title={t("currencySettings.updateRate")}
-                      onClick={() => onSave(row.code, draft)}
+                      disabled={!draft || saving}
+                      title={t("currencySettings.recordRate")}
+                      onClick={() => {
+                        onRecordRate(row.code, draft);
+                        setDrafts((d) => ({ ...d, [row.code]: "" }));
+                      }}
                     >
                       {t("currencySettings.saveRate")}
                     </Button>
@@ -314,18 +355,10 @@ function AddCurrencyRow({
   names: Map<string, string>;
   base?: string;
   disabled: boolean;
-  onAdd: (code: string, rate: string) => void;
+  onAdd: (code: string) => void;
 }) {
   const { t } = useTranslation();
   const [code, setCode] = useState<string>("");
-  const [rate, setRate] = useState("");
-
-  const submit = () => {
-    if (!code || !rate) return;
-    onAdd(code, rate);
-    setCode("");
-    setRate("");
-  };
 
   return (
     <div className="flex flex-wrap items-end gap-2">
@@ -344,24 +377,14 @@ function AddCurrencyRow({
           </SelectContent>
         </Select>
       </div>
-      <div className="flex flex-1 flex-col gap-1.5">
-        <Label>{t("currencySettings.rate")}</Label>
-        <Input
-          className="tabular-nums"
-          inputMode="decimal"
-          placeholder={base ? `1 → ${base}` : undefined}
-          value={rate}
-          onChange={(e) => setRate(e.target.value)}
-        />
-      </div>
-      <Button
-        variant="outline"
-        disabled={disabled || !code || !rate}
-        onClick={submit}
-      >
+      <Button variant="outline" disabled={disabled || !code} onClick={() => {
+        onAdd(code);
+        setCode("");
+      }}>
         <PlusIcon className="size-4" />
-        {disabled ? t("currencySettings.adding") : t("currencySettings.add")}
+        {t("currencySettings.add")}
       </Button>
+      {base && <span className="text-muted-foreground self-center text-xs">1 {base}</span>}
     </div>
   );
 }

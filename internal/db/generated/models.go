@@ -23,6 +23,17 @@ type Category struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type ExchangeRate struct {
+	ID            pgtype.UUID
+	WorkspaceID   pgtype.UUID
+	BaseCurrency  string
+	QuoteCurrency string
+	Rate          decimal.Decimal
+	RateDate      pgtype.Date
+	Source        string
+	CreatedAt     pgtype.Timestamptz
+}
+
 type NotificationLog struct {
 	ID             pgtype.UUID
 	WorkspaceID    pgtype.UUID
@@ -142,7 +153,6 @@ type Workspace struct {
 type WorkspaceCurrency struct {
 	WorkspaceID pgtype.UUID
 	Code        string
-	RateToBase  decimal.Decimal
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 }

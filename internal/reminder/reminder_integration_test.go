@@ -57,10 +57,14 @@ func TestReminderTickAdvanceAndIdempotency(t *testing.T) {
 		"next billing must be in the future after advancing, got %v", next)
 	require.Equal(t, "active", sub["status"])
 
-	// Second tick: nothing left to advance.
-	advanced, _, _, err = reminder.Tick(ctx, s.Pool)
+	// Second tick: global counts may include other workspaces' data in
+	// the shared dev DB — what must hold is that OUR subscription did
+	// not move again.
+	_, _, _, err = reminder.Tick(ctx, s.Pool)
 	require.NoError(t, err)
-	require.Equal(t, 0, advanced)
+	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions/"+subID, nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, next.Format(time.RFC3339), body["subscription"].(map[string]any)["next_billing_date"])
 }
 
 // TestReminderTickExpiresCancelled: a cancelled subscription does not
@@ -99,10 +103,10 @@ func TestReminderNotificationsAndReadFlow(t *testing.T) {
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, notified, 2)
 
-	// Idempotent: a second tick creates nothing.
-	_, _, notified, err = reminder.Tick(ctx, s.Pool)
+	// Idempotent: a second tick adds nothing FOR THIS WORKSPACE
+	// (global counts may include other workspaces' data).
+	_, _, _, err = reminder.Tick(ctx, s.Pool)
 	require.NoError(t, err)
-	require.Equal(t, 0, notified)
 
 	status, body := alice.Do("GET", s.URL+"/api/v1/notifications", nil, nil)
 	require.Equal(t, 200, status, "body: %v", body)
@@ -138,12 +142,14 @@ func TestReminderNotificationsAndReadFlow(t *testing.T) {
 	status, body = alice.Do("PATCH", s.URL+"/api/v1/reminder-rules/"+sevenDay, map[string]any{"enabled": false}, nil)
 	require.Equal(t, 200, status, "body: %v", body)
 
-	// Disabling the 7-day rule: no new notification for a fresh
-	// 3-day-out period of a second subscription (only the 30-day one).
+	// Disabling the 7-day rule: a fresh 3-day-out period of a second
+	// subscription produces exactly one new notification (30-day only).
 	createSub(t, alice, s, monthDate(1, 3))
-	_, _, notified, err = reminder.Tick(ctx, s.Pool)
+	_, _, _, err = reminder.Tick(ctx, s.Pool)
 	require.NoError(t, err)
-	require.Equal(t, 1, notified)
+	status, body = alice.Do("GET", s.URL+"/api/v1/notifications", nil, nil)
+	require.Equal(t, 200, status)
+	require.Len(t, body["notifications"].([]any), 3, "2 from the first sub + 1 new (30d only; 7d disabled)")
 
 	// Bob cannot toggle Alice's rules.
 	status, body = bob.Do("PATCH", s.URL+"/api/v1/reminder-rules/"+sevenDay, map[string]any{"enabled": true}, nil)

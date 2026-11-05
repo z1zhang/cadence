@@ -1,11 +1,21 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { api, type AvailableCurrency, type CurrencyRow, type Workspace } from "@/lib/api-client";
+import {
+  api,
+  type AvailableCurrency,
+  type CurrencyRow,
+  type ExchangeRate,
+  type Workspace,
+} from "@/lib/api-client";
 
-// Workspace currency settings + display conversion (plan §4.7).
-// Conversion is DISPLAY-only: amounts are converted with the manual
-// workspace rates into the base currency, exactly (BigInt, no float).
+// Workspace currency configuration + display conversion (plan §4.7).
+//
+// ONE rate concept: exchange_rates is a dated, append-only history.
+// Display conversion uses the latest recorded rate per currency;
+// payment snapshots (server-side) use the latest rate on or before the
+// payment date. Conversion is DISPLAY-only and computed exactly
+// (BigInt, no float).
 
 export function useWorkspace() {
   return useQuery({
@@ -25,6 +35,18 @@ export function useCurrencies() {
       const { data, error } = await api.GET("/currencies");
       if (error) throw error;
       return data as { currencies: CurrencyRow[]; available: AvailableCurrency[] };
+    },
+  });
+}
+
+/** Latest recorded rate per currency against the workspace base. */
+export function useExchangeRates() {
+  return useQuery({
+    queryKey: ["exchange-rates"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/exchange-rates");
+      if (error) throw error;
+      return data as { rates: ExchangeRate[]; base_currency: string };
     },
   });
 }
@@ -93,20 +115,20 @@ export interface ConvertedMoney {
 
 /**
  * Global display conversion: when the workspace toggle is on and a rate
- * exists, amounts render in the base currency; otherwise they render in
- * their original currency.
+ * is recorded, amounts render in the base currency; otherwise they
+ * render in their original currency.
  */
 export function useCurrencyDisplay() {
   const ws = useWorkspace();
-  const curs = useCurrencies();
+  const ratesQuery = useExchangeRates();
 
   const base = ws.data?.workspace.base_currency;
   const enabled = ws.data?.workspace.display_converted === true;
   const rates = useMemo(() => {
     const m: Record<string, string> = {};
-    for (const c of curs.data?.currencies ?? []) m[c.code] = c.rate_to_base;
+    for (const r of ratesQuery.data?.rates ?? []) m[r.quote_currency] = r.rate;
     return m;
-  }, [curs.data]);
+  }, [ratesQuery.data]);
 
   return {
     base,

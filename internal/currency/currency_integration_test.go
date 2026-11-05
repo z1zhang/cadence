@@ -4,14 +4,16 @@ package currency_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"subtrack/internal/testsupport"
 )
 
-// TestCurrencyCRUD covers the workspace-scoped happy path.
-func TestCurrencyCRUD(t *testing.T) {
+// TestCurrencyConfigSet covers the configured-currency set: add,
+// idempotent re-add, base-currency rejection, delete, isolation.
+func TestCurrencyConfigSet(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
@@ -21,48 +23,18 @@ func TestCurrencyCRUD(t *testing.T) {
 	require.Empty(t, body["currencies"])
 	require.NotEmpty(t, body["available"].([]any))
 
-	// Add EUR with a rate.
-	status, body = c.Do("POST", s.URL+"/api/v1/currencies", map[string]any{
-		"code": "EUR", "rate_to_base": "0.9",
-	}, nil)
+	status, body = c.Do("POST", s.URL+"/api/v1/currencies", map[string]any{"code": "EUR"}, nil)
 	require.Equal(t, 201, status, "body: %v", body)
-	cur := body["currency"].(map[string]any)
-	require.Equal(t, "EUR", cur["code"])
-	require.Equal(t, "0.9", cur["rate_to_base"])
 
-	// Upsert updates the rate.
-	status, body = c.Do("POST", s.URL+"/api/v1/currencies", map[string]any{
-		"code": "EUR", "rate_to_base": "0.92",
-	}, nil)
-	require.Equal(t, 201, status, "body: %v", body)
-	require.Equal(t, "0.92", body["currency"].(map[string]any)["rate_to_base"])
-
-	// PATCH on the same currency.
-	status, body = c.Do("PATCH", s.URL+"/api/v1/currencies/EUR", map[string]any{
-		"rate_to_base": "0.95",
-	}, nil)
+	// Idempotent re-add -> 200.
+	status, body = c.Do("POST", s.URL+"/api/v1/currencies", map[string]any{"code": "EUR"}, nil)
 	require.Equal(t, 200, status, "body: %v", body)
-	require.Equal(t, "0.95", body["currency"].(map[string]any)["rate_to_base"])
 
-	// Validation: unknown code, base currency, non-positive rate.
-	status, body = c.Do("POST", s.URL+"/api/v1/currencies", map[string]any{
-		"code": "XYZ", "rate_to_base": "1",
-	}, nil)
+	// Validation: unknown code, base currency.
+	status, body = c.Do("POST", s.URL+"/api/v1/currencies", map[string]any{"code": "XYZ"}, nil)
 	require.Equal(t, 400, status, "unknown code: %v", body)
-	status, body = c.Do("POST", s.URL+"/api/v1/currencies", map[string]any{
-		"code": "USD", "rate_to_base": "1",
-	}, nil)
+	status, body = c.Do("POST", s.URL+"/api/v1/currencies", map[string]any{"code": "USD"}, nil)
 	require.Equal(t, 400, status, "base currency: %v", body)
-	status, body = c.Do("POST", s.URL+"/api/v1/currencies", map[string]any{
-		"code": "EUR", "rate_to_base": "0",
-	}, nil)
-	require.Equal(t, 400, status, "non-positive rate: %v", body)
-
-	// PATCH a currency that is not configured -> 404.
-	status, body = c.Do("PATCH", s.URL+"/api/v1/currencies/JPY", map[string]any{
-		"rate_to_base": "150",
-	}, nil)
-	require.Equal(t, 404, status, "body: %v", body)
 
 	// Delete, then 404 on repeat.
 	status, body = c.Do("DELETE", s.URL+"/api/v1/currencies/EUR", nil, nil)
@@ -70,14 +42,67 @@ func TestCurrencyCRUD(t *testing.T) {
 	status, body = c.Do("DELETE", s.URL+"/api/v1/currencies/EUR", nil, nil)
 	require.Equal(t, 404, status, "body: %v", body)
 
-	// List is empty again.
-	status, body = c.Do("GET", s.URL+"/api/v1/currencies", nil, nil)
+	// Isolation: Bob cannot add to, or delete from, Alice's set.
+	alice, _ := testsupport.RegisterUser(t, s)
+	bob, _ := testsupport.RegisterUser(t, s)
+	alice.Do("POST", s.URL+"/api/v1/currencies", map[string]any{"code": "EUR"}, nil)
+	status, body = bob.Do("GET", s.URL+"/api/v1/currencies", nil, nil)
 	require.Equal(t, 200, status)
 	require.Empty(t, body["currencies"])
+	status, body = bob.Do("DELETE", s.URL+"/api/v1/currencies/EUR", nil, nil)
+	require.Equal(t, 404, status, "body: %v", body)
 }
 
-// TestWorkspaceDisplayConverted covers the global conversion toggle on
-// PATCH /workspaces/current (nil leaves the value unchanged).
+// TestExchangeRatesManualHistory covers the append-only rate history:
+// record, latest-per-currency listing, same-day conflict, older dates
+// for snapshot lookups.
+func TestExchangeRatesManualHistory(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+
+	// Record a rate for EUR, dated 10 days ago.
+	old := time.Now().UTC().AddDate(0, 0, -10).Format("2006-01-02")
+	status, body := c.Do("POST", s.URL+"/api/v1/exchange-rates", map[string]any{
+		"quote_currency": "EUR", "rate": "0.90", "rate_date": old,
+	}, nil)
+	require.Equal(t, 201, status, "body: %v", body)
+	rate := body["rate"].(map[string]any)
+	require.Equal(t, "EUR", rate["quote_currency"])
+	require.Equal(t, "0.9", rate["rate"])
+	require.Equal(t, "manual", rate["source"])
+
+	// Same day + currency -> 409 (append-only).
+	status, body = c.Do("POST", s.URL+"/api/v1/exchange-rates", map[string]any{
+		"quote_currency": "EUR", "rate": "0.95", "rate_date": old,
+	}, nil)
+	require.Equal(t, 409, status, "same-day duplicate: %v", body)
+
+	// A newer dated row becomes the latest.
+	status, body = c.Do("POST", s.URL+"/api/v1/exchange-rates", map[string]any{
+		"quote_currency": "EUR", "rate": "0.95",
+	}, nil)
+	require.Equal(t, 201, status, "body: %v", body)
+
+	status, body = c.Do("GET", s.URL+"/api/v1/exchange-rates", nil, nil)
+	require.Equal(t, 200, status, "body: %v", body)
+	rates := body["rates"].([]any)
+	require.Len(t, rates, 1)
+	latest := rates[0].(map[string]any)
+	require.Equal(t, "0.95", latest["rate"])
+	require.Equal(t, "USD", body["base_currency"])
+
+	// Validation: unknown currency, non-positive rate.
+	status, body = c.Do("POST", s.URL+"/api/v1/exchange-rates", map[string]any{
+		"quote_currency": "XYZ", "rate": "1",
+	}, nil)
+	require.Equal(t, 400, status, "body: %v", body)
+	status, body = c.Do("POST", s.URL+"/api/v1/exchange-rates", map[string]any{
+		"quote_currency": "EUR", "rate": "0",
+	}, nil)
+	require.Equal(t, 400, status, "body: %v", body)
+}
+
+// TestWorkspaceDisplayConverted covers the global conversion toggle.
 func TestWorkspaceDisplayConverted(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
@@ -99,46 +124,49 @@ func TestWorkspaceDisplayConverted(t *testing.T) {
 		return body["workspace"].(map[string]any)
 	}
 
-	// Toggle on.
 	updated := patch(map[string]any{"display_converted": true})
 	require.Equal(t, true, updated["display_converted"])
 
-	// Omitted -> unchanged.
 	updated = patch(map[string]any{})
 	require.Equal(t, true, updated["display_converted"])
 
-	// Toggle back off.
 	updated = patch(map[string]any{"display_converted": false})
 	require.Equal(t, false, updated["display_converted"])
 }
 
-// TestCurrencyWorkspaceIsolation: user B must not reach user A's
-// configured currencies.
-func TestCurrencyWorkspaceIsolation(t *testing.T) {
+// TestPaymentAutoRateLookup: a cross-currency charge with no explicit
+// rate freezes the newest recorded rate on or before the payment date;
+// with no recorded rate the request fails with the explicit error.
+func TestPaymentAutoRateLookup(t *testing.T) {
 	s := testsupport.NewServer(t)
-	alice, _ := testsupport.RegisterUser(t, s)
-	bob, _ := testsupport.RegisterUser(t, s)
+	c, _ := testsupport.RegisterUser(t, s)
 
-	status, body := alice.Do("POST", s.URL+"/api/v1/currencies", map[string]any{
-		"code": "EUR", "rate_to_base": "0.9",
+	sub := map[string]any{
+		"name": "Rate Test", "amount": "10.00", "currency": "USD",
+		"billing_interval": 1, "billing_unit": "month", "start_date": "2026-01-01",
+	}
+	status, body := c.Do("POST", s.URL+"/api/v1/subscriptions", sub, nil)
+	require.Equal(t, 201, status, "body: %v", body)
+	subID := body["subscription"].(map[string]any)["id"].(string)
+
+	// No rate recorded yet -> explicit validation error.
+	status, body = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "100.00", "currency": "EUR", "paid_at": "2026-06-15",
+	}, nil)
+	require.Equal(t, 400, status, "missing rate must fail loudly: %v", body)
+
+	// A rate dated before the payment is frozen into the snapshot.
+	status, body = c.Do("POST", s.URL+"/api/v1/exchange-rates", map[string]any{
+		"quote_currency": "EUR", "rate": "1.10", "rate_date": "2026-06-01",
 	}, nil)
 	require.Equal(t, 201, status, "body: %v", body)
 
-	// Bob's list is empty.
-	status, body = bob.Do("GET", s.URL+"/api/v1/currencies", nil, nil)
-	require.Equal(t, 200, status)
-	require.Empty(t, body["currencies"])
-
-	// Bob cannot modify or delete Alice's currency by code -> 404.
-	status, body = bob.Do("PATCH", s.URL+"/api/v1/currencies/EUR", map[string]any{
-		"rate_to_base": "1",
+	status, body = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "100.00", "currency": "EUR", "paid_at": "2026-06-15",
 	}, nil)
-	require.Equal(t, 404, status, "body: %v", body)
-	status, body = bob.Do("DELETE", s.URL+"/api/v1/currencies/EUR", nil, nil)
-	require.Equal(t, 404, status, "body: %v", body)
-
-	// Alice still sees hers.
-	status, body = alice.Do("GET", s.URL+"/api/v1/currencies", nil, nil)
-	require.Equal(t, 200, status)
-	require.Len(t, body["currencies"].([]any), 1)
+	require.Equal(t, 201, status, "body: %v", body)
+	payment := body["payment"].(map[string]any)
+	require.Equal(t, "1.1", payment["exchange_rate"])
+	require.Equal(t, "110", payment["base_amount"])
+	require.Equal(t, "USD", payment["base_currency"])
 }

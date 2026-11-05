@@ -55,6 +55,9 @@ export type Workspace =
 export type CurrencyRow =
   NonNullable<paths["/currencies"]["get"]["responses"][200]["content"]["application/json"]["currencies"]>[number];
 
+export type ExchangeRate =
+  NonNullable<paths["/exchange-rates"]["get"]["responses"][200]["content"]["application/json"]["rates"]>[number];
+
 export type AvailableCurrency =
   NonNullable<paths["/currencies"]["get"]["responses"][200]["content"]["application/json"]["available"]>[number];
 

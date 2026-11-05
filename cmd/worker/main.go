@@ -43,5 +43,5 @@ func run() error {
 	}
 	defer pool.Close()
 
-	return reminder.Run(ctx, pool, log)
+	return reminder.Run(ctx, pool, log, reminder.Options{ExchangeSource: cfg.Exchange.Source})
 }

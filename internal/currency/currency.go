@@ -1,13 +1,11 @@
 // Package currency manages the workspace currency configuration (plan
-// §4.7, Task 13 v1): the set of currencies subscriptions are recorded
-// in, plus manually maintained exchange rates against the workspace
-// base currency.
+// §4.7, Task 13): the set of currencies subscriptions are recorded in,
+// plus the dated, insert-only exchange-rate history.
 //
-// Scope boundary: these rates drive DISPLAY conversion only. Payment
-// records carry their own frozen exchange_rate snapshot which is never
-// back-filled from this table (v1.1 §4.7). Rates are stored per
-// workspace, relative to the CURRENT base currency — changing the base
-// currency requires re-entering rates (the settings UI surfaces this).
+// ONE rate concept: display conversion reads the latest rate <= today;
+// payment snapshots read the latest rate <= paid_at (see rates.go).
+// Rates are never updated — corrections are new dated rows. Payment
+// records carry their own frozen snapshot which is never back-filled.
 package currency
 
 import (
@@ -21,7 +19,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/shopspring/decimal"
 
 	"subtrack/internal/db/generated"
 	"subtrack/internal/platform/database"
@@ -31,33 +28,10 @@ import (
 	"subtrack/pkg/money"
 )
 
-// Currency is one configured workspace currency with its manual rate
-// to the workspace base currency.
+// Currency is one configured workspace currency.
 type Currency struct {
-	Code       string
-	RateToBase decimal.Decimal
-	UpdatedAt  time.Time
-}
-
-// CreateInput is the POST payload: code + rate to the base currency.
-type CreateInput struct {
-	Code       *string `json:"code"`
-	RateToBase *string `json:"rate_to_base"`
-}
-
-// RateInput is the PATCH payload shape.
-type RateInput struct {
-	RateToBase *string `json:"rate_to_base"`
-}
-
-// parseRate validates a positive decimal rate string.
-func parseRate(raw string) (decimal.Decimal, error) {
-	d, err := decimal.NewFromString(strings.TrimSpace(raw))
-	if err != nil || d.Sign() <= 0 {
-		return decimal.Decimal{}, pkgerrors.ErrValidation.WithDetails(
-			pkgerrors.Field("rate_to_base", "must be a positive decimal number"))
-	}
-	return d, nil
+	Code      string
+	UpdatedAt time.Time
 }
 
 // normalizeCode upper-cases and validates a currency code against the
@@ -90,72 +64,36 @@ func (s *Service) List(ctx context.Context, workspaceID uuid.UUID) ([]Currency, 
 	}
 	out := make([]Currency, 0, len(rows))
 	for i := range rows {
-		out = append(out, Currency{
-			Code:       rows[i].Code,
-			RateToBase: rows[i].RateToBase,
-			UpdatedAt:  rows[i].UpdatedAt.Time,
-		})
+		out = append(out, Currency{Code: rows[i].Code, UpdatedAt: rows[i].UpdatedAt.Time})
 	}
 	return out, nil
 }
 
-// Upsert adds or updates a currency with its rate to the workspace base
-// currency. The base currency itself is implicit (rate 1) and cannot be
-// configured.
-func (s *Service) Upsert(ctx context.Context, ws workspace.Workspace, rawCode string, rawRate *string) (Currency, error) {
+// Add puts a currency into the configured set. The base currency is
+// implicit (rate 1) and is rejected — configure other currencies.
+// Returns false when the currency was already configured.
+func (s *Service) Add(ctx context.Context, ws workspace.Workspace, rawCode string) (bool, error) {
 	code, err := normalizeCode(rawCode)
 	if err != nil {
-		return Currency{}, err
+		return false, err
 	}
 	if code == ws.BaseCurrency {
-		return Currency{}, pkgerrors.ErrValidation.WithDetails(
-			pkgerrors.Field("code", "is the workspace base currency and needs no rate"))
+		return false, pkgerrors.ErrValidation.WithDetails(
+			pkgerrors.Field("code", "is the workspace base currency and needs no configuration"))
 	}
-	if rawRate == nil {
-		return Currency{}, pkgerrors.ErrValidation.WithDetails(
-			pkgerrors.Field("rate_to_base", "is required"))
-	}
-	rate, err := parseRate(*rawRate)
-	if err != nil {
-		return Currency{}, err
-	}
-	row, err := generated.New(s.pool).UpsertWorkspaceCurrency(ctx, generated.UpsertWorkspaceCurrencyParams{
+	n, err := generated.New(s.pool).AddWorkspaceCurrency(ctx, generated.AddWorkspaceCurrencyParams{
 		WorkspaceID: database.PgUUID(ws.ID),
 		Code:        code,
-		RateToBase:  rate,
 	})
 	if err != nil {
-		return Currency{}, fmt.Errorf("upsert workspace currency: %w", err)
+		return false, fmt.Errorf("add workspace currency: %w", err)
 	}
-	return Currency{Code: row.Code, RateToBase: row.RateToBase, UpdatedAt: row.UpdatedAt.Time}, nil
-}
-
-// UpdateRate changes the rate of an already-configured currency.
-func (s *Service) UpdateRate(ctx context.Context, ws workspace.Workspace, rawCode string, in RateInput) (Currency, error) {
-	code, err := normalizeCode(rawCode)
-	if err != nil {
-		return Currency{}, err
-	}
-	existing, err := s.List(ctx, ws.ID)
-	if err != nil {
-		return Currency{}, err
-	}
-	found := false
-	for _, c := range existing {
-		if c.Code == code {
-			found = true
-			break
-		}
-	}
-	if !found {
-		return Currency{}, pkgerrors.ErrNotFound
-	}
-	return s.Upsert(ctx, ws, code, in.RateToBase)
+	return n > 0, nil
 }
 
 // Delete removes a configured currency. Amounts already recorded in the
 // currency are untouched — display simply falls back to the original
-// currency when no rate is configured.
+// currency when no rate exists.
 func (s *Service) Delete(ctx context.Context, workspaceID uuid.UUID, rawCode string) error {
 	code, err := normalizeCode(rawCode)
 	if err != nil {
@@ -189,15 +127,15 @@ func NewHandler(svc *Service, log *slog.Logger) *Handler {
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/currencies", h.list)
 	r.Post("/currencies", h.create)
-	r.Patch("/currencies/{code}", h.update)
 	r.Delete("/currencies/{code}", h.delete)
+	r.Get("/exchange-rates", h.listRates)
+	r.Post("/exchange-rates", h.createRate)
 }
 
 // CurrencyDTO is the wire representation.
 type CurrencyDTO struct {
-	Code       string `json:"code"`
-	RateToBase string `json:"rate_to_base"`
-	UpdatedAt  string `json:"updated_at"`
+	Code      string `json:"code"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 // AvailableDTO is one entry of the built-in ISO 4217 table.
@@ -207,24 +145,12 @@ type AvailableDTO struct {
 }
 
 func toDTO(c Currency) CurrencyDTO {
-	return CurrencyDTO{
-		Code:       c.Code,
-		RateToBase: c.RateToBase.String(),
-		UpdatedAt:  c.UpdatedAt.Format(time.RFC3339),
-	}
+	return CurrencyDTO{Code: c.Code, UpdatedAt: c.UpdatedAt.Format(time.RFC3339)}
 }
 
 type listResponse struct {
 	Currencies []CurrencyDTO  `json:"currencies"`
 	Available  []AvailableDTO `json:"available"`
-}
-
-type oneResponse struct {
-	Currency CurrencyDTO `json:"currency"`
-}
-
-type statusResponse struct {
-	Status string `json:"status"`
 }
 
 func (h *Handler) scope(r *http.Request) (workspace.Authorized, error) {
@@ -265,7 +191,9 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	var in CreateInput
+	var in struct {
+		Code *string `json:"code"`
+	}
 	if err := httpserver.DecodeJSON(w, r, &in); err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
@@ -275,32 +203,17 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 			pkgerrors.Field("code", "is required")))
 		return
 	}
-	c, err := h.svc.Upsert(r.Context(), auth.Workspace, *in.Code, in.RateToBase)
+	added, err := h.svc.Add(r.Context(), auth.Workspace, *in.Code)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusCreated, oneResponse{Currency: toDTO(c)})
-}
-
-func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
-	auth, err := h.scope(r)
-	if err != nil {
-		httpserver.RespondError(w, r, h.log, err)
-		return
+	status := http.StatusCreated
+	if !added {
+		// Idempotent re-add: fine, report the existing state.
+		status = http.StatusOK
 	}
-	code := chi.URLParam(r, "code")
-	var in RateInput
-	if err := httpserver.DecodeJSON(w, r, &in); err != nil {
-		httpserver.RespondError(w, r, h.log, err)
-		return
-	}
-	c, err := h.svc.UpdateRate(r.Context(), auth.Workspace, code, in)
-	if err != nil {
-		httpserver.RespondError(w, r, h.log, err)
-		return
-	}
-	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Currency: toDTO(c)})
+	httpserver.WriteJSON(w, status, map[string]string{"status": "configured"})
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
@@ -313,5 +226,5 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "deleted"})
+	httpserver.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

@@ -24,6 +24,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"subtrack/internal/currency"
 	"subtrack/internal/db/generated"
 	"subtrack/internal/platform/database"
 	"subtrack/pkg/recurrence"
@@ -32,12 +33,23 @@ import (
 // Interval is the worker's scan cadence.
 const Interval = time.Minute
 
+// Options configures the worker's optional duties.
+type Options struct {
+	// ExchangeSource "frankfurter" enables the daily exchange-rate
+	// refresh from the single free source (plan v1.1); "manual" (the
+	// default) keeps the worker off the network entirely.
+	ExchangeSource string
+}
+
 // Run blocks until ctx is done, ticking the worker every Interval
 // (with an immediate first run so a restart catches up at once).
-func Run(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
+func Run(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, opts Options) error {
 	ticker := time.NewTicker(Interval)
 	defer ticker.Stop()
 	log.Info("reminder worker started", "interval", Interval.String())
+
+	currencySvc := currency.NewService(pool)
+	var lastRefreshDay time.Time
 
 	run := func() {
 		advanced, expired, notified, err := Tick(ctx, pool)
@@ -48,6 +60,18 @@ func Run(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
 		if advanced > 0 || expired > 0 || notified > 0 {
 			log.Info("reminder worker tick",
 				"advanced", advanced, "expired", expired, "notified", notified)
+		}
+
+		// Daily exchange-rate refresh, once per UTC day, opt-in.
+		if opts.ExchangeSource == "frankfurter" {
+			today := time.Now().UTC().Truncate(24 * time.Hour)
+			if !lastRefreshDay.Equal(today) {
+				if err := currencySvc.RefreshFrankfurterRates(ctx, log); err != nil {
+					log.Error("exchange rate refresh failed", "err", err)
+				} else {
+					lastRefreshDay = today
+				}
+			}
 		}
 	}
 

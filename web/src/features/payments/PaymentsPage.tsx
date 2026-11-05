@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { api, errorText, type Payment, type PaymentMethod, type Subscription } from "@/lib/api-client";
 import { usePagination } from "@/hooks/use-pagination";
-import { useWorkspace } from "@/lib/currency";
+import { useExchangeRates, useWorkspace } from "@/lib/currency";
 import { CurrencySelect } from "@/components/data-display/CurrencySelect";
 import { MoneyDisplay } from "@/components/data-display/money";
 import { Pagination } from "@/components/data-display/Pagination";
@@ -93,6 +93,7 @@ function ChargeDialog({
     handleSubmit,
     control,
     watch,
+    setValue,
     reset,
     formState: { errors },
   } = useForm<ChargeForm>({
@@ -105,6 +106,15 @@ function ChargeDialog({
 
   const currency = watch("currency");
   const needsRate = !!base && !!currency && currency !== base;
+
+  // Prefill the latest recorded rate for the chosen currency; the user
+  // can always override (the explicit value wins server-side).
+  const ratesQuery = useExchangeRates();
+  useEffect(() => {
+    if (!needsRate) return;
+    const rate = (ratesQuery.data?.rates ?? []).find((r) => r.quote_currency === currency);
+    if (rate) setValue("exchange_rate", rate.rate);
+  }, [currency, needsRate, ratesQuery.data, setValue]);
 
   const create = useMutation({
     mutationFn: async (values: ChargeForm) => {
@@ -218,6 +228,9 @@ function ChargeDialog({
                 aria-invalid={!!errors.exchange_rate}
                 {...register("exchange_rate")}
               />
+              <p className="text-muted-foreground text-xs">
+                {t("payments.exchangeRateHint")}
+              </p>
               {err(errors.exchange_rate?.message)}
             </div>
           )}

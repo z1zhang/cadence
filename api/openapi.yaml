@@ -55,11 +55,20 @@ components:
 
     Currency:
       type: object
-      required: [code, rate_to_base, updated_at]
+      required: [code, updated_at]
       properties:
         code: { type: string, minLength: 3, maxLength: 3 }
-        rate_to_base: { type: string, description: "Positive decimal; 1 unit of the currency in workspace base currency. Display conversion only." }
         updated_at: { type: string, format: date-time }
+
+    ExchangeRate:
+      type: object
+      required: [base_currency, quote_currency, rate, rate_date, source]
+      properties:
+        base_currency: { type: string, minLength: 3, maxLength: 3 }
+        quote_currency: { type: string, minLength: 3, maxLength: 3 }
+        rate: { type: string, description: "Price of one unit of quote_currency in base_currency." }
+        rate_date: { type: string, format: date }
+        source: { type: string, enum: [manual, frankfurter] }
 
     AvailableCurrency:
       type: object
@@ -367,43 +376,22 @@ paths:
                     items: { $ref: "#/components/schemas/AvailableCurrency" }
     post:
       tags: [currencies]
-      summary: Add a currency (or update its rate)
+      summary: Add a currency to the configured set (idempotent)
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [code, rate_to_base]
+              required: [code]
               properties:
                 code: { type: string, minLength: 3, maxLength: 3 }
-                rate_to_base: { type: string }
       responses:
-        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { currency: { $ref: "#/components/schemas/Currency" } } } } } }
+        "201": { description: Configured, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
+        "200": { description: Already configured (idempotent), content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
         "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /currencies/{code}:
-    patch:
-      tags: [currencies]
-      summary: Update the rate of a configured currency
-      parameters:
-        - name: code
-          in: path
-          required: true
-          schema: { type: string, minLength: 3, maxLength: 3 }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [rate_to_base]
-              properties:
-                rate_to_base: { type: string }
-      responses:
-        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { currency: { $ref: "#/components/schemas/Currency" } } } } } }
-        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-        "404": { description: Not configured, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
     delete:
       tags: [currencies]
       summary: Remove a configured currency
@@ -415,6 +403,41 @@ paths:
       responses:
         "200": { description: Deleted, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
         "404": { description: Not configured, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /exchange-rates:
+    get:
+      tags: [currencies]
+      summary: Latest recorded rate per currency against the workspace base
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rates:
+                    type: array
+                    items: { $ref: "#/components/schemas/ExchangeRate" }
+                  base_currency: { type: string }
+    post:
+      tags: [currencies]
+      summary: Record a dated manual rate (append-only history)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quote_currency, rate]
+              properties:
+                quote_currency: { type: string, minLength: 3, maxLength: 3 }
+                rate: { type: string }
+                rate_date: { type: string, format: date, description: "Defaults to today." }
+      responses:
+        "201": { description: Recorded, content: { application/json: { schema: { type: object, properties: { rate: { $ref: "#/components/schemas/ExchangeRate" } } } } } }
+        "409": { description: Rate for this currency and date already recorded, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /categories:
     get:

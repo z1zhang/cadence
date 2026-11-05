@@ -133,18 +133,25 @@ type WorkspaceReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (workspace.Workspace, error)
 }
 
+// RatesReader is the slice of the currency domain payment needs: the
+// rate a snapshot taken at "on" would freeze.
+type RatesReader interface {
+	LatestRateOnOrBefore(ctx context.Context, wsID uuid.UUID, base, quote string, on time.Time) (decimal.Decimal, bool, error)
+}
+
 // Service implements the payment business rules. Cross-domain readers
 // are injected (never constructed here) so it shares the composition
 // root's instances and stays testable against fakes.
 type Service struct {
-	pool *pgxpool.Pool
-	subs SubscriptionReader
-	ws   WorkspaceReader
+	pool  *pgxpool.Pool
+	subs  SubscriptionReader
+	ws    WorkspaceReader
+	rates RatesReader
 }
 
 // NewService builds the service.
-func NewService(pool *pgxpool.Pool, subs SubscriptionReader, ws WorkspaceReader) *Service {
-	return &Service{pool: pool, subs: subs, ws: ws}
+func NewService(pool *pgxpool.Pool, subs SubscriptionReader, ws WorkspaceReader, rates RatesReader) *Service {
+	return &Service{pool: pool, subs: subs, ws: ws, rates: rates}
 }
 
 func field(name, msg string) error {
@@ -303,13 +310,9 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 	baseCurrency := ws.BaseCurrency
 	exchangeRate := decimal.NewFromInt(1)
 	if m.Currency != ws.BaseCurrency {
-		if in.ExchangeRate == nil {
-			return chargeDraft{}, field("exchange_rate",
-				fmt.Sprintf("required when currency %s differs from the workspace base %s (manual rate in v1)", m.Currency, ws.BaseCurrency))
-		}
-		rate, err := decimal.NewFromString(*in.ExchangeRate)
-		if err != nil || rate.Sign() <= 0 {
-			return chargeDraft{}, field("exchange_rate", "must be a positive decimal")
+		rate, err := resolveRate(ctx, s, wsID, ws.BaseCurrency, m.Currency, paidAt, in.ExchangeRate)
+		if err != nil {
+			return chargeDraft{}, err
 		}
 		baseAmount = m.Amount.Mul(rate)
 		exchangeRate = rate
@@ -334,6 +337,36 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 		baseCurrency:    baseCurrency,
 		exchangeRate:    exchangeRate,
 	}, nil
+}
+
+// resolveRate picks the exchange rate for a cross-currency charge:
+// an explicit input rate wins; otherwise the newest recorded rate on or
+// before the payment date is frozen as the snapshot (v1.1). With
+// neither, the caller must record a rate first — never 0 or 1:1.
+func resolveRate(
+	ctx context.Context,
+	s *Service,
+	wsID uuid.UUID,
+	base, quote string,
+	paidAt time.Time,
+	explicit *string,
+) (decimal.Decimal, error) {
+	if explicit != nil {
+		rate, err := decimal.NewFromString(*explicit)
+		if err != nil || rate.Sign() <= 0 {
+			return decimal.Decimal{}, field("exchange_rate", "must be a positive decimal")
+		}
+		return rate, nil
+	}
+	if s.rates != nil {
+		if rate, found, err := s.rates.LatestRateOnOrBefore(ctx, wsID, base, quote, paidAt); err != nil {
+			return decimal.Decimal{}, fmt.Errorf("looking up exchange rate: %w", err)
+		} else if found {
+			return rate, nil
+		}
+	}
+	return decimal.Decimal{}, field("exchange_rate",
+		fmt.Sprintf("required when currency %s differs from the workspace base %s (no rate recorded on or before the payment date — record one first)", quote, base))
 }
 
 // CreateCharge records an actually-paid amount.

@@ -396,7 +396,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Add a currency (or update its rate) */
+        /** Add a currency to the configured set (idempotent) */
         post: {
             parameters: {
                 query?: never;
@@ -408,19 +408,29 @@ export interface paths {
                 content: {
                     "application/json": {
                         code: string;
-                        rate_to_base: string;
                     };
                 };
             };
             responses: {
-                /** @description Created */
+                /** @description Already configured (idempotent) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status?: string;
+                        };
+                    };
+                };
+                /** @description Configured */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            currency?: components["schemas"]["Currency"];
+                            status?: string;
                         };
                     };
                 };
@@ -487,32 +497,71 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update the rate of a configured currency */
-        patch: {
+        patch?: never;
+        trace?: never;
+    };
+    "/exchange-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest recorded rate per currency against the workspace base */
+        get: {
             parameters: {
                 query?: never;
                 header?: never;
-                path: {
-                    code: string;
-                };
+                path?: never;
                 cookie?: never;
             };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        rate_to_base: string;
-                    };
-                };
-            };
+            requestBody?: never;
             responses: {
-                /** @description Updated */
+                /** @description OK */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            currency?: components["schemas"]["Currency"];
+                            rates?: components["schemas"]["ExchangeRate"][];
+                            base_currency?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Record a dated manual rate (append-only history) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        quote_currency: string;
+                        rate: string;
+                        /**
+                         * Format: date
+                         * @description Defaults to today.
+                         */
+                        rate_date?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Recorded */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rate?: components["schemas"]["ExchangeRate"];
                         };
                     };
                 };
@@ -525,8 +574,8 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Not configured */
-                404: {
+                /** @description Rate for this currency and date already recorded */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -536,6 +585,10 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/categories": {
@@ -1877,10 +1930,18 @@ export interface components {
         };
         Currency: {
             code: string;
-            /** @description Positive decimal; 1 unit of the currency in workspace base currency. Display conversion only. */
-            rate_to_base: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        ExchangeRate: {
+            base_currency: string;
+            quote_currency: string;
+            /** @description Price of one unit of quote_currency in base_currency. */
+            rate: string;
+            /** Format: date */
+            rate_date: string;
+            /** @enum {string} */
+            source: "manual" | "frankfurter";
         };
         AvailableCurrency: {
             code: string;
