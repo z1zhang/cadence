@@ -26,6 +26,10 @@ func New(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 	}
 	poolCfg.MaxConns = cfg.MaxConns
 	poolCfg.MinConns = 1
+	// Recycle connections before middleboxes (LBs, firewalls) silently
+	// drop long-lived ones; idle ones close sooner.
+	poolCfg.MaxConnLifetime = 30 * time.Minute
+	poolCfg.MaxConnIdleTime = 5 * time.Minute
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {

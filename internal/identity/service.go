@@ -176,17 +176,13 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, oldPassw
 
 // NewSession issues a fresh login session for userID and returns the
 // raw cookie token.
-func (s *Service) NewSession(ctx context.Context, userID string) (string, error) {
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		return "", pkgerrors.ErrValidation.WithDetails(pkgerrors.Field("user", "invalid user id"))
-	}
+func (s *Service) NewSession(ctx context.Context, userID uuid.UUID) (string, error) {
 	token, err := newSessionToken()
 	if err != nil {
 		return "", err
 	}
 	if _, err := s.repo.CreateSession(ctx, Session{
-		UserID:    uid,
+		UserID:    userID,
 		TokenHash: hashToken(token),
 		ExpiresAt: time.Now().Add(SessionTTL),
 	}); err != nil {

@@ -102,7 +102,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Registration logs the user in immediately.
-	token, err := h.issueSession(r, result.User.ID.String())
+	token, err := h.svc.NewSession(r.Context(), result.User.ID)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
@@ -194,11 +194,6 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 
 	h.setSessionCookie(w, result.Token)
 	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "password_changed"})
-}
-
-// issueSession creates a fresh session for the user.
-func (h *Handler) issueSession(r *http.Request, userID string) (string, error) {
-	return h.svc.NewSession(r.Context(), userID)
 }
 
 func (h *Handler) setSessionCookie(w http.ResponseWriter, token string) {

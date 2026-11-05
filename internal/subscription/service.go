@@ -73,6 +73,11 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 	if err != nil {
 		return Subscription{}, webutil.Field("amount", "must be a decimal amount with an ISO 4217 currency")
 	}
+	// Guard against plausible typos (CYN vs CNY): the code must exist
+	// in the built-in ISO 4217 table, not just look like one.
+	if !money.Known(m.Currency) {
+		return Subscription{}, webutil.Field("currency", "must be a known ISO 4217 currency code")
+	}
 	if in.BillingInterval == nil || in.BillingUnit == nil {
 		return Subscription{}, webutil.Field("billing_interval", "billing_interval and billing_unit are required")
 	}
@@ -247,6 +252,9 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		m, err := money.FromString(amountStr, currency)
 		if err != nil {
 			return Subscription{}, webutil.Field("amount", "must be a decimal amount with an ISO 4217 currency")
+		}
+		if !money.Known(m.Currency) {
+			return Subscription{}, webutil.Field("currency", "must be a known ISO 4217 currency code")
 		}
 		merged.Amount, merged.Currency = m.Amount, m.Currency
 	}

@@ -233,3 +233,25 @@ func TestSubscriptionWorkspaceIsolation(t *testing.T) {
 	require.Equal(t, 200, status)
 	require.Equal(t, "Alice's AWS", resp["subscription"].(map[string]any)["name"])
 }
+
+// TestSubscriptionUnknownCurrencyRejected: a syntactically valid but
+// unknown ISO 4217 code (typo like CYN) must not enter the workspace —
+// it would poison every per-currency aggregate downstream.
+func TestSubscriptionUnknownCurrencyRejected(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+
+	status, body := c.Do("POST", s.URL+"/api/v1/subscriptions",
+		validCreate("Typo", "2025-01-31", 1, "month", "10.00", "CYN"), nil)
+	require.Equal(t, 400, status, "unknown currency accepted: %v", body)
+
+	// Same via PATCH on an existing subscription.
+	sub := mustCreate(t, c, s, validCreate("OK", "2025-01-31", 1, "month", "10.00", "CNY"))
+	status, body = c.Do("PATCH", s.URL+"/api/v1/subscriptions/"+sub["id"].(string),
+		map[string]any{"currency": "CYN"}, nil)
+	require.Equal(t, 400, status, "unknown currency accepted on patch: %v", body)
+
+	// Known codes still pass.
+	sub2 := mustCreate(t, c, s, validCreate("OK2", "2025-01-31", 1, "month", "10.00", "CNY"))
+	require.Equal(t, "CNY", sub2["currency"])
+}

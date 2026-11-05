@@ -58,18 +58,6 @@ func UUIDParam(r *http.Request, name string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// ParseUUID validates a UUID string ("" means nil).
-func ParseUUID(raw string) (*uuid.UUID, error) {
-	if raw == "" {
-		return nil, nil
-	}
-	id, err := uuid.Parse(raw)
-	if err != nil {
-		return nil, nil // callers treat invalid as "not found"/400 per context
-	}
-	return &id, nil
-}
-
 // ParseDate accepts "YYYY-MM-DD" or RFC 3339.
 func ParseDate(raw string) (time.Time, error) {
 	if t, err := time.Parse("2006-01-02", raw); err == nil {
