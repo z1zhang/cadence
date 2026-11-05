@@ -1,7 +1,21 @@
 # SubTrack 交接文档
 
 > 写给下一个 AI。目标：不重读全部代码也能立即接手。
-> 日期：2026-11-05 · 工作树干净 · 20 个 commit
+> 日期：2026-11-05 · 工作树干净
+> **先读 `CLAUDE.md`（项目规范，已成文）**；架构审计与重构记录见 `docs/architecture/code-review.md`。
+
+## 〇、2026-11-05 架构重构（已全部落地，8 个 commit）
+
+按 `docs/architecture/code-review.md` 的路线完成：装配收敛到 `internal/app`
+（main 与 testsupport 共用组合根）、payment 退款/作废事务化 + FOR UPDATE
+（并发退款竞态有红灯测试 `TestRefundConcurrentDoesNotExceedCharge` 兜底）、
+payment 跨域依赖改注入（`SubscriptionReader/WorkspaceReader`）、
+subscription Update+SetPeriod 原子化（`UpdateWithPeriod`）、登录限流不再信任
+X-Forwarded-For、连接池生命周期、订阅币种 ISO 4217 真表校验、配置死项清理
+（Session.TTL 已接通）、pgtype/错误映射助手收编到 platform/database+webutil、
+订阅 service 表驱动单测、GitHub Actions CI（`.github/workflows/ci.yml`，
+含 postgres 服务 + 迁移 + 集成测试）。遗留：P3 级小项（module path 非仓库
+URL、LICENSE/CHANGELOG、`SetSubscriptionPeriod` 查询名偏窄）见报告 §11。
 
 ## 一、这个项目是什么
 
