@@ -325,7 +325,7 @@ function CurrencyTable({
                       aria-label={t("currencySettings.remove")}
                       onClick={() => onRemove(row.code)}
                     >
-                      <TrashIcon className="size-4" />
+                      <TrashIcon className="size-4 hover:text-destructive" />
                     </Button>
                   </div>
                 </TableCell>

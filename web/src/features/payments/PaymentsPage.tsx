@@ -743,7 +743,7 @@ export function PaymentsPage() {
                           disabled={voidPayment.isPending}
                           onClick={() => setVoidTarget(p)}
                         >
-                          <TrashIcon className="size-4" />
+                          <TrashIcon className="size-4 hover:text-destructive" />
                         </Button>
                       </div>
                     </TableActionCell>

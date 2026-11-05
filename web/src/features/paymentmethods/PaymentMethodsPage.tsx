@@ -186,7 +186,7 @@ function MethodTable({
                     aria-label={t("common.delete")}
                     onClick={() => onRemove(m.id)}
                   >
-                    <TrashIcon className="size-4" />
+                    <TrashIcon className="size-4 hover:text-destructive" />
                   </Button>
                 </div>
               </TableActionCell>
