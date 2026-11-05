@@ -11,7 +11,9 @@ import { cn } from "@/lib/utils";
 
 // DatePicker is the blueprint-mandated UI date field (no raw
 // <input type="date">). Value is the canonical "yyyy-MM-dd" string.
-// Selecting the already-selected day (or the clear button) clears it.
+// Selecting the already-selected day (or the inline X) clears it —
+// pass clearable={false} for required fields, where clearing is
+// meaningless.
 
 type DatePickerProps = {
   id?: string;
@@ -19,6 +21,8 @@ type DatePickerProps = {
   onChange: (value: string | undefined) => void;
   placeholder?: string;
   disabled?: boolean;
+  /** Show the inline clear affordance (default true). */
+  clearable?: boolean;
   "aria-invalid"?: boolean;
   className?: string;
 };
@@ -29,6 +33,7 @@ export function DatePicker({
   onChange,
   placeholder,
   disabled,
+  clearable = true,
   className,
   ...rest
 }: DatePickerProps) {
@@ -41,34 +46,42 @@ export function DatePicker({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <div className={cn("relative", className)}>
-        <PopoverTrigger asChild>
-          <Button
-            id={id}
-            type="button"
-            variant="outline"
-            disabled={disabled}
-            className={cn(
-              "w-full justify-start px-3 font-normal",
-              !selected && "text-muted-foreground font-normal",
-              rest["aria-invalid"] && "border-destructive",
-            )}
-          >
-            <CalendarIcon className="text-muted-foreground size-4" aria-hidden />
-            {selected ? format(selected, "yyyy-MM-dd") : placeholder}
-          </Button>
-        </PopoverTrigger>
-        {selected && !disabled && (
-          <button
-            type="button"
-            aria-label="Clear date"
-            className="hover:bg-accent absolute inset-y-0 right-1 flex w-7 items-center justify-center rounded-sm"
-            onClick={() => onChange(undefined)}
-          >
-            <XIcon className="text-muted-foreground size-3.5" aria-hidden />
-          </button>
-        )}
-      </div>
+      <PopoverTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          className={cn(
+            "w-full justify-between px-3 font-normal",
+            !selected && "text-muted-foreground font-normal",
+            rest["aria-invalid"] && "border-destructive",
+            className,
+          )}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <CalendarIcon className="text-muted-foreground size-4 shrink-0" aria-hidden />
+            <span className="truncate">
+              {selected ? format(selected, "yyyy-MM-dd") : placeholder}
+            </span>
+          </span>
+          {selected && clearable && !disabled && (
+            // Inside the trigger: stopPropagation keeps the popover
+            // closed while clearing.
+            <span
+              role="button"
+              aria-label="Clear date"
+              className="hover:bg-accent hover:text-foreground -mr-1.5 flex size-6 shrink-0 items-center justify-center rounded-md"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange(undefined);
+              }}
+            >
+              <XIcon className="text-muted-foreground size-3.5" aria-hidden />
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar
           mode="single"

@@ -202,6 +202,7 @@ export function SubscriptionForm({
                 value={field.value}
                 onChange={field.onChange}
                 placeholder={t("subscriptionForm.startDate")}
+                clearable={false}
                 aria-invalid={!!errors.start_date}
               />
             )}

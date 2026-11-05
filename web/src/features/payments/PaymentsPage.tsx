@@ -246,6 +246,7 @@ function ChargeDialog({
                     value={field.value}
                     onChange={field.onChange}
                     placeholder={t("payments.paidAt")}
+                    clearable={false}
                     aria-invalid={!!errors.paid_at}
                   />
                 )}
@@ -402,6 +403,7 @@ function RefundDialog({
                     value={field.value}
                     onChange={field.onChange}
                     placeholder={t("payments.paidAt")}
+                    clearable={false}
                     aria-invalid={!!errors.paid_at}
                   />
                 )}
