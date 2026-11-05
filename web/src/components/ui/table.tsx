@@ -201,6 +201,7 @@ function TableStickyCell({ className, corner, ...props }: React.ComponentProps<"
     <td
       className={cn(
         "bg-background sticky left-0 z-10",
+        "group-data-[head=true]:bg-background group-data-[head=true]:group-hover:bg-background",
         "group-hover:bg-[color-mix(in_oklab,var(--color-muted)_50%,var(--color-background))]",
         "group-data-[head=true]:z-20",
         corner === "tl" && "rounded-tl-lg",
@@ -221,6 +222,7 @@ function TableActionCell({ className, corner, ...props }: React.ComponentProps<"
     <td
       className={cn(
         "bg-background sticky right-0 z-10 min-w-[108px] text-right",
+        "group-data-[head=true]:bg-background group-data-[head=true]:group-hover:bg-background",
         "group-hover:bg-[color-mix(in_oklab,var(--color-muted)_50%,var(--color-background))]",
         "group-data-[head=true]:z-20",
         corner === "tr" && "rounded-tr-lg",
