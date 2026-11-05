@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   BellRingIcon,
-  DatabaseBackupIcon,
   ChevronsLeftIcon,
   CreditCardIcon,
+  DatabaseBackupIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   MenuIcon,
@@ -32,47 +32,113 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { setLanguage } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-const navItems = [
+type NavItem = {
+  to: string;
+  icon: typeof LayoutDashboardIcon;
+  key: string;
+};
+
+// Grouped navigation, flat arrays (no nesting): business, a titled
+// group, and a divider-separated tools group.
+const businessItems: NavItem[] = [
   { to: "/overview", icon: LayoutDashboardIcon, key: "overview" },
   { to: "/subscriptions", icon: CreditCardIcon, key: "subscriptions" },
   { to: "/payments", icon: ReceiptTextIcon, key: "payments" },
+];
+
+const manageItems: NavItem[] = [
   { to: "/categories", icon: TagsIcon, key: "categories" },
   { to: "/payment-methods", icon: WalletIcon, key: "paymentMethods" },
-  { to: "/settings/currency", icon: SettingsIcon, key: "settings" },
+];
+
+const toolItems: NavItem[] = [
+  { to: "/settings/currency", icon: SettingsIcon, key: "currency" },
   { to: "/settings/reminders", icon: BellRingIcon, key: "reminders" },
   { to: "/settings/data", icon: DatabaseBackupIcon, key: "data" },
 ];
 
+const allNavItems = [...businessItems, ...manageItems, ...toolItems];
+
 function currentTitle(pathname: string): string {
-  const match = navItems.find(
+  const match = allNavItems.find(
     (n) => pathname === n.to || pathname.startsWith(n.to + "/"),
   );
   return match ? `nav.${match.key}` : "nav.overview";
 }
 
-function SidebarNav({ collapsed }: { collapsed: boolean }) {
+// One nav renderer for both the desktop rail and the mobile drawer.
+function SidebarNav({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
   const { t } = useTranslation();
-  const location = useLocation();
-  const active = (to: string) =>
-    location.pathname === to || location.pathname.startsWith(to + "/");
+
+  const link = (item: NavItem) => (
+    <div key={item.to} className="group relative">
+      <NavLink
+        to={item.to}
+        end={item.to === "/overview"}
+        onClick={onNavigate}
+        className={({ isActive }) =>
+          cn(
+            "text-muted-foreground hover:bg-accent hover:text-foreground flex items-center rounded-md px-2.5 py-1.5 text-sm transition-colors",
+            isActive && "bg-accent text-foreground font-medium",
+            collapsed && "justify-center px-0 py-2",
+          )
+        }
+      >
+        <item.icon className="size-4 shrink-0" aria-hidden />
+        {!collapsed && <span className="ml-2.5 truncate">{t(`nav.${item.key}`)}</span>}
+      </NavLink>
+      {collapsed && (
+        // Hand-rolled tooltip (right side, CSS-only): no shadcn
+        // Sidebar/Tooltip component, no extra dependency.
+        <span className="bg-popover text-popover-foreground pointer-events-none absolute top-1/2 left-full z-50 ml-2 -translate-y-1/2 translate-x-1 rounded-md border px-2 py-1 text-xs whitespace-nowrap opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+          {t(`nav.${item.key}`)}
+        </span>
+      )}
+    </div>
+  );
 
   return (
-    <nav className="flex flex-1 flex-col gap-0.5 px-2">
-      {navItems.map((item) => (
-        <Link
-          key={item.key}
-          to={item.to}
-          className={cn(
-            "flex items-center rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-            active(item.to) && "bg-accent font-medium text-foreground",
-          )}
-          title={collapsed ? t(`nav.${item.key}`) : undefined}
-        >
-          <item.icon className="size-4 shrink-0" aria-hidden />
-          {!collapsed && <span className="ml-2.5 truncate">{t(`nav.${item.key}`)}</span>}
-        </Link>
-      ))}
+    <nav
+      className={cn(
+        "flex flex-1 flex-col gap-0.5 py-2",
+        // The nav area scrolls independently (the brand stays fixed);
+        // on the desktop rail the tooltip needs unclipped overflow.
+        collapsed ? "overflow-visible px-2" : "overflow-y-auto px-2",
+      )}
+    >
+      {businessItems.map(link)}
+
+      {/* Titled group: the title degrades to a divider when collapsed. */}
+      {collapsed ? (
+        <div className="bg-border my-2 mx-auto h-px w-6" aria-hidden />
+      ) : (
+        <div className="text-muted-foreground/70 mt-4 mb-1 px-2.5 text-[11px] font-medium tracking-wider uppercase">
+          {t("nav.groupManage")}
+        </div>
+      )}
+      {manageItems.map(link)}
+
+      {/* Tools group: separated by a plain divider, no title. */}
+      <div className="bg-border my-2 mx-2 h-px" aria-hidden />
+      {toolItems.map(link)}
     </nav>
+  );
+}
+
+function Brand({ collapsed }: { collapsed?: boolean }) {
+  return (
+    <div className="flex h-14 shrink-0 items-center gap-2.5 px-3">
+      <div className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-md">
+        <CreditCardIcon className="size-4" aria-hidden />
+      </div>
+      {!collapsed && <span className="text-base font-semibold tracking-wide">SubTrack</span>}
+    </div>
   );
 }
 
@@ -136,21 +202,14 @@ export function AppShell() {
 
   return (
     <div className="flex h-dvh overflow-hidden">
-      {/* Desktop sidebar */}
+      {/* Desktop rail: 224px <-> 56px, 200ms width transition. */}
       <aside
         className={cn(
           "bg-card hidden shrink-0 flex-col border-r transition-[width] duration-200 md:flex",
           collapsed ? "w-14" : "w-56",
         )}
       >
-        <div className="flex h-14 items-center gap-2.5 px-3">
-          <div className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-md">
-            <CreditCardIcon className="size-4" aria-hidden />
-          </div>
-          {!collapsed && (
-            <span className="text-base font-semibold tracking-wide">SubTrack</span>
-          )}
-        </div>
+        <Brand collapsed={collapsed} />
         <SidebarNav collapsed={collapsed} />
         <div className="border-t p-2">
           <Button
@@ -161,7 +220,7 @@ export function AppShell() {
             onClick={() => setCollapsed((v) => !v)}
           >
             <ChevronsLeftIcon
-              className={cn("transition-transform", collapsed && "rotate-180")}
+              className={cn("transition-transform duration-200", collapsed && "rotate-180")}
             />
           </Button>
         </div>
@@ -170,24 +229,23 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Topbar */}
         <header className="bg-background flex h-14 shrink-0 items-center gap-2 border-b px-4">
+          {/* Mobile: hamburger opens the same navigation in a drawer. */}
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label="Menu" className="md:hidden">
                 <MenuIcon />
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="p-0">
-              <SheetHeader>
+            <SheetContent side="left" className="flex w-64 flex-col p-0">
+              <SheetHeader className="border-b">
                 <SheetTitle className="flex items-center gap-2.5 text-base">
-                  <div className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-md">
-                    <CreditCardIcon className="size-4" aria-hidden />
-                  </div>
-                  SubTrack
+                  <Brand />
                 </SheetTitle>
               </SheetHeader>
-              <div onClick={() => setMobileOpen(false)}>
-                <SidebarNav collapsed={false} />
-              </div>
+              <SidebarNav
+                collapsed={false}
+                onNavigate={() => setMobileOpen(false)}
+              />
             </SheetContent>
           </Sheet>
           <h1 className="truncate text-sm font-semibold">{t(currentTitle(location.pathname))}</h1>

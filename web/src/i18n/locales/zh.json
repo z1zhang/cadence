@@ -24,15 +24,16 @@
     "urlFormat": "请输入以 http:// 或 https:// 开头的网址"
   },
   "nav": {
+    "groupManage": "管理",
     "subscriptions": "订阅",
     "signOut": "退出登录",
     "overview": "总览",
-    "settings": "设置",
     "payments": "付款记录",
     "categories": "分类",
     "paymentMethods": "付款方式",
     "reminders": "提醒",
-    "data": "数据"
+    "data": "数据",
+    "currency": "币种"
   },
   "login": {
     "title": "欢迎回来",
@@ -138,7 +139,7 @@
     "name": "名称",
     "namePlaceholder": "新分类名称",
     "icon": "图标标识",
-        "currentRate": "当前汇率",
+    "currentRate": "当前汇率",
     "newRate": "记录新汇率",
     "recordRate": "记录汇率（新增一条当日记录）",
     "actions": "操作",

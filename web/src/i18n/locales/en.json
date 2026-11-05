@@ -24,15 +24,16 @@
     "urlFormat": "Enter a URL starting with http:// or https://"
   },
   "nav": {
+    "groupManage": "Manage",
     "subscriptions": "Subscriptions",
     "signOut": "Sign out",
     "overview": "Overview",
-    "settings": "Settings",
     "payments": "Payments",
     "categories": "Categories",
     "paymentMethods": "Payment Methods",
     "reminders": "Reminders",
-    "data": "Data"
+    "data": "Data",
+    "currency": "Currency"
   },
   "login": {
     "title": "Welcome back",
@@ -138,7 +139,7 @@
     "name": "Name",
     "namePlaceholder": "New category name",
     "icon": "Icon",
-        "currentRate": "Current rate",
+    "currentRate": "Current rate",
     "newRate": "Record new rate",
     "recordRate": "Record rate (appends a dated row)",
     "actions": "Actions",
