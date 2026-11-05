@@ -94,10 +94,11 @@ react-router 7 路由级懒加载、AppShell（可折叠侧栏+顶栏+唯一滚�
 3. **JSON 导入（Task 15 剩余）**：导出已完成（`/import-export/export`，格式
    `format_version: 1`）；导入要预览 + 字段映射 + 事务（失败不留脏数据）。
    `subscription.go` 的 `pkg/recurrence` 会帮忙重算周期。
-4. **前端补页（Task 10 剩余）**：categories / payment-methods 管理页（API 全
-   就绪，照 `SubscriptionsPage.tsx` 的四态模板抄即可）、订阅编辑表单（PATCH
-   部分更新语义已实现）、**付款记录页**（API 完整，前端一个页面都没有——
-   这是目前前后端最大的空缺）。
+4. ~~前端补页~~（**已完成，2026-11-05 晚**）：付款记录页 `/payments`（记付款/
+   退款/作废，汇率字段按基础币种条件出现）、订阅编辑页
+   `/subscriptions/:id/edit`（共享 `SubscriptionForm`）、分类页 `/categories`、
+   付款方式页 `/payment-methods`。前端页面已齐，剩余是**付款详情/元数据编辑**
+   （PATCH /payments/{id} 未接 UI）和 CSV/导入导出 UI。
 5. **CSV 导入导出、标签、审计、邮件/Webhook**（Phase 3，计划书 §2.2）。
 6. **Docker 验证**：Dockerfile/compose 只交付了文件，用户明确说自己验证。
    若他报告问题，检查 Dockerfile 三阶段（Go build → npm ci+build → alpine）
