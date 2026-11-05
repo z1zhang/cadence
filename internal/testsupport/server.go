@@ -114,6 +114,41 @@ func (c *Client) Do(method, url string, body any, headers map[string]string) (in
 	return resp.StatusCode, out
 }
 
+// DoUnchecked is Do without testing assertions: it returns the raw
+// status and body instead of asserting, so it is safe to call from
+// non-test goroutines (require.FailNow is only legal on the test
+// goroutine). The caller reports failures.
+func (c *Client) DoUnchecked(method, url string, body any, headers map[string]string) (int, []byte, error) {
+	var reader io.Reader
+	if body != nil {
+		buf, err := json.Marshal(body)
+		if err != nil {
+			return 0, nil, err
+		}
+		reader = bytes.NewReader(buf)
+	}
+	req, err := http.NewRequest(method, url, reader)
+	if err != nil {
+		return 0, nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if method != http.MethodGet && method != http.MethodHead {
+		req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, raw, err
+}
+
 // RegisterUser registers a unique user and returns the client with its
 // session cookie set plus the user's email.
 func RegisterUser(t *testing.T, s *Server) (*Client, string) {

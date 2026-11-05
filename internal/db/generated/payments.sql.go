@@ -175,6 +175,48 @@ func (q *Queries) GetPayment(ctx context.Context, arg GetPaymentParams) (Payment
 	return i, err
 }
 
+const getPaymentForUpdate = `-- name: GetPaymentForUpdate :one
+SELECT id, workspace_id, subscription_id, record_type, parent_payment_id, amount, currency, paid_at, payment_method_id, transaction_id, billing_period_start, billing_period_end, status, notes, base_amount, base_currency, exchange_rate, voided_at, created_at, updated_at FROM payment_records
+WHERE id = $1 AND workspace_id = $2 AND status <> 'voided'
+FOR UPDATE
+`
+
+type GetPaymentForUpdateParams struct {
+	ID          pgtype.UUID
+	WorkspaceID pgtype.UUID
+}
+
+// Row lock for refund/void invariant checks: the caller holds the
+// charge row while validating refundable balance / dependent refunds,
+// so concurrent writers serialize on the lock instead of racing.
+func (q *Queries) GetPaymentForUpdate(ctx context.Context, arg GetPaymentForUpdateParams) (PaymentRecord, error) {
+	row := q.db.QueryRow(ctx, getPaymentForUpdate, arg.ID, arg.WorkspaceID)
+	var i PaymentRecord
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.SubscriptionID,
+		&i.RecordType,
+		&i.ParentPaymentID,
+		&i.Amount,
+		&i.Currency,
+		&i.PaidAt,
+		&i.PaymentMethodID,
+		&i.TransactionID,
+		&i.BillingPeriodStart,
+		&i.BillingPeriodEnd,
+		&i.Status,
+		&i.Notes,
+		&i.BaseAmount,
+		&i.BaseCurrency,
+		&i.ExchangeRate,
+		&i.VoidedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getPaymentIncludingVoided = `-- name: GetPaymentIncludingVoided :one
 SELECT id, workspace_id, subscription_id, record_type, parent_payment_id, amount, currency, paid_at, payment_method_id, transaction_id, billing_period_start, billing_period_end, status, notes, base_amount, base_currency, exchange_rate, voided_at, created_at, updated_at FROM payment_records
 WHERE id = $1 AND workspace_id = $2

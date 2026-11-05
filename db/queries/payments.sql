@@ -76,3 +76,11 @@ WHERE parent_payment_id = $1
   AND workspace_id = $2
   AND status = 'confirmed'
   AND record_type = 'refund';
+
+-- name: GetPaymentForUpdate :one
+-- Row lock for refund/void invariant checks: the caller holds the
+-- charge row while validating refundable balance / dependent refunds,
+-- so concurrent writers serialize on the lock instead of racing.
+SELECT * FROM payment_records
+WHERE id = $1 AND workspace_id = $2 AND status <> 'voided'
+FOR UPDATE;

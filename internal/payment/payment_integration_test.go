@@ -3,6 +3,7 @@
 package payment_test
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -209,4 +210,63 @@ func TestPaymentListFilteringAndIsolation(t *testing.T) {
 		"amount": "5.00", "currency": "USD", "paid_at": "not-a-date",
 	}, nil)
 	require.Equal(t, 400, status, "bad paid_at: %v", resp)
+}
+
+// TestRefundConcurrentDoesNotExceedCharge is the financial-invariant
+// race test (v1.1 §4.7: refunds never exceed the charge): two sessions
+// concurrently try to refund the FULL charge amount; exactly one must
+// win, the other must get a 409 — never two 201s.
+func TestRefundConcurrentDoesNotExceedCharge(t *testing.T) {
+	s := testsupport.NewServer(t)
+	alice1, email := testsupport.RegisterUser(t, s)
+	alice2 := testsupport.LoginUser(t, s, email)
+
+	subID := createSubscription(t, alice1, s)
+	charge := createCharge(t, alice1, s, subID)
+	chargeID := charge["id"].(string)
+
+	const attempts = 6
+	for round := 0; round < attempts; round++ {
+		charge = createCharge(t, alice1, s, subID)
+		chargeID = charge["id"].(string)
+
+		start := make(chan struct{})
+		results := make(chan int, 2)
+		var wg sync.WaitGroup
+		refund := func(c *testsupport.Client) {
+			defer wg.Done()
+			<-start
+			status, _, err := c.DoUnchecked("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+				"parent_payment_id": chargeID,
+				"amount":            "289.00",
+				"paid_at":           "2025-02-01",
+			}, nil)
+			if err != nil {
+				t.Errorf("refund request failed: %v", err)
+				results <- 0
+				return
+			}
+			results <- status
+		}
+		wg.Add(2)
+		go refund(alice1)
+		go refund(alice2)
+		close(start)
+		wg.Wait()
+		close(results)
+
+		wins, conflicts := 0, 0
+		for st := range results {
+			switch st {
+			case 201:
+				wins++
+			case 409:
+				conflicts++
+			default:
+				t.Fatalf("unexpected refund status %d (round %d)", st, round)
+			}
+		}
+		require.Equal(t, 1, wins, "round %d: both concurrent refunds succeeded — refund invariant broken", round)
+		require.Equal(t, 1, conflicts, "round %d", round)
+	}
 }

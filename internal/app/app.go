@@ -53,13 +53,17 @@ func Mount(r chi.Router, pool *pgxpool.Pool, cfg Config, log *slog.Logger) {
 	identityHandler.SetMiddleware(auth)
 
 	// Workspace scope + business domains.
-	wsMiddleware := workspace.NewMiddleware(workspace.NewRepository(pool), log)
-	wsHandler := workspace.NewHandler(workspace.NewService(workspace.NewRepository(pool)), log)
+	wsRepo := workspace.NewRepository(pool)
+	wsMiddleware := workspace.NewMiddleware(wsRepo, log)
+	wsHandler := workspace.NewHandler(workspace.NewService(wsRepo), log)
 	categoryHandler := category.NewHandler(category.NewService(pool), log)
 	currencyHandler := currency.NewHandler(currency.NewService(pool), log)
 	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
-	subscriptionHandler := subscription.NewHandler(subscription.NewService(subscription.NewRepository(pool)), log)
-	paymentHandler := payment.NewHandler(payment.NewService(pool), log)
+	subscriptionSvc := subscription.NewService(subscription.NewRepository(pool))
+	subscriptionHandler := subscription.NewHandler(subscriptionSvc, log)
+	// payment reads subscriptions and the workspace through injected
+	// readers — the same instances, never duplicates.
+	paymentHandler := payment.NewHandler(payment.NewService(pool, subscriptionSvc, wsRepo), log)
 	analyticsHandler := analytics.NewHandler(analytics.NewService(pool), log)
 	importExportHandler := importexport.NewHandler(pool, log)
 
