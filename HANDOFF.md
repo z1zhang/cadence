@@ -76,6 +76,13 @@ react-router 7 路由级懒加载、AppShell（可折叠侧栏+顶栏+唯一滚�
 
 ## 三、还没做（按优先级）
 
+> 2026-11-05 晚：**Phase 2 全部收官 + Task 15 完成**。Task 14（提醒 Worker，
+> migration 0005，`cmd/worker`，通知 API+铃铛 UI+提醒设置页）、Task 13（汇率
+> 源，migration 0006：`exchange_rates` 带日期只插不改，付款自动冻结快照，
+> 可选 frankfurter 每日刷新 `SUBTRACK_EXCHANGE_SOURCE=frankfurter`）、
+> Task 15（JSON 导入：单事务+按名匹配+预览，`/settings/data` 页）均已落地。
+> 剩余是 Phase 3：
+
 1. **Reminder Worker（Task 14）**：后台任务（robfig/cron，依赖已装）扫
    `next_billing_date <= now` 的订阅推进周期 + 生成应用内提醒。幂等键设计已定
    （v1.1 §4.8：`notification_logs(workspace_id, subscription_id, period_end,
