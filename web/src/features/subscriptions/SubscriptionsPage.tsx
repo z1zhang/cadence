@@ -42,6 +42,7 @@ export function SubscriptionsPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<Subscription | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Subscription | null>(null);
   const queryClient = useQueryClient();
   const { page, pageSize, setPage, setPageSize } = usePagination();
@@ -82,6 +83,28 @@ export function SubscriptionsPage() {
       toast.success(t("toast.subscriptionCreated"));
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
       setCreateOpen(false);
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
+  const update = useMutation({
+    mutationFn: async (values: { id: string; form: SubscriptionFormValues }) => {
+      const body: Record<string, unknown> = {
+        ...values.form,
+        billing_interval: Number(values.form.billing_interval),
+      };
+      const { data, error } = await api.PATCH("/subscriptions/{id}", {
+        params: { path: { id: values.id } },
+        body,
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      toast.success(t("toast.subscriptionSaved"));
+      void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      setEditTarget(null);
     },
     onError: (err) => toast.error(errorText(err)),
   });
@@ -209,7 +232,7 @@ export function SubscriptionsPage() {
                         title={t("subscriptions.edit")}
                         onClick={(e) => {
                           e.stopPropagation();
-                          void navigate(`/subscriptions/${s.id}/edit`);
+                          setEditTarget(s);
                         }}
                       >
                         <PencilIcon className="size-4" />
@@ -247,6 +270,24 @@ export function SubscriptionsPage() {
           }}
         />
       )}
+
+      {/* Edit subscription: same shared form, seeded from the row. */}
+      <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{t("subscriptionForm.editTitle")}</DialogTitle>
+            <DialogDescription>{editTarget?.name}</DialogDescription>
+          </DialogHeader>
+          <SubscriptionForm
+            initial={editTarget ?? undefined}
+            submitting={update.isPending}
+            submitLabel={t("common.save")}
+            cancelLabel={t("common.cancel")}
+            onSubmit={(values) => editTarget && update.mutate({ id: editTarget.id, form: values })}
+            onCancel={() => setEditTarget(null)}
+          />
+        </DialogContent>
+      </Dialog>,
 
       {/* Create subscription as a dialog (shared SubscriptionForm). */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

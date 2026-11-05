@@ -37,9 +37,10 @@ export function AppRouter() {
               path: "/subscriptions/:id",
               lazy: () => import("@/features/subscriptions/SubscriptionDetailPage"),
             },
+            // Editing happens in a dialog on the list/detail pages now.
             {
               path: "/subscriptions/:id/edit",
-              lazy: () => import("@/features/subscriptions/SubscriptionEditPage"),
+              element: <Navigate to="/subscriptions" replace />,
             },
             {
               path: "/payments",

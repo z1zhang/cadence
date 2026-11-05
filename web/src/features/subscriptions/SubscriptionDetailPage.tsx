@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -7,6 +7,13 @@ import { ArchiveIcon, ExternalLinkIcon, PencilIcon } from "lucide-react";
 
 import { api, errorText } from "@/lib/api-client";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   BillingCycleBadge,
   DateFormat,
@@ -18,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
 
 export function SubscriptionDetailPage() {
   const { t } = useTranslation();
@@ -27,6 +35,7 @@ export function SubscriptionDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["subscriptions", id],
@@ -59,6 +68,28 @@ export function SubscriptionDetailPage() {
     onSuccess: (_d, action) => {
       invalidate();
       toast.success(t(`toast.${action}`));
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
+  const update = useMutation({
+    mutationFn: async (values: SubscriptionFormValues) => {
+      const body: Record<string, unknown> = {
+        ...values,
+        billing_interval: Number(values.billing_interval),
+      };
+      const { data, error } = await api.PATCH("/subscriptions/{id}", {
+        params: { path: { id: subId } },
+        body,
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      toast.success(t("toast.subscriptionSaved"));
+      invalidate();
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      setEditOpen(false);
     },
     onError: (err) => toast.error(errorText(err)),
   });
@@ -113,12 +144,10 @@ export function SubscriptionDetailPage() {
         description={s.description || undefined}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Link to={`/subscriptions/${s.id}/edit`}>
-              <Button variant="outline" size="sm">
-                <PencilIcon aria-hidden />
-                {t("subscriptionDetail.actions.edit")}
-              </Button>
-            </Link>
+            <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+              <PencilIcon aria-hidden />
+              {t("subscriptionDetail.actions.edit")}
+            </Button>
             {live && (
               <>
                 <Button
@@ -256,6 +285,24 @@ export function SubscriptionDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Edit: dialog with the shared form (no page navigation). */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{t("subscriptionForm.editTitle")}</DialogTitle>
+            <DialogDescription>{s.name}</DialogDescription>
+          </DialogHeader>
+          <SubscriptionForm
+            initial={s}
+            submitting={update.isPending}
+            submitLabel={t("common.save")}
+            cancelLabel={t("common.cancel")}
+            onSubmit={(values) => update.mutate(values)}
+            onCancel={() => setEditOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={confirmArchive}
