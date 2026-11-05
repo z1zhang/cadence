@@ -141,7 +141,12 @@
     "newRate": "Record new rate",
     "recordRate": "Record rate (appends a dated row)",
     "actions": "Actions",
-    "add": "Add category"
+    "add": "Add category",
+    "new": "New",
+    "edit": "Edit",
+    "newTitle": "New category",
+    "editTitle": "Edit category",
+    "dialogDesc": "Groups subscriptions for per-category analytics."
   },
   "paymentMethods": {
     "title": "Payment Methods",
@@ -151,7 +156,12 @@
     "description": "Description",
     "descriptionPlaceholder": "Enter a description",
     "actions": "Actions",
-    "add": "Add payment method"
+    "add": "Add payment method",
+    "new": "New",
+    "edit": "Edit",
+    "newTitle": "New payment method",
+    "editTitle": "Edit payment method",
+    "dialogDesc": "Name and description only — never card numbers or payment credentials."
   },
   "subscriptionDetail": {
     "billing": "Billing",

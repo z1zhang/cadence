@@ -141,7 +141,12 @@
     "newRate": "记录新汇率",
     "recordRate": "记录汇率（新增一条当日记录）",
     "actions": "操作",
-    "add": "添加分类"
+    "add": "添加分类",
+    "new": "新建",
+    "edit": "编辑",
+    "newTitle": "新建分类",
+    "editTitle": "编辑分类",
+    "dialogDesc": "用于给订阅归类，统计按分类聚合。"
   },
   "paymentMethods": {
     "title": "付款方式管理",
@@ -151,7 +156,12 @@
     "description": "说明",
     "descriptionPlaceholder": "填写说明",
     "actions": "操作",
-    "add": "添加付款方式"
+    "add": "添加付款方式",
+    "new": "新建",
+    "edit": "编辑",
+    "newTitle": "新建付款方式",
+    "editTitle": "编辑付款方式",
+    "dialogDesc": "仅记录名称与说明，绝不保存卡号等支付凭据。"
   },
   "subscriptionDetail": {
     "billing": "账单",
