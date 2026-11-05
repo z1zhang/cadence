@@ -14,32 +14,24 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"subtrack/internal/analytics"
-	"subtrack/internal/category"
-	"subtrack/internal/currency"
-	"subtrack/internal/identity"
-	"subtrack/internal/importexport"
-	"subtrack/internal/payment"
-	"subtrack/internal/paymentmethod"
+	"subtrack/internal/app"
 	"subtrack/internal/platform/config"
 	"subtrack/internal/platform/database"
 	"subtrack/internal/platform/httpserver"
 	"subtrack/internal/platform/logger"
 	"subtrack/internal/platform/security"
-	"subtrack/internal/subscription"
-	"subtrack/internal/workspace"
 )
 
 // spaHandler serves static files from dist with index.html fallback
-// (client-side routing).
+// (client-side routing). Paths with traversal segments are rejected
+// before any filesystem access.
 func spaHandler(dist string) http.Handler {
 	fs := http.FileServer(http.Dir(dist))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := dist + r.URL.Path
-		if r.URL.Path != "/" && !strings.Contains(r.URL.Path, ".") {
+		if r.URL.Path != "/" && (strings.Contains(r.URL.Path, "..") || !strings.Contains(r.URL.Path, ".")) {
 			// SPA route: serve index.html.
 			r.URL.Path = "/"
-		} else if _, err := os.Stat(path); err != nil {
+		} else if _, err := os.Stat(dist + r.URL.Path); err != nil {
 			r.URL.Path = "/"
 		}
 		fs.ServeHTTP(w, r)
@@ -71,47 +63,16 @@ func run() error {
 	}
 	defer pool.Close()
 
-	// Identity domain.
-	repo := identity.NewRepository(pool)
-	identitySvc := identity.NewService(repo)
-	auth := identity.NewMiddleware(identitySvc, cfg.Session.CookieName, log)
+	// Login brute-force protection (in-process; single-replica Personal
+	// Edition limitation, plan §12.4).
 	loginRate := security.NewRateLimiter(10, 5*time.Minute)
-	identityHandler := identity.NewHandler(identitySvc, identity.HandlerConfig{
-		CookieName: cfg.Session.CookieName,
-		Secure:     cfg.Session.Secure,
-		LoginRate:  loginRate,
-	}, log)
-	identityHandler.SetMiddleware(auth)
-
-	// Workspace scope + business domains.
-	wsMiddleware := workspace.NewMiddleware(workspace.NewRepository(pool), log)
-	wsHandler := workspace.NewHandler(workspace.NewService(workspace.NewRepository(pool)), log)
-	categoryHandler := category.NewHandler(category.NewService(pool), log)
-	currencyHandler := currency.NewHandler(currency.NewService(pool), log)
-	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
-	subscriptionHandler := subscription.NewHandler(subscription.NewService(subscription.NewRepository(pool)), log)
-	paymentHandler := payment.NewHandler(payment.NewService(pool), log)
-	analyticsHandler := analytics.NewHandler(analytics.NewService(pool), log)
-	importExportHandler := importexport.NewHandler(pool, log)
 
 	srv := httpserver.New(cfg.HTTP, log, database.Health(pool), func(r chi.Router) {
-		r.Route("/api/v1", func(r chi.Router) {
-			identityHandler.Routes(r)
-
-			// Authenticated + workspace-scoped business routes.
-			r.Group(func(r chi.Router) {
-				r.Use(auth.RequireLogin)
-				r.Use(wsMiddleware.RequireWorkspace)
-				wsHandler.Routes(r)
-				categoryHandler.Routes(r)
-				currencyHandler.Routes(r)
-				paymentMethodHandler.Routes(r)
-				subscriptionHandler.Routes(r)
-				paymentHandler.Routes(r)
-				analyticsHandler.Routes(r)
-				importExportHandler.Routes(r)
-			})
-		})
+		app.Mount(r, pool, app.Config{
+			CookieName: cfg.Session.CookieName,
+			Secure:     cfg.Session.Secure,
+			LoginRate:  loginRate,
+		}, log)
 
 		// Serve the built SPA when present (single-container deploys);
 		// API routes are matched first. Dev uses the Vite proxy instead.

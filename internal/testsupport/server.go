@@ -1,8 +1,9 @@
 //go:build integration
 
-// Package testsupport assembles the full application (identity,
-// workspace, business domains) for integration tests — the same wiring
-// as cmd/api/main.go.
+// Package testsupport assembles the full application for integration
+// tests. Wiring is shared with production via internal/app — the
+// tested assembly IS the production assembly; this package only adds
+// the HTTP test harness (cookie-jar clients, per-test users).
 package testsupport
 
 import (
@@ -24,18 +25,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/analytics"
-	"subtrack/internal/category"
-	"subtrack/internal/currency"
-	"subtrack/internal/identity"
-	"subtrack/internal/importexport"
-	"subtrack/internal/payment"
-	"subtrack/internal/paymentmethod"
+	"subtrack/internal/app"
 	"subtrack/internal/platform/config"
 	"subtrack/internal/platform/httpserver"
 	"subtrack/internal/platform/security"
-	"subtrack/internal/subscription"
-	"subtrack/internal/workspace"
 )
 
 // Server is a fully-wired test instance.
@@ -59,42 +52,13 @@ func NewServer(t *testing.T) *Server {
 
 	log := slog.New(slog.DiscardHandler)
 
-	repo := identity.NewRepository(pool)
-	identitySvc := identity.NewService(repo)
-	auth := identity.NewMiddleware(identitySvc, "test_session", log)
-	identityHandler := identity.NewHandler(identitySvc, identity.HandlerConfig{
-		CookieName: "test_session",
-		Secure:     false,
-		LoginRate:  security.NewRateLimiter(1000, time.Minute),
-	}, log)
-	identityHandler.SetMiddleware(auth)
-
-	wsMiddleware := workspace.NewMiddleware(workspace.NewRepository(pool), log)
-	wsHandler := workspace.NewHandler(workspace.NewService(workspace.NewRepository(pool)), log)
-	categoryHandler := category.NewHandler(category.NewService(pool), log)
-	currencyHandler := currency.NewHandler(currency.NewService(pool), log)
-	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
-	subscriptionHandler := subscription.NewHandler(subscription.NewService(subscription.NewRepository(pool)), log)
-	paymentHandler := payment.NewHandler(payment.NewService(pool), log)
-	analyticsHandler := analytics.NewHandler(analytics.NewService(pool), log)
-	importExportHandler := importexport.NewHandler(pool, log)
-
 	srv := httptest.NewServer(httpserver.Router(config.HTTP{}, log, nil, func(r chi.Router) {
-		r.Route("/api/v1", func(r chi.Router) {
-			identityHandler.Routes(r)
-			r.Group(func(r chi.Router) {
-				r.Use(auth.RequireLogin)
-				r.Use(wsMiddleware.RequireWorkspace)
-				wsHandler.Routes(r)
-				categoryHandler.Routes(r)
-				currencyHandler.Routes(r)
-				paymentMethodHandler.Routes(r)
-				subscriptionHandler.Routes(r)
-				paymentHandler.Routes(r)
-				analyticsHandler.Routes(r)
-				importExportHandler.Routes(r)
-			})
-		})
+		app.Mount(r, pool, app.Config{
+			CookieName: "test_session",
+			Secure:     false,
+			// Generous: tests register/login many users rapidly.
+			LoginRate: security.NewRateLimiter(1000, time.Minute),
+		}, log)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -161,4 +125,17 @@ func RegisterUser(t *testing.T, s *Server) (*Client, string) {
 	}, nil)
 	require.Equal(t, 201, status, "register failed: %v", body)
 	return c, email
+}
+
+// LoginUser returns a second independent client for the same account
+// (own session) — used for concurrency tests.
+func LoginUser(t *testing.T, s *Server, email string) *Client {
+	t.Helper()
+	c := NewClient(t)
+	status, body := c.Do("POST", s.URL+"/api/v1/auth/login", map[string]string{
+		"email":    email,
+		"password": "password1",
+	}, nil)
+	require.Equal(t, 200, status, "login failed: %v", body)
+	return c
 }
