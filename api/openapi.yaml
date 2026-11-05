@@ -857,6 +857,52 @@ paths:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
+  /import-export/import:
+    post:
+      tags: [importexport]
+      summary: Import a previously exported workspace snapshot
+      description: |
+        Applies the export document to the CURRENT workspace inside one
+        transaction — any failure rolls the whole import back.
+        Reference data (categories, payment methods) matches by name, so
+        re-imports do not duplicate the seeded defaults. The financial
+        core of payments is copied verbatim; subscription periods are
+        recomputed from the anchor via pkg/recurrence.
+      parameters:
+        - name: preview
+          in: query
+          schema: { type: boolean, default: false }
+          description: Validate and report counts without writing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format_version]
+              properties:
+                format_version: { type: integer }
+      responses:
+        "200":
+          description: Preview counts or applied counts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  preview: { type: boolean }
+                  counts:
+                    type: object
+                    properties:
+                      categories_new: { type: integer }
+                      categories_matched: { type: integer }
+                      methods_new: { type: integer }
+                      methods_matched: { type: integer }
+                      subscriptions: { type: integer }
+                      charges: { type: integer }
+                      refunds: { type: integer }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
   /analytics/overview:
     get:
       tags: [analytics]

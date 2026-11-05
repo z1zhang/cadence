@@ -31,7 +31,8 @@
     "payments": "付款记录",
     "categories": "分类",
     "paymentMethods": "付款方式",
-    "reminders": "提醒"
+    "reminders": "提醒",
+    "data": "数据"
   },
   "login": {
     "title": "欢迎回来",
@@ -119,6 +120,10 @@
     "void": "作废",
     "voidConfirm": "作废这笔 {{currency}} {{amount}} 的记录？",
     "voidHint": "作废后不再计入统计。含未作废退款的付款需先作废退款。",
+    "edit": "编辑",
+    "editTitle": "编辑付款信息",
+    "editDesc": "仅可修改非财务字段；金额等一经记录不可改，改错请作废后重记。",
+    "transactionId": "交易号",
     "columns": {
       "type": "类型",
       "subscription": "订阅",
@@ -204,6 +209,26 @@
     "onDay": "扣费当天",
     "empty": "暂无提醒规则"
   },
+  "dataSettings": {
+    "title": "数据导入导出",
+    "subtitle": "JSON 全量备份与恢复",
+    "export": "导出",
+    "exportDesc": "下载整个工作区的 JSON 快照（订阅、付款、分类、付款方式）",
+    "download": "下载备份",
+    "import": "导入",
+    "importDesc": "把导出的快照导入当前工作区；先预览再应用",
+    "pickFile": "选择 JSON 文件",
+    "preview": "预览导入",
+    "previewTitle": "将导入以下内容：",
+    "countCategories": "分类：匹配 {{matched}} 个，新增 {{added}} 个",
+    "countMethods": "付款方式：匹配 {{matched}} 个，新增 {{added}} 个",
+    "countSubs": "订阅：{{count}} 条",
+    "countPayments": "付款 {{charges}} 笔，退款 {{refunds}} 笔",
+    "confirm": "确认导入",
+    "importing": "导入中…",
+    "imported": "导入完成",
+    "importHint": "导入在单个事务中执行，失败即整体回滚；分类与付款方式按名称匹配，重复导入不会产生重复项。"
+  },
   "language": {
     "label": "语言"
   },
@@ -270,6 +295,7 @@
     "paymentCreated": "付款已记录",
     "refundCreated": "退款已记录",
     "paymentVoided": "记录已作废",
+    "paymentSaved": "付款信息已保存",
     "categoryCreated": "分类已创建",
     "categorySaved": "分类已保存",
     "categoryRemoved": "分类已删除",

@@ -95,6 +95,33 @@ func (q *Queries) GetPaymentMethod(ctx context.Context, arg GetPaymentMethodPara
 	return i, err
 }
 
+const getPaymentMethodByName = `-- name: GetPaymentMethodByName :one
+SELECT id, workspace_id, name, description, sort_order, is_system, created_at, updated_at
+FROM payment_methods
+WHERE workspace_id = $1 AND name = $2
+`
+
+type GetPaymentMethodByNameParams struct {
+	WorkspaceID pgtype.UUID
+	Name        string
+}
+
+func (q *Queries) GetPaymentMethodByName(ctx context.Context, arg GetPaymentMethodByNameParams) (PaymentMethod, error) {
+	row := q.db.QueryRow(ctx, getPaymentMethodByName, arg.WorkspaceID, arg.Name)
+	var i PaymentMethod
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Description,
+		&i.SortOrder,
+		&i.IsSystem,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listPaymentMethods = `-- name: ListPaymentMethods :many
 SELECT id, workspace_id, name, description, sort_order, is_system, created_at, updated_at
 FROM payment_methods

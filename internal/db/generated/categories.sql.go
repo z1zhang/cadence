@@ -111,6 +111,34 @@ func (q *Queries) GetCategory(ctx context.Context, arg GetCategoryParams) (Categ
 	return i, err
 }
 
+const getCategoryByName = `-- name: GetCategoryByName :one
+SELECT id, workspace_id, name, icon, color, sort_order, is_system, created_at, updated_at
+FROM categories
+WHERE workspace_id = $1 AND name = $2
+`
+
+type GetCategoryByNameParams struct {
+	WorkspaceID pgtype.UUID
+	Name        string
+}
+
+func (q *Queries) GetCategoryByName(ctx context.Context, arg GetCategoryByNameParams) (Category, error) {
+	row := q.db.QueryRow(ctx, getCategoryByName, arg.WorkspaceID, arg.Name)
+	var i Category
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Icon,
+		&i.Color,
+		&i.SortOrder,
+		&i.IsSystem,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listCategories = `-- name: ListCategories :many
 SELECT id, workspace_id, name, icon, color, sort_order, is_system, created_at, updated_at
 FROM categories

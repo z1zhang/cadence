@@ -29,3 +29,8 @@ WHERE id = $1 AND workspace_id = $2;
 SELECT count(*)::bigint
 FROM categories
 WHERE workspace_id = $1;
+
+-- name: GetCategoryByName :one
+SELECT id, workspace_id, name, icon, color, sort_order, is_system, created_at, updated_at
+FROM categories
+WHERE workspace_id = $1 AND name = $2;

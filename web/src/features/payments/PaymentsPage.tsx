@@ -3,7 +3,7 @@ import { format } from "date-fns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { PlusIcon, ReceiptTextIcon, RotateCcwIcon, TrashIcon } from "lucide-react";
+import { PencilIcon, PlusIcon, ReceiptTextIcon, RotateCcwIcon, TrashIcon } from "lucide-react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -427,6 +427,126 @@ function RefundDialog({
   );
 }
 
+
+// EditDialog patches ONLY non-financial metadata (v1.1: the financial
+// core is immutable — void and re-record to fix amounts).
+function EditDialog({
+  payment,
+  methods,
+  onOpenChange,
+}: {
+  payment: Payment | null;
+  methods: PaymentMethod[];
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+
+  const schema = useMemo(
+    () =>
+      z.object({
+        notes: z.string().optional(),
+        transaction_id: z.string().optional(),
+        payment_method_id: z.string().optional(),
+      }),
+    [],
+  );
+  type EditForm = z.infer<typeof schema>;
+
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+  } = useForm<EditForm>({ resolver: zodResolver(schema) });
+
+  useEffect(() => {
+    if (payment) {
+      reset({
+        notes: payment.notes || undefined,
+        transaction_id: payment.transaction_id || undefined,
+        payment_method_id: payment.payment_method_id ?? undefined,
+      });
+    }
+  }, [payment, reset]);
+
+  const update = useMutation({
+    mutationFn: async (values: EditForm) => {
+      const body: Record<string, unknown> = {};
+      if (values.notes !== undefined) body.notes = values.notes;
+      if (values.transaction_id !== undefined) body.transaction_id = values.transaction_id;
+      if (values.payment_method_id !== undefined) body.payment_method_id = values.payment_method_id;
+      const { error } = await api.PATCH("/payments/{id}", {
+        params: { path: { id: payment!.id } },
+        body,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(t("toast.paymentSaved"));
+      void queryClient.invalidateQueries({ queryKey: ["payments"] });
+      onOpenChange(false);
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
+  return (
+    <Dialog open={!!payment} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t("payments.editTitle")}</DialogTitle>
+          <DialogDescription>{t("payments.editDesc")}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => void handleSubmit((v) => update.mutate(v))(e)}
+        >
+          <div className="flex flex-col gap-2">
+            <Label>{t("payments.method")}</Label>
+            <Controller
+              control={control}
+              name="payment_method_id"
+              render={({ field }) => (
+                <Select
+                  value={field.value || undefined}
+                  onValueChange={field.onChange}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder={t("payments.noMethod")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {methods.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="edit-txn">{t("payments.transactionId")}</Label>
+            <Input id="edit-txn" {...register("transaction_id")} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="edit-notes">{t("payments.notes")}</Label>
+            <Textarea id="edit-notes" rows={2} {...register("notes")} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" disabled={update.isPending}>
+              {update.isPending ? t("payments.saving") : t("payments.save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ---------- page ----------
 
 export function PaymentsPage() {
@@ -436,6 +556,7 @@ export function PaymentsPage() {
   const [chargeOpen, setChargeOpen] = useState(false);
   const [refundTarget, setRefundTarget] = useState<Payment | null>(null);
   const [voidTarget, setVoidTarget] = useState<Payment | null>(null);
+  const [editTarget, setEditTarget] = useState<Payment | null>(null);
 
   const { data: ws } = useWorkspace();
   const base = ws?.workspace.base_currency;
@@ -594,6 +715,15 @@ export function PaymentsPage() {
                     </TableCell>
                     <TableActionCell corner={i === payments.length - 1 ? "br" : undefined}>
                       <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("payments.edit")}
+                          title={t("payments.edit")}
+                          onClick={() => setEditTarget(p)}
+                        >
+                          <PencilIcon className="size-4" />
+                        </Button>
                         {!refund && (
                           <Button
                             variant="ghost"
@@ -647,6 +777,12 @@ export function PaymentsPage() {
       />
 
       <RefundDialog charge={refundTarget} onOpenChange={(open) => !open && setRefundTarget(null)} />
+
+      <EditDialog
+        payment={editTarget}
+        methods={methodsQuery.data?.payment_methods ?? []}
+        onOpenChange={(open) => !open && setEditTarget(null)}
+      />
 
       <ConfirmDialog
         open={!!voidTarget}

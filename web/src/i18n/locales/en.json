@@ -31,7 +31,8 @@
     "payments": "Payments",
     "categories": "Categories",
     "paymentMethods": "Payment Methods",
-    "reminders": "Reminders"
+    "reminders": "Reminders",
+    "data": "Data"
   },
   "login": {
     "title": "Welcome back",
@@ -119,6 +120,10 @@
     "void": "Void",
     "voidConfirm": "Void this {{currency}} {{amount}} record?",
     "voidHint": "Voided records leave statistics. A charge with confirmed refunds needs those voided first.",
+    "edit": "Edit",
+    "editTitle": "Edit payment details",
+    "editDesc": "Non-financial fields only; the financial core is immutable — void and re-record to fix mistakes.",
+    "transactionId": "Transaction ID",
     "columns": {
       "type": "Type",
       "subscription": "Subscription",
@@ -204,6 +209,26 @@
     "onDay": "On the billing day",
     "empty": "No reminder rules"
   },
+  "dataSettings": {
+    "title": "Data Import / Export",
+    "subtitle": "Full JSON backup and restore",
+    "export": "Export",
+    "exportDesc": "Download a JSON snapshot of the whole workspace (subscriptions, payments, categories, payment methods)",
+    "download": "Download backup",
+    "import": "Import",
+    "importDesc": "Import an exported snapshot into the current workspace; preview first",
+    "pickFile": "Choose a JSON file",
+    "preview": "Preview import",
+    "previewTitle": "This import would bring in:",
+    "countCategories": "Categories: {{matched}} matched, {{added}} new",
+    "countMethods": "Payment methods: {{matched}} matched, {{added}} new",
+    "countSubs": "Subscriptions: {{count}}",
+    "countPayments": "{{charges}} charges, {{refunds}} refunds",
+    "confirm": "Import now",
+    "importing": "Importing…",
+    "imported": "Import complete",
+    "importHint": "Imports run in a single transaction and roll back on failure; categories and payment methods match by name, so re-importing never duplicates them."
+  },
   "language": {
     "label": "Language"
   },
@@ -270,6 +295,7 @@
     "paymentCreated": "Payment recorded",
     "refundCreated": "Refund recorded",
     "paymentVoided": "Record voided",
+    "paymentSaved": "Payment saved",
     "categoryCreated": "Category created",
     "categorySaved": "Category saved",
     "categoryRemoved": "Category removed",

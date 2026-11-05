@@ -1821,6 +1821,79 @@ export interface paths {
         };
         trace?: never;
     };
+    "/import-export/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a previously exported workspace snapshot
+         * @description Applies the export document to the CURRENT workspace inside one
+         *     transaction — any failure rolls the whole import back.
+         *     Reference data (categories, payment methods) matches by name, so
+         *     re-imports do not duplicate the seeded defaults. The financial
+         *     core of payments is copied verbatim; subscription periods are
+         *     recomputed from the anchor via pkg/recurrence.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description Validate and report counts without writing. */
+                    preview?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        format_version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Preview counts or applied counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            preview?: boolean;
+                            counts?: {
+                                categories_new?: number;
+                                categories_matched?: number;
+                                methods_new?: number;
+                                methods_matched?: number;
+                                subscriptions?: number;
+                                charges?: number;
+                                refunds?: number;
+                            };
+                        };
+                    };
+                };
+                /** @description Validation error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/overview": {
         parameters: {
             query?: never;

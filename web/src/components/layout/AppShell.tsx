@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   BellRingIcon,
+  DatabaseBackupIcon,
   ChevronsLeftIcon,
   CreditCardIcon,
   LayoutDashboardIcon,
@@ -39,6 +40,7 @@ const navItems = [
   { to: "/payment-methods", icon: WalletIcon, key: "paymentMethods" },
   { to: "/settings/currency", icon: SettingsIcon, key: "settings" },
   { to: "/settings/reminders", icon: BellRingIcon, key: "reminders" },
+  { to: "/settings/data", icon: DatabaseBackupIcon, key: "data" },
 ];
 
 function currentTitle(pathname: string): string {

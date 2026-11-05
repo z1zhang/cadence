@@ -30,6 +30,7 @@ func NewHandler(pool *pgxpool.Pool, log *slog.Logger) *Handler {
 // Routes mounts the endpoints.
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/import-export/export", h.export)
+	h.mountImport(r)
 }
 
 // exportData is the full-workspace snapshot. Money and dates keep

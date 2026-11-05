@@ -63,6 +63,10 @@ export function AppRouter() {
               path: "/settings/reminders",
               lazy: () => import("@/features/settings/RemindersSettingsPage"),
             },
+            {
+              path: "/settings/data",
+              lazy: () => import("@/features/settings/DataSettingsPage"),
+            },
           ],
         },
       ],

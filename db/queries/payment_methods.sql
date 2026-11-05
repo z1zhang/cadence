@@ -25,3 +25,8 @@ WHERE id = $1 AND workspace_id = $2;
 -- name: DeletePaymentMethod :execrows
 DELETE FROM payment_methods
 WHERE id = $1 AND workspace_id = $2;
+
+-- name: GetPaymentMethodByName :one
+SELECT id, workspace_id, name, description, sort_order, is_system, created_at, updated_at
+FROM payment_methods
+WHERE workspace_id = $1 AND name = $2;
