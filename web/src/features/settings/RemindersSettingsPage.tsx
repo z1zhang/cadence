@@ -5,14 +5,13 @@ import { toast } from "sonner";
 import { api, errorText, type ReminderRule } from "@/lib/api-client";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { RefreshButton } from "@/components/feedback/RefreshButton";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 
 // Reminder rules (plan §4.8): lead days before a renewal that trigger
 // an in-app notification. The worker consumes these every minute.
-export function RemindersSettingsPage() {
+export function RemindersSection() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
@@ -41,12 +40,11 @@ export function RemindersSettingsPage() {
   const rules = data?.reminder_rules ?? [];
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <PageHeader
-        title={t("reminderSettings.title")}
-        description={t("reminderSettings.subtitle")}
-        actions={<RefreshButton onClick={() => void refetch()} fetching={isFetching} />}
-      />
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium">{t("reminderSettings.rules")}</h3>
+        <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
+      </div>
 
       {isPending ? (
         <Skeleton className="h-64 w-full" />
@@ -57,11 +55,7 @@ export function RemindersSettingsPage() {
         />
       ) : (
         <Card>
-          <CardHeader>
-            <CardTitle>{t("reminderSettings.rules")}</CardTitle>
-            <CardDescription>{t("reminderSettings.rulesDesc")}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-1">
+          <CardContent className="flex flex-col gap-1 py-4">
             {rules.map((rule) => (
               <label
                 key={rule.id}
@@ -90,5 +84,3 @@ export function RemindersSettingsPage() {
     </div>
   );
 }
-
-export const Component = RemindersSettingsPage;

@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { DownloadIcon, FileJsonIcon, UploadIcon } from "lucide-react";
 
 import { api, errorText } from "@/lib/api-client";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -22,7 +21,7 @@ type ImportCounts = {
 // Data portability (plan §4.10, Task 15): full JSON export +
 // transactional import with preview. Reference data matches by name;
 // the financial core of payments is copied verbatim.
-export function DataSettingsPage() {
+export function DataSection() {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState("");
@@ -64,12 +63,7 @@ export function DataSettingsPage() {
   const count = (n?: number) => (n ?? 0).toLocaleString();
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
-      <PageHeader
-        title={t("dataSettings.title")}
-        description={t("dataSettings.subtitle")}
-      />
-
+    <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
           <CardTitle>{t("dataSettings.export")}</CardTitle>
@@ -174,5 +168,3 @@ export function DataSettingsPage() {
     </div>
   );
 }
-
-export const Component = DataSettingsPage;

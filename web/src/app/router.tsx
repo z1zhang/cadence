@@ -56,17 +56,13 @@ export function AppRouter() {
               lazy: () => import("@/features/paymentmethods/PaymentMethodsPage"),
             },
             {
-              path: "/settings/currency",
-              lazy: () => import("@/features/settings/CurrencySettingsPage"),
+              path: "/settings",
+              lazy: () => import("@/features/settings/SettingsPage"),
             },
-            {
-              path: "/settings/reminders",
-              lazy: () => import("@/features/settings/RemindersSettingsPage"),
-            },
-            {
-              path: "/settings/data",
-              lazy: () => import("@/features/settings/DataSettingsPage"),
-            },
+            // Legacy deep links collapse onto the unified settings page.
+            { path: "/settings/currency", element: <Navigate to="/settings" replace /> },
+            { path: "/settings/reminders", element: <Navigate to="/settings" replace /> },
+            { path: "/settings/data", element: <Navigate to="/settings" replace /> },
           ],
         },
       ],

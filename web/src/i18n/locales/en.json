@@ -31,9 +31,7 @@
     "payments": "Payments",
     "categories": "Categories",
     "paymentMethods": "Payment Methods",
-    "reminders": "Reminders",
-    "data": "Data",
-    "currency": "Currency"
+    "settings": "Settings"
   },
   "login": {
     "title": "Welcome back",
@@ -310,5 +308,9 @@
     "page": "page",
     "prev": "Previous page",
     "next": "Next page"
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Currency, reminders and data"
   }
 }

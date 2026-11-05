@@ -7,7 +7,6 @@ import { PlusIcon, TrashIcon } from "lucide-react";
 import { api, errorText, type CurrencyRow, type ExchangeRate } from "@/lib/api-client";
 import { useCurrencies, useExchangeRates, useWorkspace } from "@/lib/currency";
 import { ErrorState } from "@/components/feedback/ErrorState";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-export function CurrencySettingsPage() {
+export function CurrencySection() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const ws = useWorkspace();
@@ -129,12 +128,7 @@ export function CurrencySettingsPage() {
   );
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <PageHeader
-        title={t("currencySettings.title")}
-        description={t("currencySettings.subtitle")}
-      />
-
+    <div className="flex flex-col gap-6">
       {/* Base currency + global conversion toggle */}
       <Card>
         <CardHeader>
@@ -388,5 +382,3 @@ function AddCurrencyRow({
     </div>
   );
 }
-
-export const Component = CurrencySettingsPage;

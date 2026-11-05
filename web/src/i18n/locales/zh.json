@@ -31,9 +31,7 @@
     "payments": "付款记录",
     "categories": "分类",
     "paymentMethods": "付款方式",
-    "reminders": "提醒",
-    "data": "数据",
-    "currency": "币种"
+    "settings": "设置"
   },
   "login": {
     "title": "欢迎回来",
@@ -310,5 +308,9 @@
     "page": "页",
     "prev": "上一页",
     "next": "下一页"
+  },
+  "settings": {
+    "title": "设置",
+    "subtitle": "币种、提醒与数据管理"
   }
 }

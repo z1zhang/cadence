@@ -2,10 +2,8 @@ import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
-  BellRingIcon,
   ChevronsLeftIcon,
   CreditCardIcon,
-  DatabaseBackupIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   MenuIcon,
@@ -52,9 +50,7 @@ const manageItems: NavItem[] = [
 ];
 
 const toolItems: NavItem[] = [
-  { to: "/settings/currency", icon: SettingsIcon, key: "currency" },
-  { to: "/settings/reminders", icon: BellRingIcon, key: "reminders" },
-  { to: "/settings/data", icon: DatabaseBackupIcon, key: "data" },
+  { to: "/settings", icon: SettingsIcon, key: "settings" },
 ];
 
 const allNavItems = [...businessItems, ...manageItems, ...toolItems];
