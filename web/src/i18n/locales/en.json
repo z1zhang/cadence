@@ -15,10 +15,18 @@
     "refresh": "Refresh",
     "collapse": "Collapse"
   },
+  "errors": {
+    "required": "This field is required",
+    "amountFormat": "Enter a valid amount (a number)",
+    "currencyInvalid": "Select a currency",
+    "intervalInvalid": "Enter a whole number greater than 0",
+    "dateFormat": "Pick a date"
+  },
   "nav": {
     "subscriptions": "Subscriptions",
     "signOut": "Sign out",
-    "overview": "Overview"
+    "overview": "Overview",
+    "settings": "Settings"
   },
   "login": {
     "title": "Welcome back",
@@ -35,7 +43,7 @@
     "subtitle": "A personal workspace is set up automatically",
     "email": "Email",
     "password": "Password",
-    "displayName": "Display name (optional)",
+    "displayName": "Display name",
     "submit": "Create account",
     "submitting": "Creating account…",
     "alreadyRegistered": "Already registered?",
@@ -60,15 +68,17 @@
   "subscriptionForm": {
     "title": "New subscription",
     "name": "Service name",
-    "namePlaceholder": "JetBrains All Products Pack",
+    "namePlaceholder": "Enter the service name",
+    "amountPlaceholder": "Enter the amount",
     "amount": "Amount",
     "currency": "Currency",
     "billingInterval": "Billing interval",
     "billingUnit": "Billing unit",
     "startDate": "Start date",
-    "trialEnd": "Trial end (optional)",
+    "trialEnd": "Trial end",
     "autoRenew": "Auto renew",
-    "notes": "Notes (optional)",
+    "notes": "Notes",
+    "notesPlaceholder": "Notes for this subscription",
     "create": "Create",
     "creating": "Creating…",
     "subtitle": "Track a new recurring cost"
@@ -113,6 +123,34 @@
   },
   "language": {
     "label": "Language"
+  },
+  "currencySettings": {
+    "title": "Currency Settings",
+    "subtitle": "Configure workspace currencies and display conversion",
+    "baseCurrency": "Base currency",
+    "baseCurrencyDesc": "Currencies are converted and totals reported in this currency",
+    "displayConverted": "Global conversion display",
+    "displayConvertedDesc": "When on, all amounts display converted into the base currency",
+    "currencies": "Currencies",
+    "currenciesDesc": "Currencies available in forms, with rates to the base currency",
+    "empty": "No currencies yet — add your first one.",
+    "emptySelect": "No currencies available — add one in settings first",
+    "add": "Add currency",
+    "adding": "Adding…",
+    "code": "Currency",
+    "name": "Name",
+    "rate": "Rate (1 unit = ? base)",
+    "rateShort": "Rate",
+    "updated": "Updated",
+    "actions": "Actions",
+    "updateRate": "Update rate",
+    "saveRate": "Save",
+    "remove": "Remove",
+    "baseHint": "After changing the base currency, existing rates must be re-entered.",
+    "rateHint": "Rates are for display conversion only; payment snapshots are never affected.",
+    "toastSaved": "Currency saved",
+    "toastRemoved": "Currency removed",
+    "toastWorkspaceSaved": "Settings saved"
   },
   "dashboard": {
     "title": "Overview",

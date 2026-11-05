@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -12,18 +13,22 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const loginSchema = z.object({
-  email: z.string().min(1),
-  password: z.string().min(1),
-});
+// Schema messages are translated (zod defaults leak English).
+function buildSchema(t: (k: string) => string) {
+  return z.object({
+    email: z.string().min(1, t("errors.required")),
+    password: z.string().min(1, t("errors.required")),
+  });
+}
 
-type LoginForm = z.infer<typeof loginSchema>;
+type LoginForm = z.infer<ReturnType<typeof buildSchema>>;
 
 export function LoginPage() {
   const { t } = useTranslation();
   const { setUser } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const loginSchema = useMemo(() => buildSchema(t), [t]);
   const {
     register,
     handleSubmit,

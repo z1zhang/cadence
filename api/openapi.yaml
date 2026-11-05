@@ -42,15 +42,31 @@ components:
 
     Workspace:
       type: object
-      required: [id, name, type, base_currency, timezone]
+      required: [id, name, type, base_currency, timezone, display_converted]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         type: { type: string, enum: [personal] }
         base_currency: { type: string, minLength: 3, maxLength: 3 }
         timezone: { type: string }
+        display_converted: { type: boolean }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+
+    Currency:
+      type: object
+      required: [code, rate_to_base, updated_at]
+      properties:
+        code: { type: string, minLength: 3, maxLength: 3 }
+        rate_to_base: { type: string, description: "Positive decimal; 1 unit of the currency in workspace base currency. Display conversion only." }
+        updated_at: { type: string, format: date-time }
+
+    AvailableCurrency:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 3, maxLength: 3 }
+        name: { type: string }
 
     Category:
       type: object
@@ -303,9 +319,79 @@ paths:
                 name: { type: string, maxLength: 100 }
                 base_currency: { type: string, minLength: 3, maxLength: 3 }
                 timezone: { type: string }
+                display_converted: { type: boolean, description: "Global display-conversion toggle; omitted leaves the current value unchanged." }
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { workspace: { $ref: "#/components/schemas/Workspace" } } } } } }
         "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /currencies:
+    get:
+      tags: [currencies]
+      summary: List configured workspace currencies and the built-in ISO 4217 table
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  currencies:
+                    type: array
+                    items: { $ref: "#/components/schemas/Currency" }
+                  available:
+                    type: array
+                    items: { $ref: "#/components/schemas/AvailableCurrency" }
+    post:
+      tags: [currencies]
+      summary: Add a currency (or update its rate)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, rate_to_base]
+              properties:
+                code: { type: string, minLength: 3, maxLength: 3 }
+                rate_to_base: { type: string }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { currency: { $ref: "#/components/schemas/Currency" } } } } } }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /currencies/{code}:
+    patch:
+      tags: [currencies]
+      summary: Update the rate of a configured currency
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string, minLength: 3, maxLength: 3 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rate_to_base]
+              properties:
+                rate_to_base: { type: string }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { currency: { $ref: "#/components/schemas/Currency" } } } } } }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not configured, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [currencies]
+      summary: Remove a configured currency
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string, minLength: 3, maxLength: 3 }
+      responses:
+        "200": { description: Deleted, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
+        "404": { description: Not configured, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /categories:
     get:

@@ -108,13 +108,22 @@ type User struct {
 }
 
 type Workspace struct {
-	ID           pgtype.UUID
-	Name         string
-	Type         string
-	BaseCurrency string
-	Timezone     string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID               pgtype.UUID
+	Name             string
+	Type             string
+	BaseCurrency     string
+	Timezone         string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	DisplayConverted bool
+}
+
+type WorkspaceCurrency struct {
+	WorkspaceID pgtype.UUID
+	Code        string
+	RateToBase  decimal.Decimal
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type WorkspaceMember struct {

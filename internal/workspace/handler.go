@@ -39,24 +39,26 @@ func (h *Handler) Routes(r chi.Router) {
 
 // WorkspaceDTO is the wire representation.
 type WorkspaceDTO struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Type         string `json:"type"`
-	BaseCurrency string `json:"base_currency"`
-	Timezone     string `json:"timezone"`
-	CreatedAt    string `json:"created_at"`
-	UpdatedAt    string `json:"updated_at"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Type             string `json:"type"`
+	BaseCurrency     string `json:"base_currency"`
+	Timezone         string `json:"timezone"`
+	DisplayConverted bool   `json:"display_converted"`
+	CreatedAt        string `json:"created_at"`
+	UpdatedAt        string `json:"updated_at"`
 }
 
 func toDTO(ws Workspace) WorkspaceDTO {
 	return WorkspaceDTO{
-		ID:           ws.ID.String(),
-		Name:         ws.Name,
-		Type:         ws.Type,
-		BaseCurrency: ws.BaseCurrency,
-		Timezone:     ws.Timezone,
-		CreatedAt:    ws.CreatedAt.Format(time.RFC3339),
-		UpdatedAt:    ws.UpdatedAt.Format(time.RFC3339),
+		ID:               ws.ID.String(),
+		Name:             ws.Name,
+		Type:             ws.Type,
+		BaseCurrency:     ws.BaseCurrency,
+		Timezone:         ws.Timezone,
+		DisplayConverted: ws.DisplayConverted,
+		CreatedAt:        ws.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:        ws.UpdatedAt.Format(time.RFC3339),
 	}
 }
 

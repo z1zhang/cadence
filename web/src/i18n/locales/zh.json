@@ -15,10 +15,18 @@
     "refresh": "刷新",
     "collapse": "折叠"
   },
+  "errors": {
+    "required": "此项为必填项",
+    "amountFormat": "请输入有效的金额（数字）",
+    "currencyInvalid": "请选择币种",
+    "intervalInvalid": "请输入大于 0 的整数",
+    "dateFormat": "请选择日期"
+  },
   "nav": {
     "subscriptions": "订阅",
     "signOut": "退出登录",
-    "overview": "总览"
+    "overview": "总览",
+    "settings": "设置"
   },
   "login": {
     "title": "欢迎回来",
@@ -35,7 +43,7 @@
     "subtitle": "注册后将自动创建个人工作区",
     "email": "邮箱",
     "password": "密码",
-    "displayName": "显示名称（可选）",
+    "displayName": "显示名称",
     "submit": "创建账号",
     "submitting": "创建中…",
     "alreadyRegistered": "已经注册过？",
@@ -60,15 +68,17 @@
   "subscriptionForm": {
     "title": "新建订阅",
     "name": "服务名称",
-    "namePlaceholder": "JetBrains 全家桶",
+    "namePlaceholder": "填写服务名称",
+    "amountPlaceholder": "填写金额",
     "amount": "金额",
     "currency": "币种",
     "billingInterval": "计费间隔",
     "billingUnit": "计费单位",
     "startDate": "开始日期",
-    "trialEnd": "试用结束（可选）",
+    "trialEnd": "试用结束",
     "autoRenew": "自动续费",
-    "notes": "备注（可选）",
+    "notes": "备注",
+    "notesPlaceholder": "备注信息",
     "create": "创建",
     "creating": "创建中…",
     "subtitle": "添加一项新的周期性支出"
@@ -113,6 +123,34 @@
   },
   "language": {
     "label": "语言"
+  },
+  "currencySettings": {
+    "title": "币种设置",
+    "subtitle": "配置工作区使用的币种与显示换算",
+    "baseCurrency": "基础货币",
+    "baseCurrencyDesc": "换算与统计的目标币种",
+    "displayConverted": "全局换算显示",
+    "displayConvertedDesc": "开启后，所有金额按汇率换算为基础货币显示",
+    "currencies": "币种列表",
+    "currenciesDesc": "表单可选的币种及其对基础货币的汇率",
+    "empty": "还没有配置币种，添加第一个吧。",
+    "emptySelect": "暂无可用币种，请先在设置中添加",
+    "add": "添加币种",
+    "adding": "添加中…",
+    "code": "币种",
+    "name": "名称",
+    "rate": "汇率（1 单位 = ? 基础货币）",
+    "rateShort": "汇率",
+    "updated": "更新时间",
+    "actions": "操作",
+    "updateRate": "更新汇率",
+    "saveRate": "保存",
+    "remove": "移除",
+    "baseHint": "更换基础货币后，现有汇率需重新录入。",
+    "rateHint": "汇率仅用于显示换算，历史付款的汇率快照不受影响。",
+    "toastSaved": "币种已保存",
+    "toastRemoved": "币种已移除",
+    "toastWorkspaceSaved": "设置已保存"
   },
   "dashboard": {
     "title": "总览",

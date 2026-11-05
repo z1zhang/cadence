@@ -2,8 +2,14 @@ import { format } from "date-fns";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
+import { useCurrencyDisplay } from "@/lib/currency";
 
-/** Renders an amount string + currency without going through Number. */
+/**
+ * Renders an amount string + currency without going through Number.
+ * When the workspace display-conversion toggle is on and a rate is
+ * configured, amounts render in the base currency (original value in
+ * the title tooltip).
+ */
 export function MoneyDisplay({
   amount,
   currency,
@@ -13,15 +19,23 @@ export function MoneyDisplay({
   currency: string;
   className?: string;
 }) {
-  const negative = amount.startsWith("-");
-  const raw = negative ? amount.slice(1) : amount;
+  const { convert } = useCurrencyDisplay();
+  const converted = convert(amount, currency);
+  const shownAmount = converted ? converted.amount : amount;
+  const shownCurrency = converted ? converted.currency : currency;
+
+  const negative = shownAmount.startsWith("-");
+  const raw = negative ? shownAmount.slice(1) : shownAmount;
   const [int, dec] = raw.split(".");
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const shown = dec ? `${grouped}.${dec}` : grouped;
   return (
-    <span className={className}>
+    <span
+      className={className}
+      title={converted ? `${currency} ${amount}` : undefined}
+    >
       {negative ? "−" : ""}
-      {currency} {shown}
+      {shownCurrency} {shown}
     </span>
   );
 }

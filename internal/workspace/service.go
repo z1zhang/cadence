@@ -28,11 +28,13 @@ func (s *Service) Current(ctx context.Context, userID uuid.UUID) (Workspace, err
 	return s.repo.PersonalForUser(ctx, userID)
 }
 
-// UpdateInput carries patchable settings.
+// UpdateInput carries patchable settings. DisplayConverted is optional:
+// nil leaves the current value untouched.
 type UpdateInput struct {
-	Name         string `json:"name" validate:"required,max=100"`
-	BaseCurrency string `json:"base_currency" validate:"required,len=3"`
-	Timezone     string `json:"timezone" validate:"required,max=64"`
+	Name             string `json:"name" validate:"required,max=100"`
+	BaseCurrency     string `json:"base_currency" validate:"required,len=3"`
+	Timezone         string `json:"timezone" validate:"required,max=64"`
+	DisplayConverted *bool  `json:"display_converted"`
 }
 
 // Update applies workspace settings (plan §8.2 PATCH /workspaces/current).
@@ -55,6 +57,9 @@ func (s *Service) Update(ctx context.Context, ws Workspace, in UpdateInput) (Wor
 	updated.Name = in.Name
 	updated.BaseCurrency = in.BaseCurrency
 	updated.Timezone = in.Timezone
+	if in.DisplayConverted != nil {
+		updated.DisplayConverted = *in.DisplayConverted
+	}
 	if err := s.repo.Update(ctx, updated); err != nil {
 		return Workspace{}, err
 	}

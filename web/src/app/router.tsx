@@ -39,6 +39,10 @@ export function AppRouter() {
               path: "/subscriptions/:id",
               lazy: () => import("@/features/subscriptions/SubscriptionDetailPage"),
             },
+            {
+              path: "/settings/currency",
+              lazy: () => import("@/features/settings/CurrencySettingsPage"),
+            },
           ],
         },
       ],

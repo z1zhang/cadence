@@ -25,8 +25,12 @@ type Workspace struct {
 	Type         string
 	BaseCurrency string
 	Timezone     string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// DisplayConverted is the global display-conversion toggle: when
+	// true the frontend renders amounts in the base currency using the
+	// configured workspace currency rates (plan §4.7).
+	DisplayConverted bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 // Authorized is the resolved request scope handed to services.

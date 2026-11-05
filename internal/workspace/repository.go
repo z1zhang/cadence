@@ -45,13 +45,14 @@ func fromGenerated(g generated.Workspace) (Workspace, error) {
 		return Workspace{}, err
 	}
 	return Workspace{
-		ID:           id,
-		Name:         g.Name,
-		Type:         g.Type,
-		BaseCurrency: g.BaseCurrency,
-		Timezone:     g.Timezone,
-		CreatedAt:    g.CreatedAt.Time,
-		UpdatedAt:    g.UpdatedAt.Time,
+		ID:               id,
+		Name:             g.Name,
+		Type:             g.Type,
+		BaseCurrency:     g.BaseCurrency,
+		Timezone:         g.Timezone,
+		DisplayConverted: g.DisplayConverted,
+		CreatedAt:        g.CreatedAt.Time,
+		UpdatedAt:        g.UpdatedAt.Time,
 	}, nil
 }
 
@@ -84,10 +85,11 @@ func (r *SQLCRepository) RoleFor(ctx context.Context, workspaceID, userID uuid.U
 
 func (r *SQLCRepository) Update(ctx context.Context, w Workspace) error {
 	err := generated.New(r.pool).UpdateWorkspace(ctx, generated.UpdateWorkspaceParams{
-		ID:           database.PgUUID(w.ID),
-		Name:         w.Name,
-		BaseCurrency: w.BaseCurrency,
-		Timezone:     w.Timezone,
+		ID:               database.PgUUID(w.ID),
+		Name:             w.Name,
+		BaseCurrency:     w.BaseCurrency,
+		Timezone:         w.Timezone,
+		DisplayConverted: w.DisplayConverted,
 	})
 	if err != nil {
 		return fmt.Errorf("update workspace: %w", err)

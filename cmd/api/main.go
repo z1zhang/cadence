@@ -16,6 +16,7 @@ import (
 
 	"subtrack/internal/analytics"
 	"subtrack/internal/category"
+	"subtrack/internal/currency"
 	"subtrack/internal/identity"
 	"subtrack/internal/importexport"
 	"subtrack/internal/payment"
@@ -86,6 +87,7 @@ func run() error {
 	wsMiddleware := workspace.NewMiddleware(workspace.NewRepository(pool), log)
 	wsHandler := workspace.NewHandler(workspace.NewService(workspace.NewRepository(pool)), log)
 	categoryHandler := category.NewHandler(category.NewService(pool), log)
+	currencyHandler := currency.NewHandler(currency.NewService(pool), log)
 	paymentMethodHandler := paymentmethod.NewHandler(paymentmethod.NewService(pool), log)
 	subscriptionHandler := subscription.NewHandler(subscription.NewService(subscription.NewRepository(pool)), log)
 	paymentHandler := payment.NewHandler(payment.NewService(pool), log)
@@ -102,6 +104,7 @@ func run() error {
 				r.Use(wsMiddleware.RequireWorkspace)
 				wsHandler.Routes(r)
 				categoryHandler.Routes(r)
+				currencyHandler.Routes(r)
 				paymentMethodHandler.Routes(r)
 				subscriptionHandler.Routes(r)
 				paymentHandler.Routes(r)

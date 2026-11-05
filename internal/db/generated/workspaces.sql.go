@@ -44,7 +44,7 @@ const createWorkspace = `-- name: CreateWorkspace :one
 
 INSERT INTO workspaces (name, type, base_currency, timezone)
 VALUES ($1, $2, $3, $4)
-RETURNING id, name, type, base_currency, timezone, created_at, updated_at
+RETURNING id, name, type, base_currency, timezone, created_at, updated_at, display_converted
 `
 
 type CreateWorkspaceParams struct {
@@ -71,12 +71,13 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.Timezone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DisplayConverted,
 	)
 	return i, err
 }
 
 const getPersonalWorkspaceForUser = `-- name: GetPersonalWorkspaceForUser :one
-SELECT w.id, w.name, w.type, w.base_currency, w.timezone, w.created_at, w.updated_at
+SELECT w.id, w.name, w.type, w.base_currency, w.timezone, w.created_at, w.updated_at, w.display_converted
 FROM workspaces w
 JOIN workspace_members m ON m.workspace_id = w.id
 WHERE m.user_id = $1 AND w.type = 'personal'
@@ -95,6 +96,7 @@ func (q *Queries) GetPersonalWorkspaceForUser(ctx context.Context, userID pgtype
 		&i.Timezone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DisplayConverted,
 	)
 	return i, err
 }
@@ -118,7 +120,7 @@ func (q *Queries) GetUserRole(ctx context.Context, arg GetUserRoleParams) (strin
 }
 
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
-SELECT id, name, type, base_currency, timezone, created_at, updated_at
+SELECT id, name, type, base_currency, timezone, created_at, updated_at, display_converted
 FROM workspaces
 WHERE id = $1
 `
@@ -134,12 +136,14 @@ func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspa
 		&i.Timezone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DisplayConverted,
 	)
 	return i, err
 }
 
 const listWorkspacesForUser = `-- name: ListWorkspacesForUser :many
 SELECT w.id, w.name, w.type, w.base_currency, w.timezone, w.created_at, w.updated_at,
+       w.display_converted,
        m.role
 FROM workspaces w
 JOIN workspace_members m ON m.workspace_id = w.id
@@ -148,14 +152,15 @@ ORDER BY m.created_at
 `
 
 type ListWorkspacesForUserRow struct {
-	ID           pgtype.UUID
-	Name         string
-	Type         string
-	BaseCurrency string
-	Timezone     string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-	Role         string
+	ID               pgtype.UUID
+	Name             string
+	Type             string
+	BaseCurrency     string
+	Timezone         string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	DisplayConverted bool
+	Role             string
 }
 
 func (q *Queries) ListWorkspacesForUser(ctx context.Context, userID pgtype.UUID) ([]ListWorkspacesForUserRow, error) {
@@ -175,6 +180,7 @@ func (q *Queries) ListWorkspacesForUser(ctx context.Context, userID pgtype.UUID)
 			&i.Timezone,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DisplayConverted,
 			&i.Role,
 		); err != nil {
 			return nil, err
@@ -189,15 +195,16 @@ func (q *Queries) ListWorkspacesForUser(ctx context.Context, userID pgtype.UUID)
 
 const updateWorkspace = `-- name: UpdateWorkspace :exec
 UPDATE workspaces
-SET name = $2, base_currency = $3, timezone = $4, updated_at = now()
+SET name = $2, base_currency = $3, timezone = $4, display_converted = $5, updated_at = now()
 WHERE id = $1
 `
 
 type UpdateWorkspaceParams struct {
-	ID           pgtype.UUID
-	Name         string
-	BaseCurrency string
-	Timezone     string
+	ID               pgtype.UUID
+	Name             string
+	BaseCurrency     string
+	Timezone         string
+	DisplayConverted bool
 }
 
 func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) error {
@@ -206,6 +213,7 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		arg.Name,
 		arg.BaseCurrency,
 		arg.Timezone,
+		arg.DisplayConverted,
 	)
 	return err
 }

@@ -48,3 +48,12 @@ export type Category =
 
 export type PaymentMethod =
   NonNullable<paths["/payment-methods"]["get"]["responses"][200]["content"]["application/json"]["payment_methods"]>[number];
+
+export type Workspace =
+  NonNullable<paths["/workspaces/current"]["get"]["responses"][200]["content"]["application/json"]["workspace"]>;
+
+export type CurrencyRow =
+  NonNullable<paths["/currencies"]["get"]["responses"][200]["content"]["application/json"]["currencies"]>[number];
+
+export type AvailableCurrency =
+  NonNullable<paths["/currencies"]["get"]["responses"][200]["content"]["application/json"]["available"]>[number];

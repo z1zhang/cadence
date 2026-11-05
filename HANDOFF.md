@@ -68,9 +68,15 @@ react-router 7 路由级懒加载、AppShell（可折叠侧栏+顶栏+唯一滚�
    rule_offset_days)` 唯一约束 + ON CONFLICT DO NOTHING）。查
    `ListActiveSubscriptionIDsDue`（查询已写好待用）。`reminder_rules`/
    `notification_logs` 表还没建（要 migration 0004）。
-2. **汇率源（Task 13）**：现在跨币种付款要求手动传 `exchange_rate`。建
-   `exchange_rates` 表（`(base,quote,rate_date)` 唯一，只插不改）+ 可选单一
-   免费源（frankfurter.app）+ 手动录入兜底。**注意：付款快照永远不回填。**
+2. **汇率源（Task 13）**：**显示换算已完成（见下）**；剩余是付款侧汇率：
+   建只插不改的 `exchange_rates` 表（`(base,quote,rate_date)` 唯一）+ 可选单一
+   免费源（frankfurter.app）。**注意：付款快照永远不回填。**
+   - 已落地（2026-11-05）：migration 0004（`workspaces.display_converted`
+     开关 + `workspace_currencies` 手动汇率表）、`internal/currency` 模块
+     （GET/POST/PATCH/DELETE /currencies + 内置 ISO 4217 表
+     `pkg/money/codes.go`）、前端 `/settings/currency` 页（基础货币、全局
+     换算开关、币种/汇率管理）、表单 `CurrencySelect`、`MoneyDisplay` 换算
+     显示（BigInt 精确小数乘法，`web/src/lib/currency.ts`）。
 3. **JSON 导入（Task 15 剩余）**：导出已完成（`/import-export/export`，格式
    `format_version: 1`）；导入要预览 + 字段映射 + 事务（失败不留脏数据）。
    `subscription.go` 的 `pkg/recurrence` 会帮忙重算周期。
@@ -82,9 +88,11 @@ react-router 7 路由级懒加载、AppShell（可折叠侧栏+顶栏+唯一滚�
 6. **Docker 验证**：Dockerfile/compose 只交付了文件，用户明确说自己验证。
    若他报告问题，检查 Dockerfile 三阶段（Go build → npm ci+build → alpine）
    的路径与 `SUBTRACK_WEB_DIST=/app/web/dist`。
-7. 小事：表单 zod 消息与后端错误详情仍是英文（服务端 i18n 需 Accept-Language
-   协商）；analytics/importexport 的报表聚合仍是嵌套 map（已记录的偏差）；
-   500KB chunk 警告已解决（路由分割后多 chunk）。
+7. 小事：~~表单 zod 消息~~已国际化（2026-11-05，schema 用 t() 构造）；后端错误
+   详情仍是英文（服务端 i18n 需 Accept-Language 协商）；analytics/importexport
+   的报表聚合仍是嵌套 map（已记录的偏差）；500KB chunk 警告——vendor index
+   chunk ~590KB（react+router+i18n+zod 等，与本次改动无关），重图表/日历组件
+   均已隔离在路由级懒加载 chunk 里。
 
 ## 四、怎么干活（用户的规矩，从对话里学的）
 

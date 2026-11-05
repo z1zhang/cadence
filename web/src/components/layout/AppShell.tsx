@@ -9,6 +9,7 @@ import {
   MenuIcon,
   MonitorIcon,
   MoonIcon,
+  SettingsIcon,
   SunIcon,
 } from "lucide-react";
 
@@ -28,6 +29,7 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { to: "/overview", icon: LayoutDashboardIcon, key: "overview" },
   { to: "/subscriptions", icon: CreditCardIcon, key: "subscriptions" },
+  { to: "/settings/currency", icon: SettingsIcon, key: "settings" },
 ];
 
 function currentTitle(pathname: string): string {
