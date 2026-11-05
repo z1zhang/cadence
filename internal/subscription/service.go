@@ -323,13 +323,14 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		merged.Status = string(StatusActive)
 	}
 
-	if err := s.repo.Update(ctx, merged); err != nil {
-		return Subscription{}, err
-	}
-	// Persist recomputed period boundaries (cycle change, start-date
-	// change or manual next-billing-date reset).
+	// Persist fields plus (when recomputed) period boundaries atomically:
+	// a half-updated subscription is never observable (A3).
 	if recomputePeriods {
-		if err := s.repo.SetPeriod(ctx, merged); err != nil {
+		if err := s.repo.UpdateWithPeriod(ctx, merged); err != nil {
+			return Subscription{}, err
+		}
+	} else {
+		if err := s.repo.Update(ctx, merged); err != nil {
 			return Subscription{}, err
 		}
 	}

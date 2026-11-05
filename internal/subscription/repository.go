@@ -2,9 +2,11 @@ package subscription
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -21,6 +23,9 @@ type Repository interface {
 	List(ctx context.Context, workspaceID uuid.UUID, q ListQuery) ([]Subscription, error)
 	Count(ctx context.Context, workspaceID uuid.UUID, status *string) (int64, error)
 	Update(ctx context.Context, s Subscription) error
+	// UpdateWithPeriod persists editable fields and period boundaries
+	// atomically — a partial write is never observable.
+	UpdateWithPeriod(ctx context.Context, s Subscription) error
 	SetPeriod(ctx context.Context, s Subscription) error
 	Archive(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
 }
@@ -205,7 +210,11 @@ func (r *SQLCRepository) Count(ctx context.Context, workspaceID uuid.UUID, statu
 
 // Update persists editable fields (periods go through SetPeriod).
 func (r *SQLCRepository) Update(ctx context.Context, s Subscription) error {
-	err := generated.New(r.pool).UpdateSubscription(ctx, generated.UpdateSubscriptionParams{
+	return r.update(ctx, generated.New(r.pool), s)
+}
+
+func (r *SQLCRepository) update(ctx context.Context, q *generated.Queries, s Subscription) error {
+	err := q.UpdateSubscription(ctx, generated.UpdateSubscriptionParams{
 		Name:            s.Name,
 		LogoUrl:         s.LogoURL,
 		WebsiteUrl:      s.WebsiteURL,
@@ -230,9 +239,42 @@ func (r *SQLCRepository) Update(ctx context.Context, s Subscription) error {
 	return nil
 }
 
+// UpdateWithPeriod persists editable fields and period boundaries in
+// one transaction: Update then SetPeriod, commit or roll back as a
+// unit.
+func (r *SQLCRepository) UpdateWithPeriod(ctx context.Context, s Subscription) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin subscription update tx: %w", err)
+	}
+	defer rollback(ctx, tx)
+	q := generated.New(tx)
+
+	if err := r.update(ctx, q, s); err != nil {
+		return err
+	}
+	if err := r.setPeriod(ctx, q, s); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit subscription update tx: %w", err)
+	}
+	return nil
+}
+
+// rollback aborts a transaction; after a successful commit it is a
+// no-op and errors are not actionable.
+func rollback(ctx context.Context, tx pgx.Tx) {
+	_ = tx.Rollback(ctx)
+}
+
 // SetPeriod persists period boundaries and status flags.
 func (r *SQLCRepository) SetPeriod(ctx context.Context, s Subscription) error {
-	err := generated.New(r.pool).SetSubscriptionPeriod(ctx, generated.SetSubscriptionPeriodParams{
+	return r.setPeriod(ctx, generated.New(r.pool), s)
+}
+
+func (r *SQLCRepository) setPeriod(ctx context.Context, q *generated.Queries, s Subscription) error {
+	err := q.SetSubscriptionPeriod(ctx, generated.SetSubscriptionPeriodParams{
 		AnchorDate:        ts(s.AnchorDate),
 		PeriodStart:       ts(s.CurrentPeriodStart),
 		PeriodEnd:         tsPtr(s.CurrentPeriodEnd),
