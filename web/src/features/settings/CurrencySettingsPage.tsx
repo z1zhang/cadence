@@ -252,7 +252,7 @@ function CurrencyTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="font-medium">{t("currencySettings.code")}</TableHead>
+            <TableHead>{t("currencySettings.code")}</TableHead>
             <TableHead>{t("currencySettings.currentRate")}</TableHead>
             <TableHead>{t("currencySettings.newRate")}</TableHead>
             <TableHead className="text-right">{t("currencySettings.actions")}</TableHead>
@@ -261,7 +261,7 @@ function CurrencyTable({
         <TableBody>
           {baseRow.map((row) => (
             <TableRow key={row.code}>
-              <TableCell className="font-medium">{row.code}</TableCell>
+              <TableCell>{row.code}</TableCell>
               <TableCell className="text-muted-foreground">1 = 1</TableCell>
               <TableCell className="text-muted-foreground text-xs">
                 {t("currencySettings.baseCurrency")}
@@ -274,7 +274,7 @@ function CurrencyTable({
             const draft = drafts[row.code];
             return (
               <TableRow key={row.code}>
-                <TableCell className="font-medium">
+                <TableCell>
                   {row.code}
                   {names.get(row.code) ? (
                     <span className="text-muted-foreground ml-2 text-xs">{names.get(row.code)}</span>

@@ -232,7 +232,7 @@ export function PaymentMethodsPage() {
           <Table>
             <TableHeader>
               <TableRow data-head="true">
-                <TableStickyCell className="font-medium" corner="tl">
+                <TableStickyCell corner="tl">
                   {t("paymentMethods.name")}
                 </TableStickyCell>
                 <TableHead>{t("paymentMethods.description")}</TableHead>
@@ -243,7 +243,7 @@ export function PaymentMethodsPage() {
               {methods.map((m, i) => (
                 <TableRow key={m.id}>
                   <TableStickyCell corner={i === methods.length - 1 ? "bl" : undefined}>
-                    <span className="font-medium">{m.name}</span>
+                    <span>{m.name}</span>
                   </TableStickyCell>
                   <TableCell className="text-muted-foreground">
                     {m.description || "—"}

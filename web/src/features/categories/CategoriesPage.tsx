@@ -220,7 +220,7 @@ export function CategoriesPage() {
           <Table>
             <TableHeader>
               <TableRow data-head="true">
-                <TableStickyCell className="font-medium" corner="tl">
+                <TableStickyCell corner="tl">
                   {t("categories.name")}
                 </TableStickyCell>
                 <TableHead>{t("categories.icon")}</TableHead>
@@ -231,7 +231,7 @@ export function CategoriesPage() {
               {categories.map((c, i) => (
                 <TableRow key={c.id}>
                   <TableStickyCell corner={i === categories.length - 1 ? "bl" : undefined}>
-                    <span className="font-medium">{c.name}</span>
+                    <span>{c.name}</span>
                   </TableStickyCell>
                   <TableCell className="text-muted-foreground">{c.icon || "—"}</TableCell>
                   <TableActionCell corner={i === categories.length - 1 ? "br" : undefined}>

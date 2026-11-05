@@ -677,7 +677,7 @@ export function PaymentsPage() {
           <Table>
             <TableHeader>
               <TableRow data-head="true">
-                <TableStickyCell className="font-medium" corner="tl">
+                <TableStickyCell corner="tl">
                   {t("payments.columns.type")}
                 </TableStickyCell>
                 <TableHead>{t("payments.columns.subscription")}</TableHead>

@@ -157,7 +157,7 @@ export function SubscriptionsPage() {
           <Table>
             <TableHeader>
               <TableRow data-head="true">
-                <TableStickyCell className="font-medium" corner="tl">
+                <TableStickyCell corner="tl">
                   {t("subscriptions.columns.service")}
                 </TableStickyCell>
                 <TableHead>{t("subscriptions.columns.cycle")}</TableHead>
@@ -177,7 +177,7 @@ export function SubscriptionsPage() {
                   onClick={() => void navigate(`/subscriptions/${s.id}`)}
                 >
                   <TableStickyCell corner={i === subs.length - 1 ? "bl" : undefined}>
-                    <span className="font-medium">{s.name}</span>
+                    <span>{s.name}</span>
                     {s.cancel_at_period_end && (
                       <span className="text-amber-600 dark:text-amber-400 ml-2 text-xs">
                         {t("subscriptions.cancelsAtPeriodEnd")}
