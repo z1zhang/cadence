@@ -63,12 +63,15 @@
       "cycle": "周期",
       "amount": "金额",
       "nextBilling": "下次扣费",
-      "status": "状态"
+      "status": "状态",
+      "actions": "操作"
     },
     "empty": "还没有订阅，添加第一个吧。",
     "noMatches": "没有匹配结果。",
     "cancelsAtPeriodEnd": "本期结束后取消",
-    "none": "—"
+    "none": "—",
+    "edit": "编辑",
+    "archive": "归档"
   },
   "subscriptionForm": {
     "title": "新建订阅",

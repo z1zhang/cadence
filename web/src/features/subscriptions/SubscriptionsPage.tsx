@@ -1,20 +1,29 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { CreditCardIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { toast } from "sonner";
+import { CreditCardIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from "lucide-react";
 
-import { api } from "@/lib/api-client";
+import { api, errorText, type Subscription } from "@/lib/api-client";
 import { usePagination } from "@/hooks/use-pagination";
 import { BillingCycleBadge, DateFormat, MoneyDisplay } from "@/components/data-display/money";
 import { SubscriptionStatusBadge } from "@/components/data-display/StatusBadge";
 import { Pagination } from "@/components/data-display/Pagination";
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
+import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { RefreshButton } from "@/components/feedback/RefreshButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -26,11 +35,15 @@ import {
   TableStickyCell,
   TableActionCell,
 } from "@/components/ui/table";
+import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
 
 export function SubscriptionsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<Subscription | null>(null);
+  const queryClient = useQueryClient();
   const { page, pageSize, setPage, setPageSize } = usePagination();
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
@@ -51,6 +64,43 @@ export function SubscriptionsPage() {
   );
   const total = data?.total ?? 0;
 
+  const create = useMutation({
+    mutationFn: async (values: SubscriptionFormValues) => {
+      const body: Record<string, unknown> = {
+        ...values,
+        billing_interval: Number(values.billing_interval),
+      };
+      if (!values.trial_end) delete body.trial_end;
+      if (!values.notes) delete body.notes;
+      if (!values.website_url) delete body.website_url;
+      if (!values.management_url) delete body.management_url;
+      const { data, error } = await api.POST("/subscriptions", { body });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      toast.success(t("toast.subscriptionCreated"));
+      void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      setCreateOpen(false);
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
+  const archive = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await api.DELETE("/subscriptions/{id}", {
+        params: { path: { id } },
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      toast.success(t("toast.archived"));
+      setArchiveTarget(null);
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -59,11 +109,9 @@ export function SubscriptionsPage() {
         actions={
           <>
             <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
-            <Button size="sm">
-              <Link to="/subscriptions/new" className="flex items-center gap-1.5">
-                <PlusIcon />
-                {t("subscriptions.new")}
-              </Link>
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <PlusIcon />
+              {t("subscriptions.new")}
             </Button>
           </>
         }
@@ -88,7 +136,7 @@ export function SubscriptionsPage() {
       {/* Four mutually exclusive states in one bordered box (§6). */}
       <div className="overflow-hidden rounded-lg border">
         {isPending ? (
-          <TableSkeleton cols={5} />
+          <TableSkeleton cols={6} />
         ) : isError ? (
           <ErrorState
             message={String((error as { error?: { msg?: string } })?.error?.msg ?? error)}
@@ -100,8 +148,8 @@ export function SubscriptionsPage() {
             title={t("subscriptions.empty")}
             bordered={false}
             action={
-              <Button variant="outline" size="sm">
-                <Link to="/subscriptions/new">{t("subscriptions.new")}</Link>
+              <Button variant="outline" size="sm" onClick={() => setCreateOpen(true)}>
+                {t("subscriptions.new")}
               </Button>
             }
           />
@@ -115,8 +163,9 @@ export function SubscriptionsPage() {
                 <TableHead>{t("subscriptions.columns.cycle")}</TableHead>
                 <TableHead className="text-right">{t("subscriptions.columns.amount")}</TableHead>
                 <TableHead>{t("subscriptions.columns.nextBilling")}</TableHead>
+                <TableHead>{t("subscriptions.columns.status")}</TableHead>
                 <TableActionCell corner="tr">
-                  {t("subscriptions.columns.status")}
+                  {t("subscriptions.columns.actions")}
                 </TableActionCell>
               </TableRow>
             </TableHeader>
@@ -148,8 +197,36 @@ export function SubscriptionsPage() {
                       t("subscriptions.none")
                     )}
                   </TableCell>
-                  <TableActionCell corner={i === subs.length - 1 ? "br" : undefined}>
+                  <TableCell>
                     <SubscriptionStatusBadge status={s.status} />
+                  </TableCell>
+                  <TableActionCell corner={i === subs.length - 1 ? "br" : undefined}>
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t("subscriptions.edit")}
+                        title={t("subscriptions.edit")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void navigate(`/subscriptions/${s.id}/edit`);
+                        }}
+                      >
+                        <PencilIcon className="size-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t("subscriptions.archive")}
+                        title={t("subscriptions.archive")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setArchiveTarget(s);
+                        }}
+                      >
+                        <TrashIcon className="text-destructive size-4" />
+                      </Button>
+                    </div>
                   </TableActionCell>
                 </TableRow>
               ))}
@@ -170,6 +247,33 @@ export function SubscriptionsPage() {
           }}
         />
       )}
+
+      {/* Create subscription as a dialog (shared SubscriptionForm). */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{t("subscriptionForm.title")}</DialogTitle>
+            <DialogDescription>{t("subscriptionForm.subtitle")}</DialogDescription>
+          </DialogHeader>
+          <SubscriptionForm
+            submitting={create.isPending}
+            submitLabel={t("subscriptionForm.create")}
+            cancelLabel={t("common.cancel")}
+            onSubmit={(values) => create.mutate(values)}
+            onCancel={() => setCreateOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!archiveTarget}
+        onOpenChange={(open) => !open && setArchiveTarget(null)}
+        title={t("common.confirmDelete", { name: archiveTarget?.name ?? "" })}
+        description={t("subscriptionDetail.archiveHint")}
+        confirmLabel={t("subscriptions.archive")}
+        destructive
+        onConfirm={() => archiveTarget && archive.mutate(archiveTarget.id)}
+      />
     </div>
   );
 }

@@ -252,7 +252,7 @@ export function CategoriesPage() {
                         aria-label={t("common.delete")}
                         onClick={() => remove.mutate(c.id)}
                       >
-                        <TrashIcon className="size-4 hover:text-destructive" />
+                        <TrashIcon className="text-destructive size-4" />
                       </Button>
                     </div>
                   </TableActionCell>

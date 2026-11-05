@@ -266,7 +266,7 @@ export function PaymentMethodsPage() {
                         aria-label={t("common.delete")}
                         onClick={() => remove.mutate(m.id)}
                       >
-                        <TrashIcon className="size-4 hover:text-destructive" />
+                        <TrashIcon className="text-destructive size-4" />
                       </Button>
                     </div>
                   </TableActionCell>

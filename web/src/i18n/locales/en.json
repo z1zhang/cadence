@@ -63,12 +63,15 @@
       "cycle": "Cycle",
       "amount": "Amount",
       "nextBilling": "Next billing",
-      "status": "Status"
+      "status": "Status",
+      "actions": "Actions"
     },
     "empty": "No subscriptions yet — add your first one.",
     "noMatches": "No matches.",
     "cancelsAtPeriodEnd": "cancels at period end",
-    "none": "—"
+    "none": "—",
+    "edit": "Edit",
+    "archive": "Archive"
   },
   "subscriptionForm": {
     "title": "New subscription",

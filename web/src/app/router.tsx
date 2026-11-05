@@ -31,10 +31,8 @@ export function AppRouter() {
               path: "/subscriptions",
               lazy: () => import("@/features/subscriptions/SubscriptionsPage"),
             },
-            {
-              path: "/subscriptions/new",
-              lazy: () => import("@/features/subscriptions/SubscriptionNewPage"),
-            },
+            // Creation happens in a dialog on the list page now.
+            { path: "/subscriptions/new", element: <Navigate to="/subscriptions" replace /> },
             {
               path: "/subscriptions/:id",
               lazy: () => import("@/features/subscriptions/SubscriptionDetailPage"),
