@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"subtrack/internal/db/generated"
-	"subtrack/internal/payment"
 	"subtrack/internal/platform/database"
 	"subtrack/internal/platform/httpserver"
 	"subtrack/internal/workspace"
@@ -175,13 +174,13 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 			row["parent_payment_id"] = p.ParentPaymentID.String()
 		}
 		if p.BaseAmount.Valid {
-			row["base_amount"] = payment.DecNum(p.BaseAmount).String()
+			row["base_amount"] = database.PgNumToDec(p.BaseAmount).String()
 		}
 		if p.BaseCurrency != nil {
 			row["base_currency"] = *p.BaseCurrency
 		}
 		if p.ExchangeRate.Valid {
-			row["exchange_rate"] = payment.DecNum(p.ExchangeRate).String()
+			row["exchange_rate"] = database.PgNumToDec(p.ExchangeRate).String()
 		}
 		data.Payments = append(data.Payments, row)
 	}

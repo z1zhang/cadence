@@ -3,7 +3,6 @@ package subscription
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -38,24 +37,6 @@ type SQLCRepository struct {
 // NewRepository wraps a pool.
 func NewRepository(pool *pgxpool.Pool) *SQLCRepository {
 	return &SQLCRepository{pool: pool}
-}
-
-func pgUUIDPtr(id *uuid.UUID) pgtype.UUID {
-	if id == nil {
-		return pgtype.UUID{}
-	}
-	return database.PgUUID(*id)
-}
-
-func ts(t time.Time) pgtype.Timestamptz {
-	return pgtype.Timestamptz{Time: t, Valid: true}
-}
-
-func tsPtr(t *time.Time) pgtype.Timestamptz {
-	if t == nil {
-		return pgtype.Timestamptz{}
-	}
-	return pgtype.Timestamptz{Time: *t, Valid: true}
 }
 
 func fromGenerated(g generated.Subscription) (Subscription, error) {
@@ -115,10 +96,6 @@ func fromGenerated(g generated.Subscription) (Subscription, error) {
 	return s, nil
 }
 
-func mapDBError(err error) error {
-	return webutil.MapDBError(err)
-}
-
 // Create inserts a new subscription.
 func (r *SQLCRepository) Create(ctx context.Context, s Subscription) (Subscription, error) {
 	row, err := generated.New(r.pool).CreateSubscription(ctx, generated.CreateSubscriptionParams{
@@ -128,25 +105,25 @@ func (r *SQLCRepository) Create(ctx context.Context, s Subscription) (Subscripti
 		WebsiteUrl:         s.WebsiteURL,
 		ManagementUrl:      s.ManagementURL,
 		Description:        s.Description,
-		CategoryID:         pgUUIDPtr(s.CategoryID),
-		PaymentMethodID:    pgUUIDPtr(s.PaymentMethodID),
+		CategoryID:         database.UUIDToPgPtr(s.CategoryID),
+		PaymentMethodID:    database.UUIDToPgPtr(s.PaymentMethodID),
 		Amount:             s.Amount,
 		Currency:           s.Currency,
 		BillingInterval:    int32(s.BillingInterval),
 		BillingUnit:        s.BillingUnit,
-		StartDate:          ts(s.StartDate),
-		AnchorDate:         ts(s.AnchorDate),
-		CurrentPeriodStart: ts(s.CurrentPeriodStart),
-		CurrentPeriodEnd:   tsPtr(s.CurrentPeriodEnd),
-		NextBillingDate:    tsPtr(s.NextBillingDate),
-		TrialEnd:           tsPtr(s.TrialEnd),
+		StartDate:          database.TimeToPg(s.StartDate),
+		AnchorDate:         database.TimeToPg(s.AnchorDate),
+		CurrentPeriodStart: database.TimeToPg(s.CurrentPeriodStart),
+		CurrentPeriodEnd:   database.TimeToPgPtr(s.CurrentPeriodEnd),
+		NextBillingDate:    database.TimeToPgPtr(s.NextBillingDate),
+		TrialEnd:           database.TimeToPgPtr(s.TrialEnd),
 		AutoRenew:          s.AutoRenew,
 		CancelAtPeriodEnd:  s.CancelAtPeriodEnd,
 		Status:             s.Status,
 		Notes:              s.Notes,
 	})
 	if err != nil {
-		return Subscription{}, mapDBError(err)
+		return Subscription{}, webutil.MapDBError(err)
 	}
 	return fromGenerated(row)
 }
@@ -158,7 +135,7 @@ func (r *SQLCRepository) Get(ctx context.Context, workspaceID, id uuid.UUID) (Su
 		WorkspaceID: database.PgUUID(workspaceID),
 	})
 	if err != nil {
-		return Subscription{}, mapDBError(err)
+		return Subscription{}, webutil.MapDBError(err)
 	}
 	return fromGenerated(row)
 }
@@ -183,7 +160,7 @@ func (r *SQLCRepository) List(ctx context.Context, workspaceID uuid.UUID, q List
 		Offset:      int32(q.Offset()),
 	})
 	if err != nil {
-		return nil, mapDBError(err)
+		return nil, webutil.MapDBError(err)
 	}
 	out := make([]Subscription, 0, len(rows))
 	for i := range rows {
@@ -203,7 +180,7 @@ func (r *SQLCRepository) Count(ctx context.Context, workspaceID uuid.UUID, statu
 		Status:      status,
 	})
 	if err != nil {
-		return 0, mapDBError(err)
+		return 0, webutil.MapDBError(err)
 	}
 	return n, nil
 }
@@ -220,21 +197,21 @@ func (r *SQLCRepository) update(ctx context.Context, q *generated.Queries, s Sub
 		WebsiteUrl:      s.WebsiteURL,
 		ManagementUrl:   s.ManagementURL,
 		Description:     s.Description,
-		CategoryID:      pgUUIDPtr(s.CategoryID),
-		PaymentMethodID: pgUUIDPtr(s.PaymentMethodID),
+		CategoryID:      database.UUIDToPgPtr(s.CategoryID),
+		PaymentMethodID: database.UUIDToPgPtr(s.PaymentMethodID),
 		Amount:          s.Amount,
 		Currency:        s.Currency,
 		BillingInterval: int32(s.BillingInterval),
 		BillingUnit:     s.BillingUnit,
-		StartDate:       ts(s.StartDate),
-		TrialEnd:        tsPtr(s.TrialEnd),
+		StartDate:       database.TimeToPg(s.StartDate),
+		TrialEnd:        database.TimeToPgPtr(s.TrialEnd),
 		AutoRenew:       s.AutoRenew,
 		Notes:           s.Notes,
 		ID:              database.PgUUID(s.ID),
 		WorkspaceID:     database.PgUUID(s.WorkspaceID),
 	})
 	if err != nil {
-		return mapDBError(err)
+		return webutil.MapDBError(err)
 	}
 	return nil
 }
@@ -275,17 +252,17 @@ func (r *SQLCRepository) SetPeriod(ctx context.Context, s Subscription) error {
 
 func (r *SQLCRepository) setPeriod(ctx context.Context, q *generated.Queries, s Subscription) error {
 	err := q.SetSubscriptionPeriod(ctx, generated.SetSubscriptionPeriodParams{
-		AnchorDate:        ts(s.AnchorDate),
-		PeriodStart:       ts(s.CurrentPeriodStart),
-		PeriodEnd:         tsPtr(s.CurrentPeriodEnd),
-		NextBillingDate:   tsPtr(s.NextBillingDate),
+		AnchorDate:        database.TimeToPg(s.AnchorDate),
+		PeriodStart:       database.TimeToPg(s.CurrentPeriodStart),
+		PeriodEnd:         database.TimeToPgPtr(s.CurrentPeriodEnd),
+		NextBillingDate:   database.TimeToPgPtr(s.NextBillingDate),
 		Status:            s.Status,
 		CancelAtPeriodEnd: s.CancelAtPeriodEnd,
 		ID:                database.PgUUID(s.ID),
 		WorkspaceID:       database.PgUUID(s.WorkspaceID),
 	})
 	if err != nil {
-		return mapDBError(err)
+		return webutil.MapDBError(err)
 	}
 	return nil
 }
@@ -297,7 +274,7 @@ func (r *SQLCRepository) Archive(ctx context.Context, workspaceID, id uuid.UUID)
 		WorkspaceID: database.PgUUID(workspaceID),
 	})
 	if err != nil {
-		return 0, mapDBError(err)
+		return 0, webutil.MapDBError(err)
 	}
 	return n, nil
 }

@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/big"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,6 +19,7 @@ import (
 
 	"subtrack/internal/db/generated"
 	"subtrack/internal/platform/database"
+	"subtrack/internal/platform/webutil"
 	"subtrack/internal/subscription"
 	"subtrack/internal/workspace"
 	pkgerrors "subtrack/pkg/errors"
@@ -151,23 +151,6 @@ func field(name, msg string) error {
 	return pkgerrors.ErrValidation.WithDetails(pkgerrors.Field(name, msg))
 }
 
-func parseDate(raw string) (time.Time, error) {
-	if t, err := time.Parse("2006-01-02", raw); err == nil {
-		return t, nil
-	}
-	if t, err := time.Parse(time.RFC3339, raw); err == nil {
-		return t, nil
-	}
-	return time.Time{}, fmt.Errorf("unparseable date %q", raw)
-}
-
-func mapDBError(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return pkgerrors.ErrNotFound
-	}
-	return err
-}
-
 func fromGenerated(g generated.PaymentRecord) (Payment, error) {
 	id, err := database.UUIDFromPg(g.ID)
 	if err != nil {
@@ -218,14 +201,14 @@ func fromGenerated(g generated.PaymentRecord) (Payment, error) {
 		p.BillingPeriodEnd = &g.BillingPeriodEnd.Time
 	}
 	if g.BaseAmount.Valid {
-		ba := decNum(g.BaseAmount)
+		ba := database.PgNumToDec(g.BaseAmount)
 		p.BaseAmount = &ba
 	}
 	if g.BaseCurrency != nil {
 		p.BaseCurrency = g.BaseCurrency
 	}
 	if g.ExchangeRate.Valid {
-		r := decNum(g.ExchangeRate)
+		r := database.PgNumToDec(g.ExchangeRate)
 		p.ExchangeRate = &r
 	}
 	if g.VoidedAt.Valid {
@@ -260,7 +243,7 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 	if m.Amount.Sign() <= 0 {
 		return chargeDraft{}, field("amount", "must be greater than zero")
 	}
-	paidAt, err := parseDate(in.PaidAt)
+	paidAt, err := webutil.ParseDate(in.PaidAt)
 	if err != nil {
 		return chargeDraft{}, field("paid_at", "must be an ISO 8601 date")
 	}
@@ -295,14 +278,14 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 
 	var periodStart, periodEnd *time.Time
 	if in.BillingPeriodStart != nil && *in.BillingPeriodStart != "" {
-		t, err := parseDate(*in.BillingPeriodStart)
+		t, err := webutil.ParseDate(*in.BillingPeriodStart)
 		if err != nil {
 			return chargeDraft{}, field("billing_period_start", "must be an ISO 8601 date")
 		}
 		periodStart = &t
 	}
 	if in.BillingPeriodEnd != nil && *in.BillingPeriodEnd != "" {
-		t, err := parseDate(*in.BillingPeriodEnd)
+		t, err := webutil.ParseDate(*in.BillingPeriodEnd)
 		if err != nil {
 			return chargeDraft{}, field("billing_period_end", "must be an ISO 8601 date")
 		}
@@ -313,7 +296,7 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 	// currency -> a positive manual rate is required.
 	ws, err := s.ws.GetByID(ctx, wsID)
 	if err != nil {
-		return chargeDraft{}, mapDBError(err)
+		return chargeDraft{}, webutil.MapDBError(err)
 	}
 
 	baseAmount := m.Amount
@@ -361,23 +344,23 @@ func (s *Service) CreateCharge(ctx context.Context, wsID uuid.UUID, in ChargeInp
 	}
 	row, err := generated.New(s.pool).CreatePayment(ctx, generated.CreatePaymentParams{
 		WorkspaceID:        database.PgUUID(wsID),
-		SubscriptionID:     uuidToPg(d.subscriptionID),
+		SubscriptionID:     database.UUIDToPgPtr(d.subscriptionID),
 		RecordType:         string(TypeCharge),
 		Amount:             d.amount,
 		Currency:           d.currency,
 		PaidAt:             pgtype.Timestamptz{Time: d.paidAt, Valid: true},
-		PaymentMethodID:    uuidToPg(d.paymentMethodID),
+		PaymentMethodID:    database.UUIDToPgPtr(d.paymentMethodID),
 		TransactionID:      d.transactionID,
-		BillingPeriodStart: timeToPg(d.periodStart),
-		BillingPeriodEnd:   timeToPg(d.periodEnd),
+		BillingPeriodStart: database.TimeToPgPtr(d.periodStart),
+		BillingPeriodEnd:   database.TimeToPgPtr(d.periodEnd),
 		Status:             "confirmed",
 		Notes:              d.notes,
-		BaseAmount:         pgNum(d.baseAmount),
+		BaseAmount:         database.NumToPg(d.baseAmount),
 		BaseCurrency:       &d.baseCurrency,
-		ExchangeRate:       pgNum(d.exchangeRate),
+		ExchangeRate:       database.NumToPg(d.exchangeRate),
 	})
 	if err != nil {
-		return Payment{}, mapDBError(err)
+		return Payment{}, webutil.MapDBError(err)
 	}
 	return fromGenerated(row)
 }
@@ -397,7 +380,7 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 		return Payment{}, field("parent_payment_id", "must be a UUID")
 	}
 
-	paidAt, err := parseDate(in.PaidAt)
+	paidAt, err := webutil.ParseDate(in.PaidAt)
 	if err != nil {
 		return Payment{}, field("paid_at", "must be an ISO 8601 date")
 	}
@@ -421,7 +404,7 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 	if err != nil {
 		// A missing or foreign parent reads as "not found" — no
 		// existence leak across workspaces.
-		return Payment{}, mapDBError(err)
+		return Payment{}, webutil.MapDBError(err)
 	}
 	if parent.RecordType != string(TypeCharge) {
 		return Payment{}, field("parent_payment_id", "refunds must reference a charge, not another refund")
@@ -442,7 +425,7 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 		WorkspaceID:     database.PgUUID(wsID),
 	})
 	if err != nil {
-		return Payment{}, mapDBError(err)
+		return Payment{}, webutil.MapDBError(err)
 	}
 	if m.Amount.GreaterThan(parent.Amount.Sub(refunded)) {
 		return Payment{}, pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
@@ -463,17 +446,17 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 	}
 	if parent.BaseAmount.Valid {
 		rate := decimal.NewFromInt(1)
-		if parent.ExchangeRate.Valid && !decNum(parent.ExchangeRate).IsZero() {
-			rate = decNum(parent.ExchangeRate)
+		if parent.ExchangeRate.Valid && !database.PgNumToDec(parent.ExchangeRate).IsZero() {
+			rate = database.PgNumToDec(parent.ExchangeRate)
 		}
-		params.BaseAmount = pgNum(m.Amount.Mul(rate))
+		params.BaseAmount = database.NumToPg(m.Amount.Mul(rate))
 		params.BaseCurrency = parent.BaseCurrency
-		params.ExchangeRate = pgNum(rate)
+		params.ExchangeRate = database.NumToPg(rate)
 	}
 
 	row, err := q.CreatePayment(ctx, params)
 	if err != nil {
-		return Payment{}, mapDBError(err)
+		return Payment{}, webutil.MapDBError(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Payment{}, fmt.Errorf("commit refund tx: %w", err)
@@ -488,7 +471,7 @@ func (s *Service) Get(ctx context.Context, wsID, id uuid.UUID) (Payment, error) 
 		WorkspaceID: database.PgUUID(wsID),
 	})
 	if err != nil {
-		return Payment{}, mapDBError(err)
+		return Payment{}, webutil.MapDBError(err)
 	}
 	return fromGenerated(row)
 }
@@ -522,7 +505,7 @@ func (s *Service) List(ctx context.Context, wsID uuid.UUID, q ListQuery) ([]Paym
 		Offset:         offset,
 	})
 	if err != nil {
-		return nil, 0, mapDBError(err)
+		return nil, 0, webutil.MapDBError(err)
 	}
 	out := make([]Payment, 0, len(rows))
 	for i := range rows {
@@ -538,7 +521,7 @@ func (s *Service) List(ctx context.Context, wsID uuid.UUID, q ListQuery) ([]Paym
 		RecordType:     recordType,
 	})
 	if err != nil {
-		return nil, 0, mapDBError(err)
+		return nil, 0, webutil.MapDBError(err)
 	}
 	return out, total, nil
 }
@@ -578,14 +561,14 @@ func (s *Service) UpdateMetadata(ctx context.Context, wsID, id uuid.UUID, in Met
 	}
 	periodStart, periodEnd := existing.BillingPeriodStart, existing.BillingPeriodEnd
 	if in.BillingPeriodStart != nil && *in.BillingPeriodStart != "" {
-		t, err := parseDate(*in.BillingPeriodStart)
+		t, err := webutil.ParseDate(*in.BillingPeriodStart)
 		if err != nil {
 			return Payment{}, field("billing_period_start", "must be an ISO 8601 date")
 		}
 		periodStart = &t
 	}
 	if in.BillingPeriodEnd != nil && *in.BillingPeriodEnd != "" {
-		t, err := parseDate(*in.BillingPeriodEnd)
+		t, err := webutil.ParseDate(*in.BillingPeriodEnd)
 		if err != nil {
 			return Payment{}, field("billing_period_end", "must be an ISO 8601 date")
 		}
@@ -595,13 +578,13 @@ func (s *Service) UpdateMetadata(ctx context.Context, wsID, id uuid.UUID, in Met
 	if err := generated.New(s.pool).UpdatePaymentMetadata(ctx, generated.UpdatePaymentMetadataParams{
 		Notes:              notes,
 		TransactionID:      transactionID,
-		PaymentMethodID:    uuidToPg(paymentMethodID),
-		BillingPeriodStart: timeToPg(periodStart),
-		BillingPeriodEnd:   timeToPg(periodEnd),
+		PaymentMethodID:    database.UUIDToPgPtr(paymentMethodID),
+		BillingPeriodStart: database.TimeToPgPtr(periodStart),
+		BillingPeriodEnd:   database.TimeToPgPtr(periodEnd),
 		ID:                 database.PgUUID(id),
 		WorkspaceID:        database.PgUUID(wsID),
 	}); err != nil {
-		return Payment{}, mapDBError(err)
+		return Payment{}, webutil.MapDBError(err)
 	}
 	return s.Get(ctx, wsID, id)
 }
@@ -624,7 +607,7 @@ func (s *Service) Void(ctx context.Context, wsID, id uuid.UUID) error {
 		WorkspaceID: database.PgUUID(wsID),
 	})
 	if err != nil {
-		return mapDBError(err)
+		return webutil.MapDBError(err)
 	}
 	if existing.RecordType == string(TypeCharge) {
 		n, err := q.CountConfirmedRefundsForParent(ctx, generated.CountConfirmedRefundsForParentParams{
@@ -632,7 +615,7 @@ func (s *Service) Void(ctx context.Context, wsID, id uuid.UUID) error {
 			WorkspaceID:     database.PgUUID(wsID),
 		})
 		if err != nil {
-			return mapDBError(err)
+			return webutil.MapDBError(err)
 		}
 		if n > 0 {
 			return pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
@@ -649,7 +632,7 @@ func (s *Service) Void(ctx context.Context, wsID, id uuid.UUID) error {
 			return pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
 				"status", "another record still references this payment"))
 		}
-		return mapDBError(err)
+		return webutil.MapDBError(err)
 	}
 	if rows == 0 {
 		return pkgerrors.ErrNotFound
@@ -661,40 +644,4 @@ func (s *Service) Void(ctx context.Context, wsID, id uuid.UUID) error {
 // no-op and errors are not actionable.
 func rollback(ctx context.Context, tx pgx.Tx) {
 	_ = tx.Rollback(ctx)
-}
-
-// ---------- pgtype helpers ----------
-
-// pgNum converts a decimal into its pgtype representation
-// (value = Int * 10^Exp — the same convention shopspring uses).
-func pgNum(d decimal.Decimal) pgtype.Numeric {
-	return pgtype.Numeric{Int: d.Coefficient(), Exp: d.Exponent(), Valid: true}
-}
-
-// DecNum converts a pgtype numeric back into a decimal (exported for
-// adjacent domains that read NUMERIC columns).
-func DecNum(n pgtype.Numeric) decimal.Decimal {
-	return decNum(n)
-}
-
-// decNum converts a pgtype numeric back into a decimal.
-func decNum(n pgtype.Numeric) decimal.Decimal {
-	if !n.Valid || n.Int == nil {
-		return decimal.Zero
-	}
-	return decimal.NewFromBigInt(new(big.Int).Set(n.Int), n.Exp)
-}
-
-func uuidToPg(id *uuid.UUID) pgtype.UUID {
-	if id == nil {
-		return pgtype.UUID{}
-	}
-	return database.PgUUID(*id)
-}
-
-func timeToPg(t *time.Time) pgtype.Timestamptz {
-	if t == nil {
-		return pgtype.Timestamptz{}
-	}
-	return pgtype.Timestamptz{Time: *t, Valid: true}
 }

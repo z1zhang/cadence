@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"subtrack/internal/db/generated"
+	"subtrack/internal/platform/database"
+	"subtrack/internal/platform/webutil"
 	pkgerrors "subtrack/pkg/errors"
 )
 
@@ -48,29 +50,10 @@ func NewRepository(pool *pgxpool.Pool) *SQLCRepository {
 // ErrEmailTaken maps the unique index violation to a domain error.
 var ErrEmailTaken = pkgerrors.ErrConflict.WithDetails(pkgerrors.Field("email", "this email is already registered"))
 
-func pgUUID(u uuid.UUID) pgtype.UUID {
-	return pgtype.UUID{Bytes: u, Valid: true}
-}
-
-func uuidFromPg(v pgtype.UUID) (uuid.UUID, error) {
-	if !v.Valid {
-		return uuid.Nil, errors.New("null uuid from database")
-	}
-	return v.Bytes, nil
-}
-
 // isUniqueViolation reports whether err is a Postgres unique violation.
 func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
-}
-
-// mapNotFound converts pgx.ErrNoRows into the domain not-found error.
-func mapNotFound(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return pkgerrors.ErrNotFound
-	}
-	return err
 }
 
 func (r *SQLCRepository) CreateRegistration(ctx context.Context, user User) (User, uuid.UUID, error) {
@@ -93,7 +76,7 @@ func (r *SQLCRepository) CreateRegistration(ctx context.Context, user User) (Use
 		}
 		return User{}, uuid.Nil, fmt.Errorf("create user: %w", err)
 	}
-	userID, err := uuidFromPg(userRow.ID)
+	userID, err := database.UUIDFromPg(userRow.ID)
 	if err != nil {
 		return User{}, uuid.Nil, err
 	}
@@ -110,14 +93,14 @@ func (r *SQLCRepository) CreateRegistration(ctx context.Context, user User) (Use
 	if err != nil {
 		return User{}, uuid.Nil, fmt.Errorf("create workspace: %w", err)
 	}
-	workspaceID, err := uuidFromPg(wsRow.ID)
+	workspaceID, err := database.UUIDFromPg(wsRow.ID)
 	if err != nil {
 		return User{}, uuid.Nil, err
 	}
 
 	if err := q.AddWorkspaceMember(ctx, generated.AddWorkspaceMemberParams{
-		WorkspaceID: pgUUID(workspaceID),
-		UserID:      pgUUID(userID),
+		WorkspaceID: database.PgUUID(workspaceID),
+		UserID:      database.PgUUID(userID),
 		Role:        "owner",
 	}); err != nil {
 		return User{}, uuid.Nil, fmt.Errorf("add workspace member: %w", err)
@@ -125,7 +108,7 @@ func (r *SQLCRepository) CreateRegistration(ctx context.Context, user User) (Use
 
 	for i, c := range defaultCategories {
 		if _, err := q.CreateCategory(ctx, generated.CreateCategoryParams{
-			WorkspaceID: pgUUID(workspaceID),
+			WorkspaceID: database.PgUUID(workspaceID),
 			Name:        c.Name,
 			Icon:        c.Icon,
 			SortOrder:   int32(i),
@@ -137,7 +120,7 @@ func (r *SQLCRepository) CreateRegistration(ctx context.Context, user User) (Use
 
 	for i, m := range defaultPaymentMethods {
 		if _, err := q.CreatePaymentMethod(ctx, generated.CreatePaymentMethodParams{
-			WorkspaceID: pgUUID(workspaceID),
+			WorkspaceID: database.PgUUID(workspaceID),
 			Name:        m.Name,
 			Description: m.Description,
 			SortOrder:   int32(i),
@@ -162,21 +145,21 @@ func rollback(ctx context.Context, tx pgx.Tx) {
 func (r *SQLCRepository) GetUserByEmail(ctx context.Context, email string) (User, error) {
 	row, err := generated.New(r.pool).GetUserByEmail(ctx, email)
 	if err != nil {
-		return User{}, mapNotFound(err)
+		return User{}, webutil.MapDBError(err)
 	}
 	return userFromRow(row.ID, row.Email, row.PasswordHash, row.DisplayName, row.CreatedAt, row.UpdatedAt)
 }
 
 func (r *SQLCRepository) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
-	row, err := generated.New(r.pool).GetUserByID(ctx, pgUUID(id))
+	row, err := generated.New(r.pool).GetUserByID(ctx, database.PgUUID(id))
 	if err != nil {
-		return User{}, mapNotFound(err)
+		return User{}, webutil.MapDBError(err)
 	}
 	return userFromRow(row.ID, row.Email, row.PasswordHash, row.DisplayName, row.CreatedAt, row.UpdatedAt)
 }
 
 func userFromRow(id pgtype.UUID, email, hash, name string, createdAt, updatedAt pgtype.Timestamptz) (User, error) {
-	uid, err := uuidFromPg(id)
+	uid, err := database.UUIDFromPg(id)
 	if err != nil {
 		return User{}, err
 	}
@@ -192,7 +175,7 @@ func userFromRow(id pgtype.UUID, email, hash, name string, createdAt, updatedAt 
 
 func (r *SQLCRepository) UpdateUserPassword(ctx context.Context, id uuid.UUID, passwordHash string) error {
 	if err := generated.New(r.pool).UpdateUserPassword(ctx, generated.UpdateUserPasswordParams{
-		ID:           pgUUID(id),
+		ID:           database.PgUUID(id),
 		PasswordHash: passwordHash,
 	}); err != nil {
 		return fmt.Errorf("update password: %w", err)
@@ -202,14 +185,14 @@ func (r *SQLCRepository) UpdateUserPassword(ctx context.Context, id uuid.UUID, p
 
 func (r *SQLCRepository) CreateSession(ctx context.Context, s Session) (Session, error) {
 	row, err := generated.New(r.pool).CreateSession(ctx, generated.CreateSessionParams{
-		UserID:    pgUUID(s.UserID),
+		UserID:    database.PgUUID(s.UserID),
 		TokenHash: s.TokenHash,
 		ExpiresAt: pgtype.Timestamptz{Time: s.ExpiresAt, Valid: true},
 	})
 	if err != nil {
 		return Session{}, fmt.Errorf("create session: %w", err)
 	}
-	id, err := uuidFromPg(row.ID)
+	id, err := database.UUIDFromPg(row.ID)
 	if err != nil {
 		return Session{}, err
 	}
@@ -220,13 +203,13 @@ func (r *SQLCRepository) CreateSession(ctx context.Context, s Session) (Session,
 func (r *SQLCRepository) SessionByTokenHash(ctx context.Context, tokenHash string) (User, uuid.UUID, error) {
 	row, err := generated.New(r.pool).GetValidSessionByTokenHash(ctx, tokenHash)
 	if err != nil {
-		return User{}, uuid.Nil, mapNotFound(err)
+		return User{}, uuid.Nil, webutil.MapDBError(err)
 	}
-	userID, err := uuidFromPg(row.UserID)
+	userID, err := database.UUIDFromPg(row.UserID)
 	if err != nil {
 		return User{}, uuid.Nil, err
 	}
-	sessionID, err := uuidFromPg(row.ID)
+	sessionID, err := database.UUIDFromPg(row.ID)
 	if err != nil {
 		return User{}, uuid.Nil, err
 	}
@@ -242,8 +225,8 @@ func (r *SQLCRepository) SessionByTokenHash(ctx context.Context, tokenHash strin
 
 func (r *SQLCRepository) RevokeSession(ctx context.Context, sessionID, userID uuid.UUID) error {
 	if err := generated.New(r.pool).RevokeSession(ctx, generated.RevokeSessionParams{
-		ID:     pgUUID(sessionID),
-		UserID: pgUUID(userID),
+		ID:     database.PgUUID(sessionID),
+		UserID: database.PgUUID(userID),
 	}); err != nil {
 		return fmt.Errorf("revoke session: %w", err)
 	}
@@ -251,7 +234,7 @@ func (r *SQLCRepository) RevokeSession(ctx context.Context, sessionID, userID uu
 }
 
 func (r *SQLCRepository) RevokeAllUserSessions(ctx context.Context, userID uuid.UUID) (int64, error) {
-	n, err := generated.New(r.pool).RevokeAllUserSessions(ctx, pgUUID(userID))
+	n, err := generated.New(r.pool).RevokeAllUserSessions(ctx, database.PgUUID(userID))
 	if err != nil {
 		return 0, fmt.Errorf("revoke all sessions: %w", err)
 	}

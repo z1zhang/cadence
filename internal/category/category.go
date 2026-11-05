@@ -13,7 +13,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -136,7 +135,7 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		WorkspaceID: database.PgUUID(workspaceID),
 	})
 	if err != nil {
-		return Category{}, mapNoRows(err)
+		return Category{}, webutil.MapDBError(err)
 	}
 
 	name := existing.Name
@@ -179,7 +178,7 @@ func (s *Service) Get(ctx context.Context, workspaceID, id uuid.UUID) (Category,
 		WorkspaceID: database.PgUUID(workspaceID),
 	})
 	if err != nil {
-		return Category{}, mapNoRows(err)
+		return Category{}, webutil.MapDBError(err)
 	}
 	return fromGenerated(row)
 }
@@ -221,13 +220,6 @@ func fromGenerated(g generated.Category) (Category, error) {
 		CreatedAt:   g.CreatedAt.Time,
 		UpdatedAt:   g.UpdatedAt.Time,
 	}, nil
-}
-
-func mapNoRows(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return pkgerrors.ErrNotFound
-	}
-	return err
 }
 
 func mapUnique(err error, name string) error {
