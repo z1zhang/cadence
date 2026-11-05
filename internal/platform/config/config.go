@@ -23,24 +23,6 @@ type Config struct {
 
 type HTTP struct {
 	Addr string `koanf:"addr"`
-	// TrustedOrigins is a comma-separated list of origins allowed to
-	// make credentialed requests.
-	TrustedOrigins string `koanf:"trusted_origins"`
-}
-
-// OriginList returns the parsed, whitespace-trimmed trusted origins.
-func (h HTTP) OriginList() []string {
-	if strings.TrimSpace(h.TrustedOrigins) == "" {
-		return nil
-	}
-	parts := strings.Split(h.TrustedOrigins, ",")
-	origins := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if trimmed := strings.TrimSpace(p); trimmed != "" {
-			origins = append(origins, trimmed)
-		}
-	}
-	return origins
 }
 
 type Database struct {
@@ -54,7 +36,6 @@ type Log struct {
 }
 
 type Session struct {
-	Secret     string        `koanf:"secret"`
 	TTL        time.Duration `koanf:"ttl"`
 	CookieName string        `koanf:"cookie_name"`
 	Secure     bool          `koanf:"secure"`
@@ -99,8 +80,7 @@ func Load() (Config, error) {
 func defaults() Config {
 	return Config{
 		HTTP: HTTP{
-			Addr:           ":8080",
-			TrustedOrigins: "",
+			Addr: ":8080",
 		},
 		Database: Database{
 			URL:      "postgres://dev:dev@localhost:5432/subtrack?sslmode=disable",
@@ -111,7 +91,6 @@ func defaults() Config {
 			Format: "dev",
 		},
 		Session: Session{
-			Secret:     "",
 			TTL:        720 * time.Hour,
 			CookieName: "subtrack_session",
 			Secure:     true,

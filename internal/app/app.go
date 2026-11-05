@@ -7,6 +7,7 @@ package app
 
 import (
 	"log/slog"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,6 +31,9 @@ type Config struct {
 	CookieName string
 	// Secure marks whether cookies require HTTPS.
 	Secure bool
+	// SessionTTL is the login session lifetime; <= 0 uses the identity
+	// package default.
+	SessionTTL time.Duration
 	// LoginRate is the shared login rate limiter; nil disables limiting.
 	LoginRate *security.RateLimiter
 }
@@ -39,7 +43,7 @@ type Config struct {
 // handlers are stateless apart from the shared pool).
 func Mount(r chi.Router, pool *pgxpool.Pool, cfg Config, log *slog.Logger) {
 	// Identity domain.
-	identitySvc := identity.NewService(identity.NewRepository(pool))
+	identitySvc := identity.NewService(identity.NewRepository(pool), cfg.SessionTTL)
 	auth := identity.NewMiddleware(identitySvc, cfg.CookieName, log)
 	identityHandler := identity.NewHandler(identitySvc, identity.HandlerConfig{
 		CookieName: cfg.CookieName,

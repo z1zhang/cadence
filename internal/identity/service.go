@@ -18,7 +18,8 @@ import (
 	pkgerrors "subtrack/pkg/errors"
 )
 
-// SessionTTL is how long a login session lives.
+// SessionTTL is the default session lifetime; the composition root can
+// override it per deployment via NewService.
 const SessionTTL = 720 * time.Hour
 
 // bcryptCost is deliberately generous: login is rare, hashing happens
@@ -29,13 +30,22 @@ var emailRe = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{
 
 // Service implements the identity business logic.
 type Service struct {
-	repo Repository
+	repo       Repository
+	sessionTTL time.Duration
 }
 
-// NewService builds the service.
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo}
+// NewService builds the service. sessionTTL <= 0 falls back to the
+// SessionTTL default.
+func NewService(repo Repository, sessionTTL time.Duration) *Service {
+	if sessionTTL <= 0 {
+		sessionTTL = SessionTTL
+	}
+	return &Service{repo: repo, sessionTTL: sessionTTL}
 }
+
+// SessionTTL reports the effective session lifetime; the HTTP layer
+// mirrors it in the cookie Max-Age.
+func (s *Service) SessionTTL() time.Duration { return s.sessionTTL }
 
 // RegisterResult is returned by Register.
 type RegisterResult struct {
@@ -101,7 +111,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (LoginResul
 	_, err = s.repo.CreateSession(ctx, Session{
 		UserID:    user.ID,
 		TokenHash: hashToken(token),
-		ExpiresAt: time.Now().Add(SessionTTL),
+		ExpiresAt: time.Now().Add(s.sessionTTL),
 	})
 	if err != nil {
 		return LoginResult{}, err
@@ -167,7 +177,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, oldPassw
 	if _, err := s.repo.CreateSession(ctx, Session{
 		UserID:    userID,
 		TokenHash: hashToken(token),
-		ExpiresAt: time.Now().Add(SessionTTL),
+		ExpiresAt: time.Now().Add(s.sessionTTL),
 	}); err != nil {
 		return ChangePasswordResult{}, err
 	}
@@ -184,7 +194,7 @@ func (s *Service) NewSession(ctx context.Context, userID uuid.UUID) (string, err
 	if _, err := s.repo.CreateSession(ctx, Session{
 		UserID:    userID,
 		TokenHash: hashToken(token),
-		ExpiresAt: time.Now().Add(SessionTTL),
+		ExpiresAt: time.Now().Add(s.sessionTTL),
 	}); err != nil {
 		return "", err
 	}

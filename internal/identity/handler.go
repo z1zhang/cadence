@@ -201,7 +201,7 @@ func (h *Handler) setSessionCookie(w http.ResponseWriter, token string) {
 		Name:     h.cfg.CookieName,
 		Value:    token,
 		Path:     "/",
-		MaxAge:   int(SessionTTL.Seconds()),
+		MaxAge:   int(h.svc.SessionTTL().Seconds()),
 		HttpOnly: true,
 		Secure:   h.cfg.Secure,
 		SameSite: http.SameSiteLaxMode,

@@ -47,7 +47,7 @@ func setupServer(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	t.Cleanup(pool.Close)
 
 	repo := NewRepository(pool)
-	svc := NewService(repo)
+	svc := NewService(repo, SessionTTL)
 	auth := NewMiddleware(svc, "test_session", testLogger())
 	h := NewHandler(svc, HandlerConfig{
 		CookieName: "test_session",

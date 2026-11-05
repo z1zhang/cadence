@@ -26,6 +26,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"subtrack/internal/app"
+	"subtrack/internal/identity"
 	"subtrack/internal/platform/config"
 	"subtrack/internal/platform/httpserver"
 	"subtrack/internal/platform/security"
@@ -56,6 +57,7 @@ func NewServer(t *testing.T) *Server {
 		app.Mount(r, pool, app.Config{
 			CookieName: "test_session",
 			Secure:     false,
+			SessionTTL: identity.SessionTTL,
 			// Generous: tests register/login many users rapidly.
 			LoginRate: security.NewRateLimiter(1000, time.Minute),
 		}, log)

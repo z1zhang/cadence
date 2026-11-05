@@ -71,6 +71,7 @@ func run() error {
 		app.Mount(r, pool, app.Config{
 			CookieName: cfg.Session.CookieName,
 			Secure:     cfg.Session.Secure,
+			SessionTTL: cfg.Session.TTL,
 			LoginRate:  loginRate,
 		}, log)
 

@@ -48,14 +48,14 @@ func TestLoadRejectsBadValues(t *testing.T) {
 	}
 }
 
-func TestTrustedOriginsParsing(t *testing.T) {
-	t.Setenv("SUBTRACK_HTTP_TRUSTED_ORIGINS", "https://a.example, https://b.example,")
+func TestSessionTTLOverride(t *testing.T) {
+	t.Setenv("SUBTRACK_SESSION_TTL", "48h")
+	t.Setenv("SUBTRACK_DATABASE_URL", "postgres://u:p@h:5432/db")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load(): %v", err)
 	}
-	got := cfg.HTTP.OriginList()
-	if len(got) != 2 || got[0] != "https://a.example" || got[1] != "https://b.example" {
-		t.Errorf("OriginList() = %v, want [https://a.example https://b.example]", got)
+	if cfg.Session.TTL != 48*time.Hour {
+		t.Errorf("session.ttl = %v, want 48h (must be honored by identity)", cfg.Session.TTL)
 	}
 }
