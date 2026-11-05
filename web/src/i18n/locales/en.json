@@ -30,7 +30,8 @@
     "settings": "Settings",
     "payments": "Payments",
     "categories": "Categories",
-    "paymentMethods": "Payment Methods"
+    "paymentMethods": "Payment Methods",
+    "reminders": "Reminders"
   },
   "login": {
     "title": "Welcome back",
@@ -182,6 +183,22 @@
     "paused": "paused",
     "cancelled": "cancelled",
     "expired": "expired"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "empty": "No notifications",
+    "readAll": "Mark all read",
+    "daysAhead": "{{days}} days ahead",
+    "today": "On the day"
+  },
+  "reminderSettings": {
+    "title": "Renewal Reminders",
+    "subtitle": "Configure in-app reminders before charges",
+    "rules": "Reminder rules",
+    "rulesDesc": "The background worker generates reminders at these lead times",
+    "daysBefore": "{{days}} days before",
+    "onDay": "On the billing day",
+    "empty": "No reminder rules"
   },
   "language": {
     "label": "Language"

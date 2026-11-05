@@ -30,7 +30,8 @@
     "settings": "设置",
     "payments": "付款记录",
     "categories": "分类",
-    "paymentMethods": "付款方式"
+    "paymentMethods": "付款方式",
+    "reminders": "提醒"
   },
   "login": {
     "title": "欢迎回来",
@@ -182,6 +183,22 @@
     "paused": "已暂停",
     "cancelled": "已取消",
     "expired": "已过期"
+  },
+  "notifications": {
+    "title": "提醒",
+    "empty": "暂无提醒",
+    "readAll": "全部已读",
+    "daysAhead": "提前 {{days}} 天",
+    "today": "当天"
+  },
+  "reminderSettings": {
+    "title": "续费提醒",
+    "subtitle": "配置扣费前的应用内提醒时间",
+    "rules": "提醒规则",
+    "rulesDesc": "到点后由后台任务自动生成提醒",
+    "daysBefore": "扣费前 {{days}} 天",
+    "onDay": "扣费当天",
+    "empty": "暂无提醒规则"
   },
   "language": {
     "label": "语言"

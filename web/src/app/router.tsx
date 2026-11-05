@@ -59,6 +59,10 @@ export function AppRouter() {
               path: "/settings/currency",
               lazy: () => import("@/features/settings/CurrencySettingsPage"),
             },
+            {
+              path: "/settings/reminders",
+              lazy: () => import("@/features/settings/RemindersSettingsPage"),
+            },
           ],
         },
       ],

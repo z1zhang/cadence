@@ -68,6 +68,29 @@ components:
         code: { type: string, minLength: 3, maxLength: 3 }
         name: { type: string }
 
+    Notification:
+      type: object
+      required: [id, subscription_id, subscription_name, period_end, rule_offset_days, amount, currency, created_at, read_at]
+      properties:
+        id: { type: string, format: uuid }
+        subscription_id: { type: string, format: uuid }
+        subscription_name: { type: string }
+        period_end: { type: string, format: date-time }
+        rule_offset_days: { type: integer, description: "Lead days of the rule that fired (0 = on the day)." }
+        amount: { type: string, description: Snapshot of the charge amount at reminder time. }
+        currency: { type: string }
+        created_at: { type: string, format: date-time }
+        read_at: { type: [string, "null"], format: date-time }
+
+    ReminderRule:
+      type: object
+      required: [id, offset_days, enabled, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        offset_days: { type: integer }
+        enabled: { type: boolean }
+        updated_at: { type: string, format: date-time }
+
     Category:
       type: object
       required: [id, workspace_id, name, icon, color, sort_order, is_system]
@@ -734,6 +757,81 @@ paths:
       responses:
         "200": { description: Voided }
         "409": { description: Confirmed refunds exist, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /notifications:
+    get:
+      tags: [notifications]
+      summary: List in-app notifications with the unread count
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notifications:
+                    type: array
+                    items: { $ref: "#/components/schemas/Notification" }
+                  unread: { type: integer }
+
+  /notifications/read-all:
+    post:
+      tags: [notifications]
+      summary: Mark every notification of the workspace read
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
+
+  /notifications/{id}/read:
+    post:
+      tags: [notifications]
+      summary: Mark one notification read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /reminder-rules:
+    get:
+      tags: [notifications]
+      summary: List the workspace's reminder rules
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reminder_rules:
+                    type: array
+                    items: { $ref: "#/components/schemas/ReminderRule" }
+
+  /reminder-rules/{id}:
+    patch:
+      tags: [notifications]
+      summary: Enable or disable a reminder rule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /analytics/overview:

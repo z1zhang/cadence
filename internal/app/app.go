@@ -17,6 +17,7 @@ import (
 	"subtrack/internal/currency"
 	"subtrack/internal/identity"
 	"subtrack/internal/importexport"
+	"subtrack/internal/notification"
 	"subtrack/internal/payment"
 	"subtrack/internal/paymentmethod"
 	"subtrack/internal/platform/security"
@@ -66,6 +67,7 @@ func Mount(r chi.Router, pool *pgxpool.Pool, cfg Config, log *slog.Logger) {
 	paymentHandler := payment.NewHandler(payment.NewService(pool, subscriptionSvc, wsRepo), log)
 	analyticsHandler := analytics.NewHandler(analytics.NewService(pool), log)
 	importExportHandler := importexport.NewHandler(pool, log)
+	notificationHandler := notification.NewHandler(notification.NewService(pool), log)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		identityHandler.Routes(r)
@@ -82,6 +84,7 @@ func Mount(r chi.Router, pool *pgxpool.Pool, cfg Config, log *slog.Logger) {
 			paymentHandler.Routes(r)
 			analyticsHandler.Routes(r)
 			importExportHandler.Routes(r)
+			notificationHandler.Routes(r)
 		})
 	})
 }

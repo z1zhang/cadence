@@ -130,6 +130,16 @@ func (r *SQLCRepository) CreateRegistration(ctx context.Context, user User) (Use
 		}
 	}
 
+	// Default reminder rules (plan §4.8: 30/7/1/0 days before renewal).
+	for _, offset := range DefaultReminderOffsets {
+		if _, err := q.CreateReminderRule(ctx, generated.CreateReminderRuleParams{
+			WorkspaceID: database.PgUUID(workspaceID),
+			OffsetDays:  int32(offset),
+		}); err != nil {
+			return User{}, uuid.Nil, fmt.Errorf("seed reminder rule %dd: %w", offset, err)
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return User{}, uuid.Nil, fmt.Errorf("commit registration tx: %w", err)
 	}

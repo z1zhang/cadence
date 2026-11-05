@@ -157,6 +157,27 @@ func (q *Queries) CreateSubscription(ctx context.Context, arg CreateSubscription
 	return i, err
 }
 
+const expirePassedSubscriptions = `-- name: ExpirePassedSubscriptions :execrows
+UPDATE subscriptions
+SET status = 'expired', next_billing_date = NULL, updated_at = now()
+WHERE deleted_at IS NULL
+  AND status IN ('trial', 'active')
+  AND current_period_end IS NOT NULL
+  AND current_period_end < now()
+  AND (next_billing_date IS NULL OR next_billing_date <= now())
+`
+
+// Worker step 2: live subscriptions whose period ended and whose next
+// billing is not in the future (renewing ones were advanced first, so
+// this catches cancel-at-period-end and non-renewing rows).
+func (q *Queries) ExpirePassedSubscriptions(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, expirePassedSubscriptions)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getSubscription = `-- name: GetSubscription :one
 SELECT id, workspace_id, name, logo_url, website_url, management_url, description, category_id, payment_method_id, amount, currency, billing_interval, billing_unit, start_date, current_period_start, current_period_end, next_billing_date, trial_end, auto_renew, cancel_at_period_end, status, notes, deleted_at, created_at, updated_at, anchor_date
 FROM subscriptions
@@ -204,7 +225,8 @@ func (q *Queries) GetSubscription(ctx context.Context, arg GetSubscriptionParams
 
 const listActiveSubscriptionIDsDue = `-- name: ListActiveSubscriptionIDsDue :many
 SELECT id, workspace_id, next_billing_date, current_period_start, current_period_end,
-       billing_interval, billing_unit, status, auto_renew, cancel_at_period_end
+       anchor_date, billing_interval, billing_unit, status, auto_renew, cancel_at_period_end,
+       amount, currency
 FROM subscriptions
 WHERE deleted_at IS NULL
   AND status IN ('trial', 'active')
@@ -219,11 +241,14 @@ type ListActiveSubscriptionIDsDueRow struct {
 	NextBillingDate    pgtype.Timestamptz
 	CurrentPeriodStart pgtype.Timestamptz
 	CurrentPeriodEnd   pgtype.Timestamptz
+	AnchorDate         pgtype.Timestamptz
 	BillingInterval    int32
 	BillingUnit        string
 	Status             string
 	AutoRenew          bool
 	CancelAtPeriodEnd  bool
+	Amount             decimal.Decimal
+	Currency           string
 }
 
 func (q *Queries) ListActiveSubscriptionIDsDue(ctx context.Context, nextBillingDate pgtype.Timestamptz) ([]ListActiveSubscriptionIDsDueRow, error) {
@@ -241,11 +266,14 @@ func (q *Queries) ListActiveSubscriptionIDsDue(ctx context.Context, nextBillingD
 			&i.NextBillingDate,
 			&i.CurrentPeriodStart,
 			&i.CurrentPeriodEnd,
+			&i.AnchorDate,
 			&i.BillingInterval,
 			&i.BillingUnit,
 			&i.Status,
 			&i.AutoRenew,
 			&i.CancelAtPeriodEnd,
+			&i.Amount,
+			&i.Currency,
 		); err != nil {
 			return nil, err
 		}

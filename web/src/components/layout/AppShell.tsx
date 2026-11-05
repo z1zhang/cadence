@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
+  BellRingIcon,
   ChevronsLeftIcon,
   CreditCardIcon,
   LayoutDashboardIcon,
@@ -18,6 +19,7 @@ import {
 
 import { useAuth } from "@/auth";
 import { useTheme } from "@/app/theme";
+import { NotificationBell } from "@/components/feedback/NotificationBell";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -36,6 +38,7 @@ const navItems = [
   { to: "/categories", icon: TagsIcon, key: "categories" },
   { to: "/payment-methods", icon: WalletIcon, key: "paymentMethods" },
   { to: "/settings/currency", icon: SettingsIcon, key: "settings" },
+  { to: "/settings/reminders", icon: BellRingIcon, key: "reminders" },
 ];
 
 function currentTitle(pathname: string): string {
@@ -82,6 +85,7 @@ function TopbarActions() {
 
   return (
     <div className="ml-auto flex items-center gap-1">
+      <NotificationBell />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon-sm" aria-label={t("language.label")}>

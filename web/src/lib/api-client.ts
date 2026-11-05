@@ -60,3 +60,9 @@ export type AvailableCurrency =
 
 export type Payment =
   NonNullable<paths["/payments"]["get"]["responses"][200]["content"]["application/json"]["payments"]>[number];
+
+export type Notification =
+  NonNullable<paths["/notifications"]["get"]["responses"][200]["content"]["application/json"]["notifications"]>[number];
+
+export type ReminderRule =
+  NonNullable<paths["/reminder-rules"]["get"]["responses"][200]["content"]["application/json"]["reminder_rules"]>[number];

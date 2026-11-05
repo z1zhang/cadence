@@ -88,10 +88,23 @@ WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL;
 
 -- name: ListActiveSubscriptionIDsDue :many
 SELECT id, workspace_id, next_billing_date, current_period_start, current_period_end,
-       billing_interval, billing_unit, status, auto_renew, cancel_at_period_end
+       anchor_date, billing_interval, billing_unit, status, auto_renew, cancel_at_period_end,
+       amount, currency
 FROM subscriptions
 WHERE deleted_at IS NULL
   AND status IN ('trial', 'active')
   AND next_billing_date IS NOT NULL
   AND next_billing_date <= $1
 ORDER BY next_billing_date;
+
+-- name: ExpirePassedSubscriptions :execrows
+-- Worker step 2: live subscriptions whose period ended and whose next
+-- billing is not in the future (renewing ones were advanced first, so
+-- this catches cancel-at-period-end and non-renewing rows).
+UPDATE subscriptions
+SET status = 'expired', next_billing_date = NULL, updated_at = now()
+WHERE deleted_at IS NULL
+  AND status IN ('trial', 'active')
+  AND current_period_end IS NOT NULL
+  AND current_period_end < now()
+  AND (next_billing_date IS NULL OR next_billing_date <= now());

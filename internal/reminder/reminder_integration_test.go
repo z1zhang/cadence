@@ -1,0 +1,181 @@
+//go:build integration
+
+package reminder_test
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"subtrack/internal/reminder"
+	"subtrack/internal/testsupport"
+)
+
+func date(daysFromNow int) string {
+	return time.Now().UTC().AddDate(0, 0, daysFromNow).Format("2006-01-02")
+}
+
+func monthDate(monthsAgo, daysForward int) string {
+	return time.Now().UTC().AddDate(0, -monthsAgo, daysForward).Format("2006-01-02")
+}
+
+func createSub(t *testing.T, c *testsupport.Client, s *testsupport.Server, start string) string {
+	t.Helper()
+	status, body := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Reminder Test", "amount": "15.00", "currency": "USD",
+		"billing_interval": 1, "billing_unit": "month", "start_date": start,
+	}, nil)
+	require.Equal(t, 201, status, "create failed: %v", body)
+	return body["subscription"].(map[string]any)["id"].(string)
+}
+
+// TestReminderTickAdvanceAndIdempotency: a subscription whose next
+// billing date is in the past advances exactly one cycle per overdue
+// state, and a second tick is a no-op.
+func TestReminderTickAdvanceAndIdempotency(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	ctx := context.Background()
+
+	// Started 2 months ago: period end (and next billing) is 1 month
+	// in the past -> due.
+	subID := createSub(t, c, s, monthDate(2, 0))
+
+	advanced, _, _, err := reminder.Tick(ctx, s.Pool)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, advanced, 1)
+
+	status, body := c.Do("GET", s.URL+"/api/v1/subscriptions/"+subID, nil, nil)
+	require.Equal(t, 200, status, "body: %v", body)
+	sub := body["subscription"].(map[string]any)
+	next, err := time.Parse(time.RFC3339, sub["next_billing_date"].(string))
+	require.NoError(t, err)
+	require.True(t, next.After(time.Now().UTC().Add(-24*time.Hour)),
+		"next billing must be in the future after advancing, got %v", next)
+	require.Equal(t, "active", sub["status"])
+
+	// Second tick: nothing left to advance.
+	advanced, _, _, err = reminder.Tick(ctx, s.Pool)
+	require.NoError(t, err)
+	require.Equal(t, 0, advanced)
+}
+
+// TestReminderTickExpiresCancelled: a cancelled subscription does not
+// advance — its passed period parks it in expired.
+func TestReminderTickExpiresCancelled(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	ctx := context.Background()
+
+	subID := createSub(t, c, s, monthDate(2, 0))
+	status, body := c.Do("POST", s.URL+"/api/v1/subscriptions/"+subID+"/cancel", nil, nil)
+	require.Equal(t, 200, status, "cancel failed: %v", body)
+
+	_, expired, _, err := reminder.Tick(ctx, s.Pool)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, expired, 1)
+
+	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions/"+subID, nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, "expired", body["subscription"].(map[string]any)["status"])
+}
+
+// TestReminderNotificationsAndReadFlow covers the full notification
+// pipeline: set-based creation on tick, idempotency, list with unread
+// count, single read, read-all, and rule toggling.
+func TestReminderNotificationsAndReadFlow(t *testing.T) {
+	s := testsupport.NewServer(t)
+	alice, _ := testsupport.RegisterUser(t, s)
+	bob, _ := testsupport.RegisterUser(t, s)
+	ctx := context.Background()
+
+	// Period ends in 3 days: matches the 30-day and 7-day rules.
+	createSub(t, alice, s, monthDate(1, 3))
+
+	_, _, notified, err := reminder.Tick(ctx, s.Pool)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, notified, 2)
+
+	// Idempotent: a second tick creates nothing.
+	_, _, notified, err = reminder.Tick(ctx, s.Pool)
+	require.NoError(t, err)
+	require.Equal(t, 0, notified)
+
+	status, body := alice.Do("GET", s.URL+"/api/v1/notifications", nil, nil)
+	require.Equal(t, 200, status, "body: %v", body)
+	ns := body["notifications"].([]any)
+	require.Len(t, ns, 2, "expected 30d + 7d reminders, got: %v", ns)
+	require.EqualValues(t, 2, body["unread"])
+
+	// Bob sees none of Alice's notifications.
+	status, body = bob.Do("GET", s.URL+"/api/v1/notifications", nil, nil)
+	require.Equal(t, 200, status)
+	require.Empty(t, body["notifications"])
+	require.EqualValues(t, 0, body["unread"])
+
+	// Single read.
+	first := ns[0].(map[string]any)
+	status, body = alice.Do("POST", s.URL+"/api/v1/notifications/"+first["id"].(string)+"/read", nil, nil)
+	require.Equal(t, 200, status, "body: %v", body)
+	status, body = alice.Do("GET", s.URL+"/api/v1/notifications", nil, nil)
+	require.EqualValues(t, 1, body["unread"])
+
+	// Read all.
+	status, body = alice.Do("POST", s.URL+"/api/v1/notifications/read-all", nil, nil)
+	require.Equal(t, 200, status, "body: %v", body)
+	status, body = alice.Do("GET", s.URL+"/api/v1/notifications", nil, nil)
+	require.EqualValues(t, 0, body["unread"])
+
+	// Rules: defaults present, toggle works.
+	status, body = alice.Do("GET", s.URL+"/api/v1/reminder-rules", nil, nil)
+	require.Equal(t, 200, status, "body: %v", body)
+	rules := body["reminder_rules"].([]any)
+	require.Len(t, rules, 4)
+	sevenDay := findRule(t, rules, 7)
+	status, body = alice.Do("PATCH", s.URL+"/api/v1/reminder-rules/"+sevenDay, map[string]any{"enabled": false}, nil)
+	require.Equal(t, 200, status, "body: %v", body)
+
+	// Disabling the 7-day rule: no new notification for a fresh
+	// 3-day-out period of a second subscription (only the 30-day one).
+	createSub(t, alice, s, monthDate(1, 3))
+	_, _, notified, err = reminder.Tick(ctx, s.Pool)
+	require.NoError(t, err)
+	require.Equal(t, 1, notified)
+
+	// Bob cannot toggle Alice's rules.
+	status, body = bob.Do("PATCH", s.URL+"/api/v1/reminder-rules/"+sevenDay, map[string]any{"enabled": true}, nil)
+	require.Equal(t, 404, status, "cross-workspace rule toggle: %v", body)
+}
+
+func findRule(t *testing.T, rules []any, offset int) string {
+	t.Helper()
+	for _, raw := range rules {
+		r := raw.(map[string]any)
+		if r["offset_days"].(float64) == float64(offset) {
+			return r["id"].(string)
+		}
+	}
+	t.Fatalf("rule with offset %d not found in %v", offset, rules)
+	return ""
+}
+
+// TestReminderRegistrationSeedsRules: new workspaces get the four
+// default rules.
+func TestReminderRegistrationSeedsRules(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+
+	status, body := c.Do("GET", s.URL+"/api/v1/reminder-rules", nil, nil)
+	require.Equal(t, 200, status, fmt.Sprintf("body: %v", body))
+	rules := body["reminder_rules"].([]any)
+	offsets := map[float64]bool{}
+	for _, raw := range rules {
+		offsets[raw.(map[string]any)["offset_days"].(float64)] = true
+	}
+	for _, want := range []float64{30, 7, 1, 0} {
+		require.True(t, offsets[want], "missing default rule offset %v", want)
+	}
+}

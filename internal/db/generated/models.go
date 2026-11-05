@@ -23,6 +23,18 @@ type Category struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type NotificationLog struct {
+	ID             pgtype.UUID
+	WorkspaceID    pgtype.UUID
+	SubscriptionID pgtype.UUID
+	PeriodEnd      pgtype.Timestamptz
+	RuleOffsetDays int32
+	Amount         decimal.Decimal
+	Currency       string
+	CreatedAt      pgtype.Timestamptz
+	ReadAt         pgtype.Timestamptz
+}
+
 type PaymentMethod struct {
 	ID          pgtype.UUID
 	WorkspaceID pgtype.UUID
@@ -55,6 +67,15 @@ type PaymentRecord struct {
 	VoidedAt           pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
+}
+
+type ReminderRule struct {
+	ID          pgtype.UUID
+	WorkspaceID pgtype.UUID
+	OffsetDays  int32
+	Enabled     bool
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type Session struct {

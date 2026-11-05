@@ -57,6 +57,10 @@ var defaultCategories = []DefaultCategory{
 	{Name: "Other", Icon: "circle"},
 }
 
+// DefaultReminderOffsets seeds every new workspace (plan §4.8: lead
+// days before a renewal).
+var DefaultReminderOffsets = []int{30, 7, 1, 0}
+
 // DefaultPaymentMethod seeds every new workspace (plan §4.6).
 type DefaultPaymentMethod struct {
 	Name        string
