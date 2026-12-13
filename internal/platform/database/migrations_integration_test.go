@@ -50,7 +50,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	defer maint.Close(ctx)
 
 	// 2. Create a scratch database.
-	scratchName := fmt.Sprintf("subtrack_test_%d", time.Now().UnixNano())
+	scratchName := fmt.Sprintf("cadence_test_%d", time.Now().UnixNano())
 	_, err = maint.Exec(ctx, "CREATE DATABASE "+scratchName)
 	require.NoError(t, err)
 	t.Cleanup(func() {

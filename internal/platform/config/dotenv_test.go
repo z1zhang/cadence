@@ -11,9 +11,9 @@ func TestDotEnvLoadingAndPrecedence(t *testing.T) {
 	path := filepath.Join(dir, ".env")
 	if err := os.WriteFile(path, []byte(
 		"# comment\n"+
-			"SUBTRACK_HTTP_ADDR=:9999\n"+
-			"SUBTRACK_LOG_LEVEL=debug\n"+
-			"SUBTRACK_DATABASE_URL=postgres://from-dotenv:pw@host:5432/db\n"+
+			"CADENCE_HTTP_ADDR=:9999\n"+
+			"CADENCE_LOG_LEVEL=debug\n"+
+			"CADENCE_DATABASE_URL=postgres://from-dotenv:pw@host:5432/db\n"+
 			"QUOTED='value with spaces'\n"+
 			"INLINE=value # trailing comment\n"+
 			"NO_EQUALS_LINE\n"), 0o600); err != nil {
@@ -25,20 +25,20 @@ func TestDotEnvLoadingAndPrecedence(t *testing.T) {
 	// package stay isolated.
 	t.Cleanup(func() {
 		for _, k := range []string{
-			"SUBTRACK_HTTP_ADDR", "SUBTRACK_LOG_LEVEL",
-			"SUBTRACK_DATABASE_URL", "QUOTED", "INLINE",
+			"CADENCE_HTTP_ADDR", "CADENCE_LOG_LEVEL",
+			"CADENCE_DATABASE_URL", "QUOTED", "INLINE",
 		} {
 			_ = os.Unsetenv(k)
 		}
 	})
 
 	t.Run("variables are exported", func(t *testing.T) {
-		t.Setenv("SUBTRACK_LOG_FORMAT", "prod") // pre-set, must survive
+		t.Setenv("CADENCE_LOG_FORMAT", "prod") // pre-set, must survive
 
 		applyDotEnvFile(path)
 
-		if got := os.Getenv("SUBTRACK_HTTP_ADDR"); got != ":9999" {
-			t.Errorf("SUBTRACK_HTTP_ADDR = %q, want :9999", got)
+		if got := os.Getenv("CADENCE_HTTP_ADDR"); got != ":9999" {
+			t.Errorf("CADENCE_HTTP_ADDR = %q, want :9999", got)
 		}
 		if got := os.Getenv("QUOTED"); got != "value with spaces" {
 			t.Errorf("QUOTED = %q", got)
@@ -49,12 +49,12 @@ func TestDotEnvLoadingAndPrecedence(t *testing.T) {
 	})
 
 	t.Run("real env beats .env", func(t *testing.T) {
-		t.Setenv("SUBTRACK_DATABASE_URL", "postgres://from-env@h/db")
+		t.Setenv("CADENCE_DATABASE_URL", "postgres://from-env@h/db")
 
 		applyDotEnvFile(path)
 
-		if got := os.Getenv("SUBTRACK_DATABASE_URL"); got != "postgres://from-env@h/db" {
-			t.Errorf("SUBTRACK_DATABASE_URL = %q, want the env value", got)
+		if got := os.Getenv("CADENCE_DATABASE_URL"); got != "postgres://from-env@h/db" {
+			t.Errorf("CADENCE_DATABASE_URL = %q, want the env value", got)
 		}
 	})
 
@@ -70,7 +70,7 @@ func TestLoadUsesDotEnvFile(t *testing.T) {
 	// the repo root file via the parent lookup.
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(
-		"SUBTRACK_HTTP_ADDR=:7777\n"), 0o600); err != nil {
+		"CADENCE_HTTP_ADDR=:7777\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	old, _ := os.Getwd()

@@ -2,10 +2,10 @@
 // the development PostgreSQL server. Run once:
 //
 //	ADMIN_DATABASE_URL=postgres://postgres:<pw>@192.168.1.202:5432/postgres \
-//	SUBTRACK_DB_PASSWORD=<random> go run ./scripts/bootstrap
+//	CADENCE_DB_PASSWORD=<random> go run ./scripts/bootstrap
 //
 // It is idempotent: the role and database are created only when missing,
-// and the role password is reset to SUBTRACK_DB_PASSWORD on every run so
+// and the role password is reset to CADENCE_DB_PASSWORD on every run so
 // .env stays authoritative.
 package main
 
@@ -60,11 +60,11 @@ func main() {
 		fail(fmt.Errorf("check database: %w", err))
 	}
 	if !dbExists {
-		if err := run(ctx, conn, "create database", "CREATE DATABASE cadence OWNER subtrack"); err != nil {
+		if err := run(ctx, conn, "create database", "CREATE DATABASE cadence OWNER cadence"); err != nil {
 			fail(err)
 		}
 	}
-	if err := run(ctx, conn, "grant privileges", "GRANT ALL PRIVILEGES ON DATABASE cadence TO subtrack"); err != nil {
+	if err := run(ctx, conn, "grant privileges", "GRANT ALL PRIVILEGES ON DATABASE cadence TO cadence"); err != nil {
 		fail(err)
 	}
 	// CREATEDB lets the integration tests create ephemeral scratch

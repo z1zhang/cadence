@@ -43,7 +43,7 @@ type Server struct {
 	Cleanup func()
 }
 
-// NewServer builds the application against SUBTRACK_DATABASE_URL.
+// NewServer builds the application against CADENCE_DATABASE_URL.
 func NewServer(t *testing.T) *Server {
 	t.Helper()
 

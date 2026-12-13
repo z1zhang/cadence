@@ -2,7 +2,7 @@
 
 // Auth integration tests run against a REAL PostgreSQL instance.
 //
-//	SUBTRACK_DATABASE_URL=postgres://cadence:<pw>@192.168.1.202:5432/cadence?sslmode=disable
+//	CADENCE_DATABASE_URL=postgres://cadence:<pw>@192.168.1.202:5432/cadence?sslmode=disable
 //	go test -tags=integration ./internal/identity/
 //
 // They cover the registration -> login -> session -> logout flow,
