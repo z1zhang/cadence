@@ -14,6 +14,7 @@ import (
 // directories, so `go run ./cmd/api` works from the repo root while
 // GoLand run configs (whose working dir may be cmd/api) also find it.
 func loadDotEnv() {
+	//nolint:modernize // ContainsFunc would hide the early exit and the env mutation.
 	for _, candidate := range []string{".env", "../.env", "../../.env"} {
 		if applyDotEnvFile(candidate) {
 			return

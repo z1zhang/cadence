@@ -1,0 +1,2 @@
+-- Irreversible data repair: the pre-split deleted_at values were not
+-- recorded, so there is nothing to restore on the way down.

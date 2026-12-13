@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/testsupport"
+	"cadence/internal/testsupport"
 )
 
 // TestCurrencyConfigSet covers the configured-currency set: add,

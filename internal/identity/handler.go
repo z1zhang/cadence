@@ -7,9 +7,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/platform/security"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/platform/security"
+	pkgerrors "cadence/pkg/errors"
 )
 
 // HandlerConfig carries cookie settings for login/logout responses.
@@ -80,7 +80,7 @@ func toUserDTO(u User) UserDTO {
 		ID:          u.ID.String(),
 		Email:       u.Email,
 		DisplayName: u.DisplayName,
-		CreatedAt:   u.CreatedAt.Format(time.RFC3339),
+		CreatedAt:   u.CreatedAt.UTC().Format(time.RFC3339),
 	}
 }
 

@@ -3,18 +3,20 @@ import { format } from "date-fns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { PencilIcon, PlusIcon, ReceiptTextIcon, RotateCcwIcon, TrashIcon } from "lucide-react";
+import { useSearchParams } from "react-router";
+import { PencilIcon, PlusIcon, ReceiptTextIcon, RotateCcwIcon, TrashIcon, XIcon } from "lucide-react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { api, errorText, type Payment, type PaymentMethod, type Subscription } from "@/lib/api-client";
+import { api, errorText, type Payment, type Subscription } from "@/lib/api-client";
 import { usePagination } from "@/hooks/use-pagination";
-import { useExchangeRates, useWorkspace } from "@/lib/currency";
+import { useWorkspace } from "@/lib/currency";
 import { CurrencySelect } from "@/components/data-display/CurrencySelect";
 import { MoneyDisplay } from "@/components/data-display/money";
 import { Pagination } from "@/components/data-display/Pagination";
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -61,13 +63,11 @@ function ChargeDialog({
   open,
   onOpenChange,
   subscriptions,
-  methods,
   base,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   subscriptions: Subscription[];
-  methods: PaymentMethod[];
   base?: string;
 }) {
   const { t } = useTranslation();
@@ -75,16 +75,37 @@ function ChargeDialog({
 
   const schema = useMemo(
     () =>
-      z.object({
-        subscription_id: z.string().optional(),
-        amount: z.string().regex(/^\d+(\.\d+)?$/, t("errors.amountFormat")),
-        currency: z.string().length(3, t("errors.currencyInvalid")),
-        exchange_rate: z.string().optional(),
-        paid_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t("errors.dateFormat")),
-        payment_method_id: z.string().optional(),
-        notes: z.string().optional(),
-      }),
-    [t],
+      z
+        .object({
+          subscription_id: z.string().optional(),
+          amount: z.string().regex(/^\d+(\.\d+)?$/, t("errors.amountFormat")),
+          currency: z.string().length(3, t("errors.currencyInvalid")),
+          exchange_rate: z.string().optional(),
+          paid_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t("errors.dateFormat")),
+          notes: z.string().optional(),
+        })
+        // A foreign-currency charge needs the rate the backend will freeze
+        // into the snapshot; the form says "required", so it must enforce it.
+        .superRefine((values, ctx) => {
+          if (!base || !values.currency || values.currency === base) return;
+          const raw = (values.exchange_rate ?? "").trim();
+          if (raw === "") {
+            ctx.addIssue({
+              code: "custom",
+              path: ["exchange_rate"],
+              message: t("errors.required"),
+            });
+            return;
+          }
+          if (!/^\d+(\.\d+)?$/.test(raw) || Number(raw) <= 0) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["exchange_rate"],
+              message: t("errors.rateFormat"),
+            });
+          }
+        }),
+    [t, base],
   );
   type ChargeForm = z.infer<typeof schema>;
 
@@ -105,16 +126,34 @@ function ChargeDialog({
   });
 
   const currency = watch("currency");
+  const paidAt = watch("paid_at");
   const needsRate = !!base && !!currency && currency !== base;
 
-  // Prefill the latest recorded rate for the chosen currency; the user
-  // can always override (the explicit value wins server-side).
-  const ratesQuery = useExchangeRates();
+  // Prefill with the rate that was in force on the payment date, not
+  // today's — backfilled history would otherwise freeze the wrong value.
+  const rateQuery = useQuery({
+    queryKey: ["rate-as-of", currency, paidAt],
+    enabled: needsRate && /^\d{4}-\d{2}-\d{2}$/.test(paidAt ?? ""),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/exchange-rates/rate", {
+        params: { query: { quote: currency, on: paidAt } },
+      });
+      if (response.status === 404) return null;
+      if (error) throw error;
+      return data;
+    },
+  });
+
   useEffect(() => {
     if (!needsRate) return;
-    const rate = (ratesQuery.data?.rates ?? []).find((r) => r.quote_currency === currency);
-    if (rate) setValue("exchange_rate", rate.rate);
-  }, [currency, needsRate, ratesQuery.data, setValue]);
+    if (rateQuery.data?.rate) {
+      setValue("exchange_rate", rateQuery.data.rate.rate);
+    } else if (rateQuery.isSuccess) {
+      // No rate on or before that date: let the user type the historical
+      // one instead of silently using today's.
+      setValue("exchange_rate", "");
+    }
+  }, [needsRate, rateQuery.data, rateQuery.isSuccess, setValue]);
 
   const create = useMutation({
     mutationFn: async (values: ChargeForm) => {
@@ -123,7 +162,6 @@ function ChargeDialog({
         currency: string;
         paid_at: string;
         subscription_id?: string;
-        payment_method_id?: string;
         notes?: string;
         exchange_rate?: string;
       } = {
@@ -132,7 +170,6 @@ function ChargeDialog({
         paid_at: values.paid_at,
       };
       if (values.subscription_id) body.subscription_id = values.subscription_id;
-      if (values.payment_method_id) body.payment_method_id = values.payment_method_id;
       if (values.notes) body.notes = values.notes;
       if (needsRate && values.exchange_rate) body.exchange_rate = values.exchange_rate;
       const { data, error } = await api.POST("/payments", { body });
@@ -169,7 +206,7 @@ function ChargeDialog({
               name="subscription_id"
               render={({ field }) => (
                 <Select
-                  value={field.value || undefined}
+                  value={field.value ?? ""}
                   onValueChange={field.onChange}
                 >
                   <SelectTrigger>
@@ -229,7 +266,11 @@ function ChargeDialog({
                 {...register("exchange_rate")}
               />
               <p className="text-muted-foreground text-xs">
-                {t("payments.exchangeRateHint")}
+                {rateQuery.data?.rate
+                  ? t("payments.rateFromHistory", { date: rateQuery.data.rate.rate_date })
+                  : rateQuery.isSuccess
+                    ? t("payments.rateMissing")
+                    : t("payments.exchangeRateHint")}
               </p>
               {err(errors.exchange_rate?.message)}
             </div>
@@ -253,30 +294,7 @@ function ChargeDialog({
               />
               {err(errors.paid_at?.message)}
             </div>
-            <div className="flex flex-col gap-2">
-              <Label>{t("payments.method")}</Label>
-              <Controller
-                control={control}
-                name="payment_method_id"
-                render={({ field }) => (
-                  <Select
-                    value={field.value || undefined}
-                    onValueChange={field.onChange}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder={t("payments.noMethod")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {methods.map((m) => (
-                        <SelectItem key={m.id} value={m.id}>
-                          {m.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
+
           </div>
 
           <div className="flex flex-col gap-2">
@@ -384,13 +402,21 @@ function RefundDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="refund-amount">{t("payments.amount")}</Label>
-              <Input
-                id="refund-amount"
-                inputMode="decimal"
-                placeholder={t("payments.amountPlaceholder")}
-                aria-invalid={!!errors.amount}
-                {...register("amount")}
-              />
+              {/* The refund inherits the charge's currency; show it so the
+                  amount is never ambiguous. */}
+              <div className="relative">
+                <Input
+                  id="refund-amount"
+                  inputMode="decimal"
+                  placeholder={t("payments.amountPlaceholder")}
+                  className="pr-14"
+                  aria-invalid={!!errors.amount}
+                  {...register("amount")}
+                />
+                <span className="text-muted-foreground pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-medium">
+                  {charge?.currency}
+                </span>
+              </div>
               {err(errors.amount?.message)}
             </div>
             <div className="flex flex-col gap-2">
@@ -434,11 +460,9 @@ function RefundDialog({
 // core is immutable — void and re-record to fix amounts).
 function EditDialog({
   payment,
-  methods,
   onOpenChange,
 }: {
   payment: Payment | null;
-  methods: PaymentMethod[];
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -449,7 +473,6 @@ function EditDialog({
       z.object({
         notes: z.string().optional(),
         transaction_id: z.string().optional(),
-        payment_method_id: z.string().optional(),
       }),
     [],
   );
@@ -458,7 +481,6 @@ function EditDialog({
   const {
     register,
     handleSubmit,
-    control,
     reset,
   } = useForm<EditForm>({ resolver: zodResolver(schema) });
 
@@ -467,7 +489,6 @@ function EditDialog({
       reset({
         notes: payment.notes || undefined,
         transaction_id: payment.transaction_id || undefined,
-        payment_method_id: payment.payment_method_id ?? undefined,
       });
     }
   }, [payment, reset]);
@@ -477,7 +498,6 @@ function EditDialog({
       const body: Record<string, unknown> = {};
       if (values.notes !== undefined) body.notes = values.notes;
       if (values.transaction_id !== undefined) body.transaction_id = values.transaction_id;
-      if (values.payment_method_id !== undefined) body.payment_method_id = values.payment_method_id;
       const { error } = await api.PATCH("/payments/{id}", {
         params: { path: { id: payment!.id } },
         body,
@@ -503,30 +523,7 @@ function EditDialog({
           className="flex flex-col gap-4"
           onSubmit={(e) => void handleSubmit((v) => update.mutate(v))(e)}
         >
-          <div className="flex flex-col gap-2">
-            <Label>{t("payments.method")}</Label>
-            <Controller
-              control={control}
-              name="payment_method_id"
-              render={({ field }) => (
-                <Select
-                  value={field.value || undefined}
-                  onValueChange={field.onChange}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder={t("payments.noMethod")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {methods.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </div>
+
           <div className="flex flex-col gap-2">
             <Label htmlFor="edit-txn">{t("payments.transactionId")}</Label>
             <Input id="edit-txn" {...register("transaction_id")} />
@@ -555,6 +552,9 @@ export function PaymentsPage() {
   const { t } = useTranslation();
   const { page, pageSize, setPage, setPageSize } = usePagination();
   const [recordType, setRecordType] = useState<string>("");
+  const [params, setParams] = useSearchParams();
+  // Deep link from the subscription detail dialog: ?subscription=<id>.
+  const subscriptionFilter = params.get("subscription");
   const [chargeOpen, setChargeOpen] = useState(false);
   const [refundTarget, setRefundTarget] = useState<Payment | null>(null);
   const [voidTarget, setVoidTarget] = useState<Payment | null>(null);
@@ -564,7 +564,7 @@ export function PaymentsPage() {
   const base = ws?.workspace.base_currency;
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["payments", page, pageSize, recordType],
+    queryKey: ["payments", page, pageSize, recordType, subscriptionFilter],
     queryFn: async () => {
       const { data, error } = await api.GET("/payments", {
         params: {
@@ -572,6 +572,7 @@ export function PaymentsPage() {
             page,
             page_size: pageSize,
             ...(recordType ? { record_type: recordType as "charge" | "refund" } : {}),
+            ...(subscriptionFilter ? { subscription_id: subscriptionFilter } : {}),
           },
         },
       });
@@ -596,15 +597,6 @@ export function PaymentsPage() {
     () => new Map(subs.map((s) => [s.id, s.name])),
     [subs],
   );
-
-  const methodsQuery = useQuery({
-    queryKey: ["payment-methods"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/payment-methods");
-      if (error) throw error;
-      return data as NonNullable<typeof data>;
-    },
-  });
 
   const queryClient = useQueryClient();
 
@@ -643,7 +635,27 @@ export function PaymentsPage() {
         }
       />
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {subscriptionFilter ? (
+          <Badge variant="muted" className="gap-1.5 py-1">
+            {t("payments.filteredBySubscription", {
+              name: subName.get(subscriptionFilter) ?? t("payments.unknownSubscription"),
+            })}
+            <button
+              type="button"
+              aria-label={t("payments.clearFilter")}
+              className="hover:text-foreground"
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                next.delete("subscription");
+                setParams(next, { replace: true });
+                setPage(1);
+              }}
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </Badge>
+        ) : null}
         <Select value={recordType || "all"} onValueChange={(v) => { setPage(1); setRecordType(v === "all" ? "" : v); }}>
           <SelectTrigger className="w-40" aria-label={t("payments.type")}>
             <SelectValue />
@@ -717,36 +729,48 @@ export function PaymentsPage() {
                     </TableCell>
                     <TableActionCell corner={i === payments.length - 1 ? "br" : undefined}>
                       <div className="flex justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("payments.edit")}
-                          title={t("payments.edit")}
-                          onClick={() => setEditTarget(p)}
-                        >
-                          <PencilIcon className="size-4" />
-                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={t("payments.edit")}
+                              onClick={() => setEditTarget(p)}
+                            >
+                              <PencilIcon className="size-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t("payments.edit")}</TooltipContent>
+                        </Tooltip>
                         {!refund && (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={t("payments.newRefund")}
-                            title={t("payments.newRefund")}
-                            onClick={() => setRefundTarget(p)}
-                          >
-                            <RotateCcwIcon className="size-4" />
-                          </Button>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t("payments.newRefund")}
+                                onClick={() => setRefundTarget(p)}
+                              >
+                                <RotateCcwIcon className="size-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("payments.newRefund")}</TooltipContent>
+                          </Tooltip>
                         )}
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("payments.void")}
-                          title={t("payments.void")}
-                          disabled={voidPayment.isPending}
-                          onClick={() => setVoidTarget(p)}
-                        >
-                          <TrashIcon className="text-destructive size-4" />
-                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={t("payments.void")}
+                              disabled={voidPayment.isPending}
+                              onClick={() => setVoidTarget(p)}
+                            >
+                              <TrashIcon className="text-destructive size-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t("payments.void")}</TooltipContent>
+                        </Tooltip>
                       </div>
                     </TableActionCell>
                   </TableRow>
@@ -774,7 +798,6 @@ export function PaymentsPage() {
         open={chargeOpen}
         onOpenChange={setChargeOpen}
         subscriptions={subs}
-        methods={methodsQuery.data?.payment_methods ?? []}
         base={base}
       />
 
@@ -782,7 +805,6 @@ export function PaymentsPage() {
 
       <EditDialog
         payment={editTarget}
-        methods={methodsQuery.data?.payment_methods ?? []}
         onOpenChange={(open) => !open && setEditTarget(null)}
       />
 

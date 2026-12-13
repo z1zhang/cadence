@@ -31,3 +31,13 @@ Thumbs.db
 /data/
 *.sql.gz
 *.dump
+
+# Docs: only README.md is published. Everything below stays local.
+/docs/
+/CLAUDE.md
+/HANDOFF.md
+/frontend-design-blueprint.md
+/Cadence-Development-Plan.md
+/SubTrack-Development-Plan.md
+/.claude/
+/.mcp.json

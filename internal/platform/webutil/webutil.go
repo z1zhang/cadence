@@ -14,8 +14,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"gorm.io/gorm"
 
-	pkgerrors "subtrack/pkg/errors"
+	pkgerrors "cadence/pkg/errors"
 )
 
 // Field builds a validation error for one field.
@@ -24,19 +25,32 @@ func Field(name, msg string) error {
 }
 
 // MapDBError converts persistence-layer errors into the unified error
-// model: pgx.ErrNoRows -> 404, unique violation -> 409 (caller decides
-// the conflict message), FK violation -> 400.
+// model: no rows -> 404, unique violation -> 409 (caller decides the
+// conflict message), FK violation -> 400. Both GORM's translated
+// sentinels and raw pgx/pgconn errors are accepted so the helper works
+// for ORM calls and hand-written SQL alike.
 func MapDBError(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, pgx.ErrNoRows) {
 		return pkgerrors.ErrNotFound
 	}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return pkgerrors.ErrConflict
+	}
+	if errors.Is(err, gorm.ErrForeignKeyViolated) {
+		return Field("reference", "references a record that does not exist in this workspace")
+	}
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pgErr.Code {
 		case "23505":
 			return pkgerrors.ErrConflict
 		case "23503":
 			return Field("reference", "references a record that does not exist in this workspace")
+		case "23502":
+			// A NOT NULL violation reachable from an API call is a
+			// conflict with existing data (e.g. a cascading SET NULL
+			// wiping a required column), never a server bug worth a 500.
+			return pkgerrors.ErrConflict.WithDetails(
+				pkgerrors.Field("reference", "conflicts with existing records in this workspace"))
 		}
 	}
 	return err
@@ -45,8 +59,11 @@ func MapDBError(err error) error {
 // IsUniqueViolation reports whether err is a Postgres unique violation,
 // for callers that map it to a field-specific conflict message.
 func IsUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return true
+	}
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "23505"
 }
 
 // UUIDParam parses a UUID path parameter.
@@ -60,7 +77,7 @@ func UUIDParam(r *http.Request, name string) (uuid.UUID, error) {
 
 // ParseDate accepts "YYYY-MM-DD" or RFC 3339.
 func ParseDate(raw string) (time.Time, error) {
-	if t, err := time.Parse("2006-01-02", raw); err == nil {
+	if t, err := time.Parse(time.DateOnly, raw); err == nil {
 		return t, nil
 	}
 	if t, err := time.Parse(time.RFC3339, raw); err == nil {

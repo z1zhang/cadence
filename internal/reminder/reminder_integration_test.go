@@ -3,15 +3,14 @@
 package reminder_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/reminder"
-	"subtrack/internal/testsupport"
+	"cadence/internal/reminder"
+	"cadence/internal/testsupport"
 )
 
 func date(daysFromNow int) string {
@@ -38,13 +37,13 @@ func createSub(t *testing.T, c *testsupport.Client, s *testsupport.Server, start
 func TestReminderTickAdvanceAndIdempotency(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Started 2 months ago: period end (and next billing) is 1 month
 	// in the past -> due.
 	subID := createSub(t, c, s, monthDate(2, 0))
 
-	advanced, _, _, err := reminder.Tick(ctx, s.Pool)
+	advanced, _, _, err := reminder.Tick(ctx, s.DB)
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, advanced, 1)
 
@@ -60,7 +59,7 @@ func TestReminderTickAdvanceAndIdempotency(t *testing.T) {
 	// Second tick: global counts may include other workspaces' data in
 	// the shared dev DB — what must hold is that OUR subscription did
 	// not move again.
-	_, _, _, err = reminder.Tick(ctx, s.Pool)
+	_, _, _, err = reminder.Tick(ctx, s.DB)
 	require.NoError(t, err)
 	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions/"+subID, nil, nil)
 	require.Equal(t, 200, status)
@@ -72,13 +71,13 @@ func TestReminderTickAdvanceAndIdempotency(t *testing.T) {
 func TestReminderTickExpiresCancelled(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	subID := createSub(t, c, s, monthDate(2, 0))
 	status, body := c.Do("POST", s.URL+"/api/v1/subscriptions/"+subID+"/cancel", nil, nil)
 	require.Equal(t, 200, status, "cancel failed: %v", body)
 
-	_, expired, _, err := reminder.Tick(ctx, s.Pool)
+	_, expired, _, err := reminder.Tick(ctx, s.DB)
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, expired, 1)
 
@@ -94,18 +93,18 @@ func TestReminderNotificationsAndReadFlow(t *testing.T) {
 	s := testsupport.NewServer(t)
 	alice, _ := testsupport.RegisterUser(t, s)
 	bob, _ := testsupport.RegisterUser(t, s)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Period ends in 3 days: matches the 30-day and 7-day rules.
 	createSub(t, alice, s, monthDate(1, 3))
 
-	_, _, notified, err := reminder.Tick(ctx, s.Pool)
+	_, _, notified, err := reminder.Tick(ctx, s.DB)
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, notified, 2)
 
 	// Idempotent: a second tick adds nothing FOR THIS WORKSPACE
 	// (global counts may include other workspaces' data).
-	_, _, _, err = reminder.Tick(ctx, s.Pool)
+	_, _, _, err = reminder.Tick(ctx, s.DB)
 	require.NoError(t, err)
 
 	status, body := alice.Do("GET", s.URL+"/api/v1/notifications", nil, nil)
@@ -145,7 +144,7 @@ func TestReminderNotificationsAndReadFlow(t *testing.T) {
 	// Disabling the 7-day rule: a fresh 3-day-out period of a second
 	// subscription produces exactly one new notification (30-day only).
 	createSub(t, alice, s, monthDate(1, 3))
-	_, _, _, err = reminder.Tick(ctx, s.Pool)
+	_, _, _, err = reminder.Tick(ctx, s.DB)
 	require.NoError(t, err)
 	status, body = alice.Do("GET", s.URL+"/api/v1/notifications", nil, nil)
 	require.Equal(t, 200, status)

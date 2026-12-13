@@ -591,6 +591,941 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/exchange-rates/rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rate for one quote currency on or before a date */
+        get: {
+            parameters: {
+                query: {
+                    quote: string;
+                    /** @description Defaults to today. */
+                    on?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rate?: components["schemas"]["ExchangeRate"];
+                        };
+                    };
+                };
+                /** @description Validation error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No rate on or before that date */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List data sources of one kind */
+        get: {
+            parameters: {
+                query: {
+                    kind: "exchange_rate" | "icon";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data_sources?: components["schemas"]["DataSource"][];
+                        };
+                    };
+                };
+                /** @description Invalid kind */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a disabled data source (owner/admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        kind: "exchange_rate" | "icon";
+                        driver: string;
+                        name: string;
+                        config?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description Write-only; encrypted at rest. */
+                        secret?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data_source?: components["schemas"]["DataSource"];
+                        };
+                    };
+                };
+                /** @description Validation error (unknown driver */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Owner/admin required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Duplicate name */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-sources/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List registered drivers and their config fields */
+        get: {
+            parameters: {
+                query: {
+                    kind: "exchange_rate" | "icon";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            providers?: components["schemas"]["DataSourceProvider"][];
+                        };
+                    };
+                };
+                /** @description Invalid kind */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Get one data source */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data_source?: components["schemas"]["DataSource"];
+                        };
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete a data source (owner/admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status?: string;
+                        };
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Patch a data source (owner/admin; omitted fields unchanged) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        driver?: string;
+                        name?: string;
+                        config?: {
+                            [key: string]: unknown;
+                        };
+                        secret?: string;
+                        clear_secret?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data_source?: components["schemas"]["DataSource"];
+                        };
+                    };
+                };
+                /** @description Validation error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/data-sources/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probe the provider connection (owner/admin)
+         * @description The body is optional; when present its config/secret replace the saved values for this probe only, so the settings page can test edits that have not been saved yet.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        config?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description Plain-text credential for this probe; never stored. */
+                        secret?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Probe result (failures are reported in the payload) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            result?: components["schemas"]["DataSourceTestResult"];
+                        };
+                    };
+                };
+                /** @description Invalid override config */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-sources/{id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable this source, disabling the other source of the same kind (owner/admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Enabled */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status?: string;
+                        };
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-sources/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable this source (owner/admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disabled */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status?: string;
+                        };
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-sources/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run an exchange-rate sync now (owner/admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sync result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            result?: components["schemas"]["DataSourceSyncResult"];
+                        };
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Source disabled / sync already running */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sync unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/icons/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search icons via the workspace's active icon source (cached per driver+query) */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            icons?: components["schemas"]["Icon"][];
+                        };
+                    };
+                };
+                /** @description Missing/invalid query */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No enabled icon source */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a small image (subscription icon)
+         * @description multipart/form-data with a single `file` field. Accepted types are
+         *     PNG, JPEG, GIF, WebP and SVG, up to 10 MiB and 8192×8192 pixels.
+         *     Raster images larger than 512px are downscaled (aspect preserved)
+         *     and re-encoded as PNG before storing, so the row stays small; SVG
+         *     and WebP are stored as uploaded. The bytes are served back from the
+         *     returned `url`, a same-origin path that `logo_url` accepts.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Stored */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            asset?: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @description Same-origin path */
+                                url: string;
+                                mime: string;
+                                size: number;
+                                /** @description 0 for SVG */
+                                width?: number;
+                                /** @description 0 for SVG */
+                                height?: number;
+                            };
+                        };
+                    };
+                };
+                /** @description Too large */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Serve an uploaded asset */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Raw image bytes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/*": string;
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the periodic background jobs
+         * @description Jobs are registered per process. `state` says what this process is
+         *     doing: `leader` runs them, `standby` lost the PostgreSQL advisory
+         *     lock to another process (typically a standalone worker), and
+         *     `disabled` means the scheduler was not started (tests).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Jobs and scheduler state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            state: "leader" | "standby" | "disabled";
+                            jobs: components["schemas"]["ScheduledJob"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{name}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run one job immediately
+         * @description Idempotent by design — every job is safe to re-run.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The job's status after the run */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            job: components["schemas"]["ScheduledJob"];
+                        };
+                    };
+                };
+                /** @description Unknown job */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a job's schedule
+         * @description Persisted in `job_config`; the running loop re-reads it before the
+         *     next tick, so no restart is needed. `interval_seconds` must be
+         *     10..86400. `daily_at` is "HH:MM" in UTC and only used by jobs that
+         *     gate their work on a time of day (exchange sync); send "" to clear.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        interval_seconds?: number;
+                        /** @example 00:00 */
+                        daily_at?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated schedule */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            job: components["schemas"]["ScheduledJob"];
+                        };
+                    };
+                };
+                /** @description Invalid schedule */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/categories": {
         parameters: {
             query?: never;
@@ -637,6 +1572,11 @@ export interface paths {
                         icon?: string;
                         color?: string;
                         sort_order?: number;
+                        /**
+                         * Format: uuid
+                         * @description Optional top-level parent; only one level of nesting is allowed.
+                         */
+                        parent_id?: string | null;
                     };
                 };
             };
@@ -728,6 +1668,8 @@ export interface paths {
                         icon?: string;
                         color?: string;
                         sort_order?: number;
+                        /** @description Move under a top-level category; empty string or null clears it. */
+                        parent_id?: string | null;
                     };
                 };
             };
@@ -756,169 +1698,6 @@ export interface paths {
         };
         trace?: never;
     };
-    "/payment-methods": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List payment methods */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            payment_methods?: components["schemas"]["PaymentMethod"][];
-                        };
-                    };
-                };
-            };
-        };
-        put?: never;
-        /** Create a payment method */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        name: string;
-                        description?: string;
-                        sort_order?: number;
-                    };
-                };
-            };
-            responses: {
-                /** @description Created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            payment_method?: components["schemas"]["PaymentMethod"];
-                        };
-                    };
-                };
-                /** @description Name exists */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/payment-methods/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete a payment method */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Deleted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
-        options?: never;
-        head?: never;
-        /** Patch a payment method (partial) */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        name?: string;
-                        description?: string;
-                        sort_order?: number;
-                    };
-                };
-            };
-            responses: {
-                /** @description Updated */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            payment_method?: components["schemas"]["PaymentMethod"];
-                        };
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
-        trace?: never;
-    };
     "/subscriptions": {
         parameters: {
             query?: never;
@@ -931,7 +1710,14 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: string;
+                    /** @description Filter by category; includes its sub-categories unless exact=true */
                     category_id?: string;
+                    /** @description Match category_id exactly */
+                    exact?: boolean;
+                    /** @description Case-insensitive substring match on the name */
+                    q?: string;
+                    /** @description Return business-archived rows only (status cancelled or expired); soft-deleted rows are never listed */
+                    archived?: boolean;
                     sort_by?: string;
                     page?: number;
                     page_size?: number;
@@ -1011,7 +1797,10 @@ export interface paths {
         /** Get a subscription */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Read a business-archived subscription (status cancelled or expired) */
+                    archived?: boolean;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -1044,7 +1833,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Archive (soft delete) a subscription */
+        /** Delete (soft delete) a subscription — hidden from every list */
         delete: {
             parameters: {
                 query?: never;
@@ -1056,7 +1845,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Archived */
+                /** @description Deleted */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1114,6 +1903,104 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/subscriptions/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive a subscription (leaves the default list, stays in the archive view) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Archived */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            subscription?: components["schemas"]["Subscription"];
+                        };
+                    };
+                };
+                /** @description Already archived or deleted */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscriptions/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore an archived subscription to active */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Restored */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            subscription?: components["schemas"]["Subscription"];
+                        };
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/subscriptions/{id}/pause": {
@@ -1263,6 +2150,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subscriptions/{id}/uncancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo a scheduled cancellation (keeps the subscription live) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cancellation undone */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            subscription?: components["schemas"]["Subscription"];
+                        };
+                    };
+                };
+                /** @description Invalid transition */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subscriptions/{id}/renew": {
         parameters: {
             query?: never;
@@ -1368,8 +2304,6 @@ export interface paths {
                         amount: string;
                         currency: string;
                         paid_at: string;
-                        /** Format: uuid */
-                        payment_method_id?: string;
                         transaction_id?: string;
                         billing_period_start?: string;
                         billing_period_end?: string;
@@ -1570,8 +2504,6 @@ export interface paths {
                     "application/json": {
                         notes?: string;
                         transaction_id?: string | null;
-                        /** Format: uuid */
-                        payment_method_id?: string | null;
                         billing_period_start?: string;
                         billing_period_end?: string;
                     };
@@ -1759,7 +2691,47 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /**
+         * Add a lead-days reminder rule
+         * @description Offsets are unique per workspace, 0..60 days, at most 10 rules.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        offset_days: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            reminder_rule: components["schemas"]["ReminderRule"];
+                        };
+                    };
+                };
+                /** @description Invalid or duplicate offset */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1776,7 +2748,43 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a reminder rule
+         * @description Notifications already created by the rule are kept.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status?: string;
+                        };
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         /** Enable or disable a reminder rule */
@@ -1821,6 +2829,62 @@ export interface paths {
         };
         trace?: never;
     };
+    "/import-export/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the current workspace as a JSON snapshot
+         * @description The document carries format_version plus the workspace, categories,
+         *     subscriptions and payment records. Amounts stay
+         *     strings; dates stay RFC 3339. It is the input accepted by
+         *     POST /import-export/import.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Snapshot document */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            format_version: number;
+                            workspace: {
+                                [key: string]: unknown;
+                            };
+                            categories?: {
+                                [key: string]: unknown;
+                            }[];
+                            subscriptions?: {
+                                [key: string]: unknown;
+                            }[];
+                            payments?: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/import-export/import": {
         parameters: {
             query?: never;
@@ -1834,7 +2898,7 @@ export interface paths {
          * Import a previously exported workspace snapshot
          * @description Applies the export document to the CURRENT workspace inside one
          *     transaction — any failure rolls the whole import back.
-         *     Reference data (categories, payment methods) matches by name, so
+         *     Reference data (categories) matches by name, so
          *     re-imports do not duplicate the seeded defaults. The financial
          *     core of payments is copied verbatim; subscription periods are
          *     recomputed from the anchor via pkg/recurrence.
@@ -1928,9 +2992,19 @@ export interface paths {
                                     month?: string;
                                     total?: string;
                                 }[];
+                                /** @description Actual spend per category, keyed by id so renames keep history; parent_name lets the UI roll up sub-categories. */
                                 by_category?: {
-                                    [key: string]: string;
-                                };
+                                    /**
+                                     * Format: uuid
+                                     * @description Absent for uncategorised payments
+                                     */
+                                    id?: string;
+                                    name?: string;
+                                    /** Format: uuid */
+                                    parent_id?: string | null;
+                                    parent_name?: string | null;
+                                    total?: string;
+                                }[];
                                 by_currency?: {
                                     [key: string]: string;
                                 };
@@ -1968,6 +3042,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ScheduledJob: {
+            /** @description reminders | exchange-sync */
+            name: string;
+            description: string;
+            interval_seconds: number;
+            /** @description HH:MM UTC gate for time-of-day jobs (exchange-sync); null = every tick. */
+            daily_at?: string | null;
+            /** @description A run is in progress right now. */
+            running: boolean;
+            /** Format: date-time */
+            last_run_at?: string | null;
+            /**
+             * Format: date-time
+             * @description Only for the process that runs the jobs.
+             */
+            next_run_at?: string | null;
+            last_duration_ms: number;
+            last_error?: string | null;
+            /** @description Short result summary, e.g. advanced=1 expired=0 notified=2. */
+            last_detail?: string | null;
+        };
         Error: {
             error: {
                 code: string;
@@ -2013,8 +3108,83 @@ export interface components {
             rate: string;
             /** Format: date */
             rate_date: string;
+            /** @description manual, or the driver key of the source that produced the row. */
+            source: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        DataSource: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspace_id: string;
             /** @enum {string} */
-            source: "manual" | "frankfurter";
+            kind: "exchange_rate" | "icon";
+            /** @description Registered provider key, e.g. erapi, frankfurter, iconify, simpleicons. */
+            driver: string;
+            name: string;
+            /** @description At most one source per kind may be enabled. */
+            enabled: boolean;
+            /** @description Non-secret driver config (base_url, timeout_ms, …). */
+            config: {
+                [key: string]: unknown;
+            };
+            /** @description Credentials are write-only; only their presence is reported. */
+            has_secret: boolean;
+            /** Format: date-time */
+            last_sync_at?: string | null;
+            /** Format: date-time */
+            last_success_at?: string | null;
+            /** @enum {string|null} */
+            last_sync_status?: "running" | "success" | "failed" | null;
+            last_sync_error?: string | null;
+            /** Format: date-time */
+            last_sync_started_at?: string | null;
+            sync_failures: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DataSourceConfigField: {
+            key: string;
+            label: string;
+            /** @enum {string} */
+            type: "text" | "url" | "password" | "number";
+            required: boolean;
+            /** @description Secret fields are write-only and never echoed. */
+            secret: boolean;
+            default?: string;
+            placeholder?: string;
+            help?: string;
+        };
+        DataSourceProvider: {
+            driver: string;
+            /** @enum {string} */
+            kind: "exchange_rate" | "icon";
+            name: string;
+            description: string;
+            config_fields: components["schemas"]["DataSourceConfigField"][];
+            requires_secret: boolean;
+        };
+        DataSourceTestResult: {
+            ok: boolean;
+            latency_ms: number;
+            message: string;
+        };
+        DataSourceSyncResult: {
+            /** @description Number of rate rows written by this sync. */
+            rates: number;
+            /** Format: date-time */
+            at: string;
+        };
+        Icon: {
+            name: string;
+            slug: string;
+            preview_url: string;
+            source_url?: string;
+            provider: string;
+            format: string;
         };
         AvailableCurrency: {
             code: string;
@@ -2051,21 +3221,18 @@ export interface components {
             id: string;
             /** Format: uuid */
             workspace_id: string;
+            /**
+             * Format: uuid
+             * @description Top-level category this one belongs to. Two levels max; null = top level.
+             */
+            parent_id: string | null;
             name: string;
             icon: string;
             color: string;
             sort_order: number;
             is_system: boolean;
-        };
-        PaymentMethod: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            workspace_id: string;
-            name: string;
-            description: string;
-            sort_order: number;
-            is_system: boolean;
+            /** @description Live subscriptions assigned to this category */
+            subscription_count: number;
         };
         Subscription: {
             /** Format: uuid */
@@ -2074,15 +3241,21 @@ export interface components {
             workspace_id: string;
             name: string;
             logo_url?: string | null;
+            /** @description Icon source driver that produced the logo (iconify, simpleicons, …). */
+            logo_provider?: string | null;
+            /** @description Icon identifier within the provider. */
+            logo_slug?: string | null;
             website_url?: string | null;
             management_url?: string | null;
             description?: string;
             /** Format: uuid */
             category_id?: string | null;
-            /** Format: uuid */
-            payment_method_id?: string | null;
             /** @description Decimal amount */
             amount: string;
+            /** @description Amount normalized to one month by the billing cycle (same math as the dashboard forecast), rounded to the currency's minor units. */
+            monthly_amount: string;
+            /** @description Amount normalized to one year by the billing cycle. */
+            yearly_amount: string;
             currency: string;
             billing_interval: number;
             /** @enum {string} */
@@ -2113,13 +3286,14 @@ export interface components {
         SubscriptionInput: {
             name?: string;
             logo_url?: string;
+            /** @description With logo_slug: icon provenance. Clearing logo_url clears both. */
+            logo_provider?: string;
+            logo_slug?: string;
             website_url?: string;
             management_url?: string;
             description?: string;
             /** Format: uuid */
             category_id?: string | null;
-            /** Format: uuid */
-            payment_method_id?: string | null;
             amount?: string;
             currency?: string;
             billing_interval?: number;
@@ -2148,8 +3322,6 @@ export interface components {
             currency: string;
             /** Format: date-time */
             paid_at: string;
-            /** Format: uuid */
-            payment_method_id?: string | null;
             transaction_id?: string | null;
             /** Format: date-time */
             billing_period_start?: string | null;

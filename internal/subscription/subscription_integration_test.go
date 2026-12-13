@@ -4,10 +4,11 @@ package subscription_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/testsupport"
+	"cadence/internal/testsupport"
 )
 
 func validCreate(name, start string, interval int, unit, amount, currency string) map[string]any {
@@ -79,7 +80,11 @@ func TestSubscriptionStatusTransitions(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
-	sub := mustCreate(t, c, s, validCreate("Figma", "2025-01-15", 1, "month", "15.00", "USD"))
+	// Anchor to today: the reminder worker's global tick (another
+	// integration package) expires any live subscription whose period
+	// ended, so a 2025-dated fixture would be expired mid-test.
+	start := time.Now().UTC().Format(time.DateOnly)
+	sub := mustCreate(t, c, s, validCreate("Figma", start, 1, "month", "15.00", "USD"))
 	id := sub["id"].(string)
 
 	// Pause.
@@ -104,17 +109,64 @@ func TestSubscriptionStatusTransitions(t *testing.T) {
 	require.Equal(t, true, cancelled["cancel_at_period_end"])
 	require.NotNil(t, cancelled["current_period_end"])
 
-	// Archive (soft delete).
-	status, resp = c.Do("DELETE", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
-	require.Equal(t, 200, status, "archive: %v", resp)
+	// Undo the scheduled cancellation while the paid period is running.
+	status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/uncancel", nil, nil)
+	require.Equal(t, 200, status, "uncancel: %v", resp)
+	undone := resp["subscription"].(map[string]any)
+	require.Equal(t, false, undone["cancel_at_period_end"])
+	require.Equal(t, "active", undone["status"])
 
-	// Gone from list and detail.
-	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
-	require.Equal(t, 404, status, "archived detail: %v", resp)
+	// Undoing when nothing is scheduled -> conflict.
+	status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/uncancel", nil, nil)
+	require.Equal(t, 409, status, "double uncancel: %v", resp)
+
+	// Archive is a business state (cancelled), not a soft delete.
+	status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/archive", nil, nil)
+	require.Equal(t, 200, status, "archive: %v", resp)
+	require.Equal(t, "cancelled", resp["subscription"].(map[string]any)["status"])
+
+	// Hidden from the default list, visible in the archive view.
 	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions", nil, nil)
-	require.Equal(t, 200, status)
+	require.Equal(t, 200, status, "list: %v", resp)
 	for _, raw := range resp["subscriptions"].([]any) {
-		require.NotEqual(t, id, raw.(map[string]any)["id"], "archived subscription still listed")
+		require.NotEqual(t, id, raw.(map[string]any)["id"], "archived subscription still in the default list")
+	}
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions?archived=true", nil, nil)
+	require.Equal(t, 200, status, "archived list: %v", resp)
+	found := false
+	for _, raw := range resp["subscriptions"].([]any) {
+		if raw.(map[string]any)["id"] == id {
+			found = true
+		}
+	}
+	require.True(t, found, "archived subscription missing from the archive view")
+
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions/"+id+"?archived=true", nil, nil)
+	require.Equal(t, 200, status, "archived detail: %v", resp)
+	require.Equal(t, "cancelled", resp["subscription"].(map[string]any)["status"])
+
+	// Archiving twice -> conflict.
+	status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/archive", nil, nil)
+	require.Equal(t, 409, status, "double archive: %v", resp)
+
+	// Restore puts it back into the live list.
+	status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/restore", nil, nil)
+	require.Equal(t, 200, status, "restore: %v", resp)
+	require.Equal(t, "active", resp["subscription"].(map[string]any)["status"])
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
+	require.Equal(t, 200, status, "restored detail: %v", resp)
+
+	// Delete is a soft delete: gone from the live list and the archive.
+	status, resp = c.Do("DELETE", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
+	require.Equal(t, 200, status, "delete: %v", resp)
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
+	require.Equal(t, 404, status, "deleted detail: %v", resp)
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions/"+id+"?archived=true", nil, nil)
+	require.Equal(t, 404, status, "deleted archived detail: %v", resp)
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions?archived=true", nil, nil)
+	require.Equal(t, 200, status, "archived list after delete: %v", resp)
+	for _, raw := range resp["subscriptions"].([]any) {
+		require.NotEqual(t, id, raw.(map[string]any)["id"], "deleted subscription still in the archive view")
 	}
 }
 
@@ -143,14 +195,15 @@ func TestSubscriptionUpdateAndManualDateReset(t *testing.T) {
 	patched = resp["subscription"].(map[string]any)
 	require.Contains(t, patched["current_period_end"], "2025-04-30", "Jan 31 + 3 months clamps to Apr 30")
 
-	// Manual next-billing-date reset: chosen day becomes the new period
-	// start AND anchor (2025-03-01, then + 3 months = Jun 1).
+	// Manual next-billing-date reset: the chosen day closes the running
+	// period and becomes the anchor; the period start stays put.
 	status, resp = c.Do("PATCH", s.URL+"/api/v1/subscriptions/"+id,
 		map[string]any{"next_billing_date": "2025-03-01"}, nil)
 	require.Equal(t, 200, status, "manual date: %v", resp)
 	patched = resp["subscription"].(map[string]any)
-	require.Contains(t, patched["current_period_start"], "2025-03-01")
-	require.Contains(t, patched["current_period_end"], "2025-06-01")
+	require.Contains(t, patched["current_period_start"], "2025-01-31")
+	require.Contains(t, patched["current_period_end"], "2025-03-01")
+	require.Contains(t, patched["next_billing_date"], "2025-03-01")
 	require.Contains(t, patched["anchor_date"], "2025-03-01")
 
 	// Invalid inputs.
@@ -200,6 +253,71 @@ func TestSubscriptionListFilterSortPaginate(t *testing.T) {
 	// Bad filter.
 	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions?status=zzz", nil, nil)
 	require.Equal(t, 400, status, "bad status: %v", resp)
+}
+
+// TestSubscriptionListCategoryTotalsAndSearch covers two regressions:
+// Count used to ignore category_id (so `total` and the page disagreed and
+// pagination invented pages), and search used to filter only the page
+// already loaded instead of the whole list.
+func TestSubscriptionListCategoryTotalsAndSearch(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+
+	status, resp := c.Do("POST", s.URL+"/api/v1/categories", map[string]any{
+		"name": "Streaming Only",
+	}, nil)
+	require.Equal(t, 201, status, "create category: %v", resp)
+	catID := resp["category"].(map[string]any)["id"].(string)
+
+	withCategory := func(name string) map[string]any {
+		return map[string]any{
+			"name":             name,
+			"amount":           "9.99",
+			"currency":         "USD",
+			"billing_interval": 1,
+			"billing_unit":     "month",
+			"start_date":       "2025-01-01",
+			"category_id":      catID,
+		}
+	}
+	mustCreate(t, c, s, withCategory("Netflix"))
+	mustCreate(t, c, s, withCategory("Hulu"))
+	mustCreate(t, c, s, validCreate("Spotify", "2025-01-01", 1, "month", "9.99", "USD"))
+
+	// Filtered total must describe the filter, not the whole workspace.
+	status, resp = c.Do("GET",
+		s.URL+"/api/v1/subscriptions?category_id="+catID+"&page_size=1", nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 2, int(resp["total"].(float64)), "total must honour category_id")
+	require.Len(t, resp["subscriptions"].([]any), 1)
+	require.Equal(t, 1, int(resp["page_size"].(float64)), "page_size is echoed as used")
+
+	// A category with no subscriptions reports zero, not the workspace count.
+	status, resp = c.Do("POST", s.URL+"/api/v1/categories", map[string]any{
+		"name": "Empty Category",
+	}, nil)
+	require.Equal(t, 201, status)
+	emptyID := resp["category"].(map[string]any)["id"].(string)
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions?category_id="+emptyID, nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 0, int(resp["total"].(float64)))
+	require.Len(t, resp["subscriptions"].([]any), 0)
+
+	// Search runs server side, so it finds a row that is not on page 1.
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions?q=flix&page_size=1", nil, nil)
+	require.Equal(t, 200, status, "search: %v", resp)
+	require.Equal(t, 1, int(resp["total"].(float64)))
+	require.Equal(t, "Netflix", resp["subscriptions"].([]any)[0].(map[string]any)["name"])
+
+	// LIKE metacharacters are literal, not wildcards.
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions?q=%25", nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 0, int(resp["total"].(float64)), "%% must not match everything")
+
+	// Oversized page_size is clamped and reported clamped.
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions?page_size=100000", nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 100, int(resp["page_size"].(float64)))
 }
 
 // TestSubscriptionWorkspaceIsolation: B never touches A's subscription.

@@ -46,9 +46,6 @@ export type Subscription =
 export type Category =
   NonNullable<paths["/categories"]["get"]["responses"][200]["content"]["application/json"]["categories"]>[number];
 
-export type PaymentMethod =
-  NonNullable<paths["/payment-methods"]["get"]["responses"][200]["content"]["application/json"]["payment_methods"]>[number];
-
 export type Workspace =
   NonNullable<paths["/workspaces/current"]["get"]["responses"][200]["content"]["application/json"]["workspace"]>;
 
@@ -69,3 +66,20 @@ export type Notification =
 
 export type ReminderRule =
   NonNullable<paths["/reminder-rules"]["get"]["responses"][200]["content"]["application/json"]["reminder_rules"]>[number];
+
+export type DataSource =
+  NonNullable<paths["/data-sources"]["get"]["responses"][200]["content"]["application/json"]["data_sources"]>[number];
+
+export type DataSourceProvider =
+  NonNullable<paths["/data-sources/providers"]["get"]["responses"][200]["content"]["application/json"]["providers"]>[number];
+
+export type DataSourceConfigField = DataSourceProvider["config_fields"][number];
+
+export type DataSourceTestResult =
+  NonNullable<paths["/data-sources/{id}/test"]["post"]["responses"][200]["content"]["application/json"]["result"]>;
+
+export type DataSourceSyncResult =
+  NonNullable<paths["/data-sources/{id}/sync"]["post"]["responses"][200]["content"]["application/json"]["result"]>;
+
+export type IconSearchResult =
+  NonNullable<paths["/icons/search"]["get"]["responses"][200]["content"]["application/json"]["icons"]>[number];

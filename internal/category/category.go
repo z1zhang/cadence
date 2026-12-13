@@ -13,37 +13,45 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
-	"subtrack/internal/db/generated"
-	"subtrack/internal/platform/database"
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/platform/webutil"
-	"subtrack/internal/workspace"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/platform/webutil"
+	"cadence/internal/workspace"
+	pkgerrors "cadence/pkg/errors"
 )
 
-// Category groups subscriptions for analytics and display.
+// Category groups subscriptions for analytics and display. Categories
+// form a two-level tree: a top-level category (parent_id IS NULL) may
+// carry children such as 域名 / ECS / OSS under 基础设施.
 type Category struct {
-	ID          uuid.UUID
-	WorkspaceID uuid.UUID
-	Name        string
-	Icon        string
-	Color       string
-	SortOrder   int
-	IsSystem    bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID          uuid.UUID  `gorm:"column:id;type:uuid;primaryKey"`
+	WorkspaceID uuid.UUID  `gorm:"column:workspace_id;type:uuid"`
+	ParentID    *uuid.UUID `gorm:"column:parent_id;type:uuid"`
+	Name        string     `gorm:"column:name"`
+	Icon        string     `gorm:"column:icon"`
+	Color       string     `gorm:"column:color"`
+	SortOrder   int        `gorm:"column:sort_order"`
+	IsSystem    bool       `gorm:"column:is_system"`
+	CreatedAt   time.Time  `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt   time.Time  `gorm:"column:updated_at;type:timestamptz"`
+
+	// SubscriptionCount is a read-only aggregate filled by List.
+	SubscriptionCount int64 `gorm:"column:subscription_count;->"`
 }
 
+// TableName pins the singular table name (migration 0007).
+func (Category) TableName() string { return "category" }
+
 // Input is the create/update payload shape. PATCH semantics: nil
-// fields are left unchanged; Name is required on create.
+// fields are left unchanged; Name is required on create. ParentID ""
+// moves the category back to the top level.
 type Input struct {
 	Name      *string `json:"name"`
 	Icon      *string `json:"icon"`
 	Color     *string `json:"color"`
 	SortOrder *int    `json:"sort_order"`
+	ParentID  *string `json:"parent_id"`
 }
 
 // validateMerged validates the effective values after merge.
@@ -67,27 +75,30 @@ func validateMerged(name, icon, color string, sortOrder int) error {
 
 // Service implements the business rules.
 type Service struct {
-	pool *pgxpool.Pool
+	db *gorm.DB
 }
 
 // NewService builds the service.
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+func NewService(db *gorm.DB) *Service {
+	return &Service{db: db}
 }
 
-// List returns the workspace's categories, ordered.
+// List returns the workspace's categories with their live subscription
+// counts, ordered.
 func (s *Service) List(ctx context.Context, workspaceID uuid.UUID) ([]Category, error) {
-	rows, err := generated.New(s.pool).ListCategories(ctx, database.PgUUID(workspaceID))
-	if err != nil {
+	var out []Category
+	const q = `
+SELECT c.id, c.workspace_id, c.parent_id, c.name, c.icon, c.color, c.sort_order,
+       c.is_system, c.created_at, c.updated_at,
+       (SELECT COUNT(*) FROM subscription s
+         WHERE s.category_id = c.id
+           AND s.workspace_id = c.workspace_id
+           AND s.deleted_at IS NULL) AS subscription_count
+FROM category c
+WHERE c.workspace_id = ?
+ORDER BY c.sort_order, c.name`
+	if err := s.db.WithContext(ctx).Raw(q, workspaceID).Scan(&out).Error; err != nil {
 		return nil, fmt.Errorf("list categories: %w", err)
-	}
-	out := make([]Category, 0, len(rows))
-	for i := range rows {
-		c, err := fromGenerated(rows[i])
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
 	}
 	return out, nil
 }
@@ -112,36 +123,38 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 	if err := validateMerged(name, icon, color, sortOrder); err != nil {
 		return Category{}, err
 	}
-	row, err := generated.New(s.pool).CreateCategory(ctx, generated.CreateCategoryParams{
-		WorkspaceID: database.PgUUID(workspaceID),
+	c := Category{
+		ID:          uuid.New(),
+		WorkspaceID: workspaceID,
 		Name:        name,
 		Icon:        icon,
 		Color:       color,
-		SortOrder:   int32(sortOrder),
+		SortOrder:   sortOrder,
 		IsSystem:    false,
-	})
+	}
+	parentID, err := s.resolveParent(ctx, workspaceID, in.ParentID, uuid.Nil)
 	if err != nil {
+		return Category{}, err
+	}
+	c.ParentID = parentID
+	if err := s.db.WithContext(ctx).Create(&c).Error; err != nil {
 		return Category{}, mapUnique(err, name)
 	}
-	return fromGenerated(row)
+	return c, nil
 }
 
 // Update applies a partial patch (nil fields unchanged) and returns the
 // updated category.
 func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Input) (Category, error) {
-	q := generated.New(s.pool)
-	existing, err := q.GetCategory(ctx, generated.GetCategoryParams{
-		ID:          database.PgUUID(id),
-		WorkspaceID: database.PgUUID(workspaceID),
-	})
+	existing, err := s.Get(ctx, workspaceID, id)
 	if err != nil {
-		return Category{}, webutil.MapDBError(err)
+		return Category{}, err
 	}
 
 	name := existing.Name
 	icon := existing.Icon
 	color := existing.Color
-	sortOrder := int(existing.SortOrder)
+	sortOrder := existing.SortOrder
 	if in.Name != nil {
 		name = strings.TrimSpace(*in.Name)
 	}
@@ -158,73 +171,114 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		return Category{}, err
 	}
 
-	if err := q.UpdateCategory(ctx, generated.UpdateCategoryParams{
-		ID:          database.PgUUID(id),
-		WorkspaceID: database.PgUUID(workspaceID),
-		Name:        name,
-		Icon:        icon,
-		Color:       color,
-		SortOrder:   int32(sortOrder),
-	}); err != nil {
+	updates := map[string]any{
+		"name":       name,
+		"icon":       icon,
+		"color":      color,
+		"sort_order": sortOrder,
+		"updated_at": time.Now().UTC(),
+	}
+	if in.ParentID != nil && strings.TrimSpace(*in.ParentID) != "" {
+		// Moving a parent under another category would create a third
+		// level; make the user detach its children first.
+		var children int64
+		if err := s.db.WithContext(ctx).
+			Model(&Category{}).
+			Where("workspace_id = ? AND parent_id = ?", workspaceID, id).
+			Count(&children).Error; err != nil {
+			return Category{}, fmt.Errorf("count sub-categories: %w", err)
+		}
+		if children > 0 {
+			return Category{}, webutil.Field(
+				"parent_id", "this category has sub-categories; move them out first")
+		}
+	}
+	if in.ParentID != nil {
+		parentID, err := s.resolveParent(ctx, workspaceID, in.ParentID, id)
+		if err != nil {
+			return Category{}, err
+		}
+		updates["parent_id"] = parentID
+	}
+
+	if err := s.db.WithContext(ctx).
+		Model(&Category{}).
+		Where("id = ? AND workspace_id = ?", id, workspaceID).
+		Updates(updates).Error; err != nil {
 		return Category{}, mapUnique(err, name)
 	}
 	return s.Get(ctx, workspaceID, id)
 }
 
-// Get fetches one category.
+// resolveParent validates an optional parent reference: same workspace,
+// top level itself (one level only), and never the category itself.
+// A nil pointer means "unchanged"; an empty string means "no parent".
+func (s *Service) resolveParent(ctx context.Context, workspaceID uuid.UUID, raw *string, self uuid.UUID) (*uuid.UUID, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	value := strings.TrimSpace(*raw)
+	if value == "" {
+		return nil, nil
+	}
+	id, err := uuid.Parse(value)
+	if err != nil {
+		return nil, webutil.Field("parent_id", "must be a UUID")
+	}
+	if id == self {
+		return nil, webutil.Field("parent_id", "a category cannot be its own parent")
+	}
+	var parent Category
+	err = s.db.WithContext(ctx).
+		Where("id = ? AND workspace_id = ?", id, workspaceID).
+		First(&parent).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, webutil.Field("parent_id", "references an unknown category in this workspace")
+		}
+		return nil, webutil.MapDBError(err)
+	}
+	if parent.ParentID != nil {
+		return nil, webutil.Field("parent_id", "categories are two levels deep; pick a top-level category")
+	}
+	return &id, nil
+}
+
+// Get fetches one category, including its live subscription count.
 func (s *Service) Get(ctx context.Context, workspaceID, id uuid.UUID) (Category, error) {
-	row, err := generated.New(s.pool).GetCategory(ctx, generated.GetCategoryParams{
-		ID:          database.PgUUID(id),
-		WorkspaceID: database.PgUUID(workspaceID),
-	})
+	var c Category
+	err := s.db.WithContext(ctx).
+		Select(`category.*,
+			(SELECT COUNT(*) FROM subscription s
+			  WHERE s.category_id = category.id
+			    AND s.workspace_id = category.workspace_id
+			    AND s.deleted_at IS NULL) AS subscription_count`).
+		Where("id = ? AND workspace_id = ?", id, workspaceID).
+		First(&c).Error
 	if err != nil {
 		return Category{}, webutil.MapDBError(err)
 	}
-	return fromGenerated(row)
+	return c, nil
 }
 
 // Delete removes a category. Subscriptions referencing it fall back to
-// no category (FK ON DELETE SET NULL, migration 0001). System
-// categories are deletable too — the user owns their workspace.
+// no category (FK ON DELETE SET NULL (category_id), migration 0009).
+// System categories are deletable too — the user owns their workspace.
 func (s *Service) Delete(ctx context.Context, workspaceID, id uuid.UUID) error {
-	n, err := generated.New(s.pool).DeleteCategory(ctx, generated.DeleteCategoryParams{
-		ID:          database.PgUUID(id),
-		WorkspaceID: database.PgUUID(workspaceID),
-	})
-	if err != nil {
-		return fmt.Errorf("delete category: %w", err)
+	res := s.db.WithContext(ctx).
+		Where("id = ? AND workspace_id = ?", id, workspaceID).
+		Delete(&Category{})
+	if res.Error != nil {
+		return fmt.Errorf("delete category: %w", res.Error)
 	}
-	if n == 0 {
+	if res.RowsAffected == 0 {
 		return pkgerrors.ErrNotFound
 	}
 	return nil
 }
 
-func fromGenerated(g generated.Category) (Category, error) {
-	id, err := database.UUIDFromPg(g.ID)
-	if err != nil {
-		return Category{}, err
-	}
-	wsID, err := database.UUIDFromPg(g.WorkspaceID)
-	if err != nil {
-		return Category{}, err
-	}
-	return Category{
-		ID:          id,
-		WorkspaceID: wsID,
-		Name:        g.Name,
-		Icon:        g.Icon,
-		Color:       g.Color,
-		SortOrder:   int(g.SortOrder),
-		IsSystem:    g.IsSystem,
-		CreatedAt:   g.CreatedAt.Time,
-		UpdatedAt:   g.UpdatedAt.Time,
-	}, nil
-}
-
 func mapUnique(err error, name string) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+	if webutil.IsUniqueViolation(err) {
 		return pkgerrors.ErrConflict.WithDetails(
 			pkgerrors.Field("name", fmt.Sprintf("category %q already exists", name)))
 	}
@@ -252,19 +306,22 @@ func (h *Handler) Routes(r chi.Router) {
 
 // CategoryDTO is the wire representation.
 type CategoryDTO struct {
-	ID          string `json:"id"`
-	WorkspaceID string `json:"workspace_id"`
-	Name        string `json:"name"`
-	Icon        string `json:"icon"`
-	Color       string `json:"color"`
-	SortOrder   int    `json:"sort_order"`
-	IsSystem    bool   `json:"is_system"`
-	CreatedAt   string `json:"created_at"`
-	UpdatedAt   string `json:"updated_at"`
+	ID          string  `json:"id"`
+	WorkspaceID string  `json:"workspace_id"`
+	ParentID    *string `json:"parent_id"`
+	Name        string  `json:"name"`
+	Icon        string  `json:"icon"`
+	Color       string  `json:"color"`
+	SortOrder   int     `json:"sort_order"`
+	IsSystem    bool    `json:"is_system"`
+	CreatedAt   string  `json:"created_at"`
+	UpdatedAt   string  `json:"updated_at"`
+
+	SubscriptionCount int64 `json:"subscription_count"`
 }
 
 func toDTO(c Category) CategoryDTO {
-	return CategoryDTO{
+	dto := CategoryDTO{
 		ID:          c.ID.String(),
 		WorkspaceID: c.WorkspaceID.String(),
 		Name:        c.Name,
@@ -272,9 +329,15 @@ func toDTO(c Category) CategoryDTO {
 		Color:       c.Color,
 		SortOrder:   c.SortOrder,
 		IsSystem:    c.IsSystem,
-		CreatedAt:   c.CreatedAt.Format(time.RFC3339),
-		UpdatedAt:   c.UpdatedAt.Format(time.RFC3339),
+		CreatedAt:   c.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt:   c.UpdatedAt.UTC().Format(time.RFC3339),
+
+		SubscriptionCount: c.SubscriptionCount,
 	}
+	if c.ParentID != nil {
+		dto.ParentID = new(c.ParentID.String())
+	}
+	return dto
 }
 
 type oneResponse struct {

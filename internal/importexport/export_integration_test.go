@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/testsupport"
+	"cadence/internal/testsupport"
 )
 
 func TestExportFullWorkspaceSnapshot(t *testing.T) {
@@ -40,16 +40,14 @@ func TestExportFullWorkspaceSnapshot(t *testing.T) {
 		Workspace     struct {
 			BaseCurrency string `json:"base_currency"`
 		} `json:"workspace"`
-		Categories     []map[string]any `json:"categories"`
-		PaymentMethods []map[string]any `json:"payment_methods"`
-		Subscriptions  []map[string]any `json:"subscriptions"`
-		Payments       []map[string]any `json:"payments"`
+		Categories    []map[string]any `json:"categories"`
+		Subscriptions []map[string]any `json:"subscriptions"`
+		Payments      []map[string]any `json:"payments"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &doc))
 	require.Equal(t, 1, doc.FormatVersion)
 	require.Equal(t, "USD", doc.Workspace.BaseCurrency)
 	require.Len(t, doc.Categories, 9, "default categories exported")
-	require.Len(t, doc.PaymentMethods, 7, "default payment methods exported")
 	require.Len(t, doc.Subscriptions, 1)
 	require.Equal(t, "15.5", doc.Subscriptions[0]["amount"])
 	require.Len(t, doc.Payments, 1)

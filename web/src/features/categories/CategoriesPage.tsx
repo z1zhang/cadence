@@ -2,12 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { PencilIcon, PlusIcon, TagsIcon, TrashIcon } from "lucide-react";
 
 import { api, errorText, type Category } from "@/lib/api-client";
+import { useCategories, categoryTree } from "@/hooks/use-categories";
+import { CategoryIcon, CATEGORY_ICONS } from "@/components/data-display/CategoryIcon";
+import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { RefreshButton } from "@/components/feedback/RefreshButton";
@@ -23,6 +27,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -34,23 +46,30 @@ import {
   TableActionCell,
 } from "@/components/ui/table";
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 // ---------- create/edit dialog ----------
 
 function CategoryDialog({
   open,
   editing,
+  categories,
   onOpenChange,
   onSaved,
 }: {
   open: boolean;
   /** null = create mode. */
   editing: Category | null;
+  categories: Category[];
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  // "" means top level; Radix Select forbids an empty item value, so the
+  // root option travels as this sentinel.
+  const NO_PARENT = "__root__";
+  const [parent, setParent] = useState("");
 
   const schema = useMemo(
     () =>
@@ -65,17 +84,35 @@ function CategoryDialog({
     register,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
 
+  const icon = watch("icon") ?? "";
+  const [iconOpen, setIconOpen] = useState(false);
+
   // Seed the form each time the dialog opens.
   useEffect(() => {
-    if (open) reset(editing ? { name: editing.name, icon: editing.icon || undefined } : {});
+    if (!open) return;
+    reset(editing ? { name: editing.name, icon: editing.icon || undefined } : {});
+    setParent(editing?.parent_id ?? "");
   }, [open, editing, reset]);
+
+  // A category that already has children cannot move under another
+  // category: that would create a third level.
+  const hasChildren = !!editing && categories.some((c) => c.parent_id === editing.id);
+  const parentOptions = categories.filter(
+    (c) => !c.parent_id && c.id !== editing?.id,
+  );
 
   const save = useMutation({
     mutationFn: async (values: { name: string; icon?: string }) => {
-      const body = { name: values.name, ...(values.icon ? { icon: values.icon } : {}) };
+      const body = {
+        name: values.name,
+        ...(values.icon ? { icon: values.icon } : {}),
+        parent_id: parent,
+      };
       if (editing) {
         const { error } = await api.PATCH("/categories/{id}", {
           params: { path: { id: editing.id } },
@@ -120,8 +157,68 @@ function CategoryDialog({
             {errors.name && <p className="text-destructive text-sm">{errors.name.message}</p>}
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="cat-icon">{t("categories.icon")}</Label>
-            <Input id="cat-icon" placeholder="code" {...register("icon")} />
+            <Label>{t("categories.icon")}</Label>
+            <Popover open={iconOpen} onOpenChange={setIconOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="justify-start gap-2"
+                  aria-label={t("categories.chooseIcon")}
+                >
+                  <CategoryIcon name={icon} className="size-4" />
+                  <span className="text-sm">
+                    {icon || t("categories.chooseIcon")}
+                  </span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-72 p-2" align="start">
+                <div className="grid grid-cols-8 gap-1">
+                  {CATEGORY_ICONS.map(({ name, Icon }) => (
+                    <button
+                      key={name}
+                      type="button"
+                      title={name}
+                      aria-label={name}
+                      aria-pressed={name === icon}
+                      className={
+                        "hover:bg-accent flex size-8 items-center justify-center rounded-md " +
+                        (name === icon ? "bg-accent ring-ring ring-1" : "")
+                      }
+                      onClick={() => {
+                        setValue("icon", name, { shouldDirty: true });
+                        setIconOpen(false);
+                      }}
+                    >
+                      <Icon className="size-4" />
+                    </button>
+                  ))}
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label>{t("categories.parent")}</Label>
+            <Select
+              value={parent || NO_PARENT}
+              onValueChange={(v) => setParent(v === NO_PARENT ? "" : v)}
+              disabled={hasChildren}
+            >
+              <SelectTrigger aria-label={t("categories.parent")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_PARENT}>{t("categories.noParent")}</SelectItem>
+                {parentOptions.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {hasChildren ? (
+              <p className="text-muted-foreground text-xs">{t("categories.hasChildrenHint")}</p>
+            ) : null}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
@@ -146,15 +243,9 @@ export function CategoriesPage() {
     open: false,
     editing: null,
   });
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
 
-  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["categories"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/categories");
-      if (error) throw error;
-      return data as NonNullable<typeof data>;
-    },
-  });
+  const { data, isPending, isError, error, refetch, isFetching } = useCategories();
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
@@ -167,11 +258,35 @@ export function CategoriesPage() {
       void queryClient.invalidateQueries({ queryKey: ["categories"] });
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
       toast.success(t("toast.categoryRemoved"));
+      setDeleteTarget(null);
     },
     onError: (err) => toast.error(errorText(err)),
   });
 
-  const categories = data?.categories ?? [];
+  const categories = data ?? [];
+  const tree = useMemo(() => categoryTree(categories), [categories]);
+  // Flatten the two-level tree for the table; parents show their own plus
+  // their children's subscription counts.
+  const rows = useMemo(
+    () =>
+      tree.flatMap((parent) => [
+        {
+          cat: parent,
+          depth: 0,
+          childCount: parent.children.length,
+          count:
+            parent.subscription_count +
+            parent.children.reduce((n, c) => n + c.subscription_count, 0),
+        },
+        ...parent.children.map((child) => ({
+          cat: child,
+          depth: 1,
+          childCount: 0,
+          count: child.subscription_count,
+        })),
+      ]),
+    [tree],
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -223,37 +338,87 @@ export function CategoriesPage() {
                 <TableStickyCell corner="tl">
                   {t("categories.name")}
                 </TableStickyCell>
-                <TableHead>{t("categories.icon")}</TableHead>
+                <TableHead>{t("categories.subscriptions")}</TableHead>
                 <TableActionCell corner="tr">{t("categories.actions")}</TableActionCell>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {categories.map((c, i) => (
-                <TableRow key={c.id}>
-                  <TableStickyCell corner={i === categories.length - 1 ? "bl" : undefined}>
-                    <span>{c.name}</span>
+              {rows.map((row, i) => (
+                <TableRow key={row.cat.id}>
+                  <TableStickyCell corner={i === rows.length - 1 ? "bl" : undefined}>
+                    {/* Children are shown by indentation + a lighter
+                        treatment; no tree glyph. */}
+                    <span
+                      className={
+                        row.depth === 1
+                          ? "flex items-center gap-2 pl-7"
+                          : "flex items-center gap-2"
+                      }
+                    >
+                      <CategoryIcon
+                        name={row.cat.icon}
+                        className={
+                          row.depth === 1
+                            ? "text-muted-foreground/60 size-4 shrink-0"
+                            : "text-muted-foreground size-4 shrink-0"
+                        }
+                      />
+                      <span
+                        className={
+                          row.depth === 1 ? "text-muted-foreground" : "font-medium"
+                        }
+                      >
+                        {row.cat.name}
+                      </span>
+                      {row.childCount > 0 ? (
+                        <span className="text-muted-foreground text-xs">
+                          {t("categories.childCount", { count: row.childCount })}
+                        </span>
+                      ) : null}
+                    </span>
                   </TableStickyCell>
-                  <TableCell className="text-muted-foreground">{c.icon || "—"}</TableCell>
-                  <TableActionCell corner={i === categories.length - 1 ? "br" : undefined}>
+                  <TableCell className="tabular-nums">
+                    {row.count > 0 ? (
+                      <Link
+                        to={`/subscriptions?category=${row.cat.id}`}
+                        className="text-primary underline-offset-4 hover:underline"
+                        title={t("categories.viewSubscriptions", { name: row.cat.name })}
+                      >
+                        {row.count}
+                      </Link>
+                    ) : (
+                      <span className="text-muted-foreground">0</span>
+                    )}
+                  </TableCell>
+                  <TableActionCell corner={i === rows.length - 1 ? "br" : undefined}>
                     <div className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("categories.edit")}
-                        title={t("categories.edit")}
-                        onClick={() => setDialog({ open: true, editing: c })}
-                      >
-                        <PencilIcon className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        disabled={remove.isPending}
-                        aria-label={t("common.delete")}
-                        onClick={() => remove.mutate(c.id)}
-                      >
-                        <TrashIcon className="text-destructive size-4" />
-                      </Button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t("categories.edit")}
+                            onClick={() => setDialog({ open: true, editing: row.cat })}
+                          >
+                            <PencilIcon className="size-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("categories.edit")}</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={remove.isPending}
+                            aria-label={t("common.delete")}
+                            onClick={() => setDeleteTarget(row.cat)}
+                          >
+                            <TrashIcon className="text-destructive size-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("common.delete")}</TooltipContent>
+                      </Tooltip>
                     </div>
                   </TableActionCell>
                 </TableRow>
@@ -266,8 +431,19 @@ export function CategoriesPage() {
       <CategoryDialog
         open={dialog.open}
         editing={dialog.editing}
+        categories={categories}
         onOpenChange={(open) => !open && setDialog({ open: false, editing: null })}
         onSaved={() => void refetch()}
+      />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={t("common.confirmDelete", { name: deleteTarget?.name ?? "" })}
+        description={t("categories.deleteHint")}
+        confirmLabel={t("common.delete")}
+        destructive
+        onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
       />
     </div>
   );

@@ -2,25 +2,20 @@ package currency
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
-	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
 
-	"subtrack/internal/db/generated"
-	"subtrack/internal/platform/database"
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/platform/webutil"
-	"subtrack/internal/workspace"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/platform/webutil"
+	"cadence/internal/provider"
+	"cadence/internal/workspace"
+	pkgerrors "cadence/pkg/errors"
 )
 
 // ---------- domain ----------
@@ -33,18 +28,40 @@ type Rate struct {
 	Rate          decimal.Decimal
 	RateDate      time.Time
 	Source        string
+	UpdatedAt     time.Time
 }
 
-// dateOnly converts a time into the pgtype.Date representation the
-// rate history columns use.
-func dateOnly(t time.Time) pgtype.Date {
-	return pgtype.Date{Time: t.UTC().Truncate(24 * time.Hour), Valid: true}
+// exchangeRate is the persistence row for the dated history.
+type exchangeRate struct {
+	ID            uuid.UUID       `gorm:"column:id;type:uuid;primaryKey"`
+	WorkspaceID   uuid.UUID       `gorm:"column:workspace_id;type:uuid"`
+	BaseCurrency  string          `gorm:"column:base_currency"`
+	QuoteCurrency string          `gorm:"column:quote_currency"`
+	Rate          decimal.Decimal `gorm:"column:rate;type:numeric(20,12)"`
+	RateDate      time.Time       `gorm:"column:rate_date;type:date"`
+	Source        string          `gorm:"column:source"`
+	CreatedAt     time.Time       `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt     time.Time       `gorm:"column:updated_at;type:timestamptz"`
+}
+
+func (exchangeRate) TableName() string { return "exchange_rate" }
+
+// dateOnly truncates a timestamp to its UTC calendar date.
+func dateOnly(t time.Time) time.Time {
+	return t.UTC().Truncate(24 * time.Hour)
 }
 
 // LatestRates returns the newest rate per quote currency against the
 // workspace base. This is what display conversion consumes.
 func (s *Service) LatestRates(ctx context.Context, wsID uuid.UUID, base string) ([]Rate, error) {
-	rows, err := generated.New(s.pool).ListLatestExchangeRates(ctx, database.PgUUID(wsID))
+	var rows []exchangeRate
+	err := s.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT ON (quote_currency)
+		       workspace_id, base_currency, quote_currency, rate, rate_date, source,
+		       created_at, updated_at
+		FROM exchange_rate
+		WHERE workspace_id = ? AND base_currency = ?
+		ORDER BY quote_currency, rate_date DESC, created_at DESC`, wsID, base).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("listing latest exchange rates: %w", err)
 	}
@@ -54,34 +71,53 @@ func (s *Service) LatestRates(ctx context.Context, wsID uuid.UUID, base string) 
 			BaseCurrency:  rows[i].BaseCurrency,
 			QuoteCurrency: rows[i].QuoteCurrency,
 			Rate:          rows[i].Rate,
-			RateDate:      rows[i].RateDate.Time,
+			RateDate:      rows[i].RateDate,
 			Source:        rows[i].Source,
+			UpdatedAt:     rows[i].UpdatedAt,
 		})
 	}
 	return out, nil
+}
+
+// FindRateOnOrBefore returns the newest full rate row with rate_date <= on.
+func (s *Service) FindRateOnOrBefore(ctx context.Context, wsID uuid.UUID, base, quote string, on time.Time) (Rate, bool, error) {
+	var row exchangeRate
+	tx := s.db.WithContext(ctx).Raw(`
+		SELECT workspace_id, base_currency, quote_currency, rate, rate_date, source,
+		       created_at, updated_at
+		FROM exchange_rate
+		WHERE workspace_id = ? AND base_currency = ? AND quote_currency = ? AND rate_date <= ?
+		ORDER BY rate_date DESC, created_at DESC
+		LIMIT 1`, wsID, base, quote, dateOnly(on)).Scan(&row)
+	if tx.Error != nil {
+		return Rate{}, false, fmt.Errorf("looking up exchange rate: %w", tx.Error)
+	}
+	if tx.RowsAffected == 0 {
+		return Rate{}, false, nil
+	}
+	return Rate{
+		BaseCurrency:  row.BaseCurrency,
+		QuoteCurrency: row.QuoteCurrency,
+		Rate:          row.Rate,
+		RateDate:      row.RateDate,
+		Source:        row.Source,
+		UpdatedAt:     row.UpdatedAt,
+	}, true, nil
 }
 
 // LatestRateOnOrBefore returns the rate a snapshot taken at "on" would
 // freeze: the newest row with rate_date <= on. Found=false means the
 // caller must ask the user for a manual rate (v1.1: no 0/1:1 fallback).
 func (s *Service) LatestRateOnOrBefore(ctx context.Context, wsID uuid.UUID, base, quote string, on time.Time) (decimal.Decimal, bool, error) {
-	row, err := generated.New(s.pool).LatestExchangeRateOnOrBefore(ctx, generated.LatestExchangeRateOnOrBeforeParams{
-		WorkspaceID:   database.PgUUID(wsID),
-		BaseCurrency:  base,
-		QuoteCurrency: quote,
-		RateDate:      dateOnly(on),
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return decimal.Zero, false, nil
+	r, found, err := s.FindRateOnOrBefore(ctx, wsID, base, quote, on)
+	if err != nil || !found {
+		return decimal.Zero, found, err
 	}
-	if err != nil {
-		return decimal.Zero, false, fmt.Errorf("looking up exchange rate: %w", err)
-	}
-	return row.Rate, true, nil
+	return r.Rate, true, nil
 }
 
-// RecordManualRate inserts a dated manual rate. A row for the same day
-// is a conflict the caller can explain (insert-only history, v1.1).
+// RecordManualRate inserts a dated manual rate. A row for the same day is
+// a conflict the caller can explain (history is dated, not rewritten).
 func (s *Service) RecordManualRate(ctx context.Context, ws workspace.Workspace, rawQuote string, rate decimal.Decimal, rateDate time.Time) (Rate, error) {
 	quote, err := normalizeCode(rawQuote)
 	if err != nil {
@@ -94,17 +130,19 @@ func (s *Service) RecordManualRate(ctx context.Context, ws workspace.Workspace, 
 	if rateDate.IsZero() {
 		rateDate = time.Now().UTC()
 	}
-	row, err := generated.New(s.pool).CreateExchangeRate(ctx, generated.CreateExchangeRateParams{
-		WorkspaceID:   database.PgUUID(ws.ID),
+	row := exchangeRate{
+		ID:            uuid.New(),
+		WorkspaceID:   ws.ID,
 		BaseCurrency:  ws.BaseCurrency,
 		QuoteCurrency: quote,
 		Rate:          rate,
 		RateDate:      dateOnly(rateDate),
-	})
-	if err != nil {
+		Source:        "manual",
+	}
+	if err := s.db.WithContext(ctx).Create(&row).Error; err != nil {
 		if webutil.IsUniqueViolation(err) {
 			return Rate{}, pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
-				"rate_date", "a rate for this currency and date is already recorded (rates are append-only)"))
+				"rate_date", "a rate for this currency and date is already recorded (append a new date instead)"))
 		}
 		return Rate{}, fmt.Errorf("recording exchange rate: %w", err)
 	}
@@ -112,140 +150,106 @@ func (s *Service) RecordManualRate(ctx context.Context, ws workspace.Workspace, 
 		BaseCurrency:  row.BaseCurrency,
 		QuoteCurrency: row.QuoteCurrency,
 		Rate:          row.Rate,
-		RateDate:      row.RateDate.Time,
+		RateDate:      row.RateDate,
 		Source:        row.Source,
+		UpdatedAt:     row.UpdatedAt,
 	}, nil
 }
 
-// ---------- frankfurter refresh (optional single free source, v1.1) ----------
-
-// FrankfurterURL is the free ECB-reference rate API. One dependency,
-// no key, no multi-provider architecture (plan constraint).
-const FrankfurterURL = "https://api.frankfurter.app"
-
-// frankfurterClient lets tests stub the endpoint.
-type frankfurterClient struct {
-	baseURL string
-	http    *http.Client
+// RememberRate records a rate the user supplied for a date that has none
+// (backfilled historical payments). Insert-if-absent: a synced rate for
+// the same day wins, so importing history never rewrites provider data.
+func (s *Service) RememberRate(
+	ctx context.Context, wsID uuid.UUID, base, quote string, on time.Time, rate decimal.Decimal,
+) error {
+	if rate.Sign() <= 0 {
+		return nil
+	}
+	code, err := normalizeCode(quote)
+	if err != nil {
+		return err
+	}
+	return s.db.WithContext(ctx).Exec(`
+		INSERT INTO exchange_rate
+		    (id, workspace_id, base_currency, quote_currency, rate, rate_date, source,
+		     created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, 'manual', now(), now())
+		ON CONFLICT (workspace_id, base_currency, quote_currency, rate_date) DO NOTHING`,
+		uuid.New(), wsID, base, code, rate, dateOnly(on)).Error
 }
 
-// FetchFrankfurterRates returns base->quote rates for today. Quotes
-// unknown to the source are simply absent from the result.
-func (fc frankfurterClient) Fetch(ctx context.Context, base string, quotes []string) (map[string]decimal.Decimal, time.Time, error) {
-	u := fmt.Sprintf("%s/latest?from=%s", fc.baseURL, url.QueryEscape(base))
-	if len(quotes) > 0 {
-		u += "&to=" + url.QueryEscape(joinComma(quotes))
+// UpsertSyncedRates writes one provider snapshot in a single transaction.
+// Same-day rows are updated in place (one row per currency per day); older
+// dates remain untouched as history. A failure rolls the whole snapshot
+// back.
+func (s *Service) UpsertSyncedRates(
+	ctx context.Context,
+	wsID uuid.UUID,
+	base, source string,
+	rateDate time.Time,
+	rates []provider.Rate,
+) (int, error) {
+	if len(rates) == 0 {
+		return 0, nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, http.NoBody)
+	date := dateOnly(rateDate)
+	written := 0
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, r := range rates {
+			if r.Quote == "" || r.Quote == base || !r.Rate.IsPositive() {
+				continue
+			}
+			// Providers quote "1 base = rate quote" (that is what
+			// open.er-api and frankfurter return). Stored rates mean the
+			// opposite — "1 quote = rate base", the convention the settings
+			// UI documents ("1 单位 = ? 基础货币") and that payment
+			// snapshots and display conversion multiply by. Invert at this
+			// boundary so both sides agree.
+			stored := decimal.NewFromInt(1).Div(r.Rate)
+			if err := tx.Exec(`
+				INSERT INTO exchange_rate
+				    (id, workspace_id, base_currency, quote_currency, rate, rate_date, source,
+				     created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, now(), now())
+				ON CONFLICT (workspace_id, base_currency, quote_currency, rate_date)
+				DO UPDATE SET rate = EXCLUDED.rate, source = EXCLUDED.source, updated_at = now()`,
+				uuid.New(), wsID, base, r.Quote, stored, date, source).Error; err != nil {
+				return fmt.Errorf("upsert rate %s/%s: %w", base, r.Quote, err)
+			}
+			written++
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("building frankfurter request: %w", err)
+		return 0, err
 	}
-	resp, err := fc.http.Do(req)
-	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("fetching frankfurter rates: %w", err)
-	}
-	defer func() {
-		// Read-side close: nothing actionable to do with the error.
-		_ = resp.Body.Close()
-	}()
-	if resp.StatusCode != http.StatusOK {
-		return nil, time.Time{}, fmt.Errorf("frankfurter returned %s", resp.Status)
-	}
-	var body struct {
-		Base  string             `json:"base"`
-		Date  string             `json:"date"`
-		Rates map[string]float64 `json:"rates"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, time.Time{}, fmt.Errorf("decoding frankfurter response: %w", err)
-	}
-	date, err := time.Parse("2006-01-02", body.Date)
-	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("frankfurter date %q: %w", body.Date, err)
-	}
-	out := make(map[string]decimal.Decimal, len(body.Rates))
-	for quote, f := range body.Rates {
-		out[quote] = decimal.NewFromFloat(f)
-	}
-	return out, date, nil
+	return written, nil
 }
 
-func joinComma(ss []string) string {
-	out := ""
-	for i, s := range ss {
-		if i > 0 {
-			out += ","
-		}
-		out += s
+// QuoteCurrencies returns the workspace's configured currency codes.
+func (s *Service) QuoteCurrencies(ctx context.Context, wsID uuid.UUID) ([]string, error) {
+	list, err := s.List(ctx, wsID)
+	if err != nil {
+		return nil, err
 	}
-	return out
+	out := make([]string, len(list))
+	for i := range list {
+		out[i] = list[i].Code
+	}
+	return out, nil
 }
 
-// RefreshFrankfurterRates fetches today's rates for every workspace's
-// configured currencies and inserts them (idempotent per day). A failed
-// fetch for one base is logged and skipped, never fatal: reruns are
-// free and manual entry always remains available.
-func (s *Service) RefreshFrankfurterRates(ctx context.Context, log *slog.Logger) error {
-	rows, err := generated.New(s.pool).ListWorkspaceCurrenciesWithBase(ctx)
-	if err != nil {
-		return fmt.Errorf("listing workspaces with currencies: %w", err)
+// LastUpdated returns the newest updated_at across the workspace's rates.
+func (s *Service) LastUpdated(ctx context.Context, wsID uuid.UUID) (*time.Time, error) {
+	var row struct {
+		At *time.Time `gorm:"column:at"`
 	}
-
-	quotesByBase := map[string][]string{}
-	for i := range rows {
-		base := rows[i].BaseCurrency
-		quote := derefStr(rows[i].QuoteCurrency)
-		if quote != "" && quote != base {
-			quotesByBase[base] = append(quotesByBase[base], quote)
-		}
+	if err := s.db.WithContext(ctx).Raw(
+		`SELECT MAX(updated_at) AS at FROM exchange_rate WHERE workspace_id = ?`, wsID).
+		Scan(&row).Error; err != nil {
+		return nil, fmt.Errorf("querying last rate update: %w", err)
 	}
-
-	client := frankfurterClient{baseURL: FrankfurterURL, http: &http.Client{Timeout: 10 * time.Second}}
-	type fetchedBase struct {
-		rates map[string]decimal.Decimal
-		date  time.Time
-	}
-	fetched := map[string]fetchedBase{}
-	for base, quotes := range quotesByBase {
-		rates, date, err := client.Fetch(ctx, base, quotes)
-		if err != nil {
-			log.Warn("frankfurter refresh failed for base", "base", base, "err", err)
-			continue
-		}
-		fetched[base] = fetchedBase{rates: rates, date: date}
-	}
-
-	inserted := 0
-	for i := range rows {
-		base := rows[i].BaseCurrency
-		quote := derefStr(rows[i].QuoteCurrency)
-		if quote == "" || quote == base {
-			continue
-		}
-		fb, ok := fetched[base]
-		if !ok {
-			continue
-		}
-		rate, ok := fb.rates[quote]
-		if !ok {
-			continue // source does not list this currency
-		}
-		if err := generated.New(s.pool).InsertExchangeRateIgnoreConflict(ctx, generated.InsertExchangeRateIgnoreConflictParams{
-			WorkspaceID:   rows[i].WorkspaceID,
-			BaseCurrency:  base,
-			QuoteCurrency: quote,
-			Rate:          rate,
-			RateDate:      dateOnly(fb.date),
-			Source:        "frankfurter",
-		}); err != nil {
-			return fmt.Errorf("inserting frankfurter rate: %w", err)
-		}
-		inserted++
-	}
-	if inserted > 0 {
-		log.Info("frankfurter rates refreshed", "inserted", inserted)
-	}
-	return nil
+	return row.At, nil
 }
 
 // ---------- handler ----------
@@ -257,6 +261,7 @@ type RateDTO struct {
 	Rate          string `json:"rate"`
 	RateDate      string `json:"rate_date"`
 	Source        string `json:"source"`
+	UpdatedAt     string `json:"updated_at"`
 }
 
 func rateToDTO(r Rate) RateDTO {
@@ -264,8 +269,9 @@ func rateToDTO(r Rate) RateDTO {
 		BaseCurrency:  r.BaseCurrency,
 		QuoteCurrency: r.QuoteCurrency,
 		Rate:          r.Rate.String(),
-		RateDate:      r.RateDate.Format("2006-01-02"),
+		RateDate:      r.RateDate.Format(time.DateOnly),
 		Source:        r.Source,
+		UpdatedAt:     r.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }
 
@@ -280,11 +286,57 @@ func (h *Handler) listRates(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
+	last, err := h.svc.LastUpdated(r.Context(), auth.Workspace.ID)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
 	out := make([]RateDTO, len(rates))
 	for i := range rates {
 		out[i] = rateToDTO(rates[i])
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"rates": out, "base_currency": auth.Workspace.BaseCurrency})
+	resp := map[string]any{
+		"rates":         out,
+		"base_currency": auth.Workspace.BaseCurrency,
+	}
+	if last != nil {
+		resp["updated_at"] = last.UTC().Format(time.RFC3339)
+	}
+	httpserver.WriteJSON(w, http.StatusOK, resp)
+}
+
+// getRate returns the rate for one pair as of a date (default: today).
+func (h *Handler) getRate(w http.ResponseWriter, r *http.Request) {
+	auth, err := h.scope(r)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	quote := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("quote")))
+	if len(quote) != 3 {
+		httpserver.RespondError(w, r, h.log, webutil.Field("quote", "must be a 3-letter currency code"))
+		return
+	}
+	on := time.Now().UTC()
+	if raw := r.URL.Query().Get("on"); raw != "" {
+		t, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			httpserver.RespondError(w, r, h.log, webutil.Field("on", "must be an ISO date"))
+			return
+		}
+		on = t
+	}
+	rate, found, err := h.svc.FindRateOnOrBefore(r.Context(), auth.Workspace.ID, auth.Workspace.BaseCurrency, quote, on)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	if !found {
+		httpserver.RespondError(w, r, h.log, pkgerrors.New(
+			http.StatusNotFound, "rate_not_found", "no rate recorded for this currency on or before the requested date"))
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"rate": rateToDTO(rate)})
 }
 
 func (h *Handler) createRate(w http.ResponseWriter, r *http.Request) {
@@ -315,7 +367,7 @@ func (h *Handler) createRate(w http.ResponseWriter, r *http.Request) {
 	}
 	var rateDate time.Time
 	if in.RateDate != nil && *in.RateDate != "" {
-		rateDate, err = time.Parse("2006-01-02", *in.RateDate)
+		rateDate, err = time.Parse(time.DateOnly, *in.RateDate)
 		if err != nil {
 			httpserver.RespondError(w, r, h.log, pkgerrors.ErrValidation.WithDetails(
 				pkgerrors.Field("rate_date", "must be an ISO date")))
@@ -328,11 +380,4 @@ func (h *Handler) createRate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpserver.WriteJSON(w, http.StatusCreated, map[string]any{"rate": rateToDTO(created)})
-}
-
-func derefStr(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }

@@ -18,20 +18,24 @@ import (
 	"github.com/google/uuid"
 )
 
-// Workspace is the business-data isolation boundary.
+// Workspace is the business-data isolation boundary. GORM tags map it
+// to the singular "workspace" table.
 type Workspace struct {
-	ID           uuid.UUID
-	Name         string
-	Type         string
-	BaseCurrency string
-	Timezone     string
+	ID           uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
+	Name         string    `gorm:"column:name"`
+	Type         string    `gorm:"column:type"`
+	BaseCurrency string    `gorm:"column:base_currency"`
+	Timezone     string    `gorm:"column:timezone"`
 	// DisplayConverted is the global display-conversion toggle: when
 	// true the frontend renders amounts in the base currency using the
 	// configured workspace currency rates (plan §4.7).
-	DisplayConverted bool
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	DisplayConverted bool      `gorm:"column:display_converted"`
+	CreatedAt        time.Time `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt        time.Time `gorm:"column:updated_at;type:timestamptz"`
 }
+
+// TableName pins the singular table name (migration 0007).
+func (Workspace) TableName() string { return "workspace" }
 
 // Authorized is the resolved request scope handed to services.
 type Authorized struct {

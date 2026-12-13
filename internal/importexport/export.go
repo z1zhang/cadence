@@ -3,28 +3,29 @@
 package importexport
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
-	"subtrack/internal/db/generated"
-	"subtrack/internal/platform/database"
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/workspace"
+	"cadence/internal/category"
+	"cadence/internal/payment"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/subscription"
+	"cadence/internal/workspace"
 )
 
 // Handler exposes /import-export endpoints.
 type Handler struct {
-	pool *pgxpool.Pool
-	log  *slog.Logger
+	db  *gorm.DB
+	log *slog.Logger
 }
 
 // NewHandler builds the handler.
-func NewHandler(pool *pgxpool.Pool, log *slog.Logger) *Handler {
-	return &Handler{pool: pool, log: log}
+func NewHandler(db *gorm.DB, log *slog.Logger) *Handler {
+	return &Handler{db: db, log: log}
 }
 
 // Routes mounts the endpoints.
@@ -36,34 +37,14 @@ func (h *Handler) Routes(r chi.Router) {
 // exportData is the full-workspace snapshot. Money and dates keep
 // their exact wire formats; nothing is floatified.
 type exportData struct {
-	FormatVersion  int              `json:"format_version"`
-	Workspace      map[string]any   `json:"workspace"`
-	Categories     []map[string]any `json:"categories"`
-	PaymentMethods []map[string]any `json:"payment_methods"`
-	Subscriptions  []map[string]any `json:"subscriptions"`
-	Payments       []map[string]any `json:"payments"`
+	FormatVersion int              `json:"format_version"`
+	Workspace     map[string]any   `json:"workspace"`
+	Categories    []map[string]any `json:"categories"`
+	Subscriptions []map[string]any `json:"subscriptions"`
+	Payments      []map[string]any `json:"payments"`
 }
 
 const exportFormatVersion = 1
-
-// listAll paginates through every row of a list endpoint.
-func listAll[T any, P any](
-	ctx context.Context,
-	fetch func(ctx context.Context, params P) ([]T, error),
-	params func(offset int32) P,
-) ([]T, error) {
-	var out []T
-	for offset := int32(0); ; offset += 100 {
-		rows, err := fetch(ctx, params(offset))
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, rows...)
-		if len(rows) < 100 {
-			return out, nil
-		}
-	}
-}
 
 func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 	auth, ok := workspace.FromContext(r.Context())
@@ -72,38 +53,37 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wsID := auth.Workspace.ID
-	q := generated.New(h.pool)
-	pgWS := database.PgUUID(wsID)
+	ctx := r.Context()
 
-	wsRow, err := q.GetWorkspaceByID(r.Context(), pgWS)
-	if err != nil {
+	var ws workspace.Workspace
+	if err := h.db.WithContext(ctx).Where("id = ?", wsID).First(&ws).Error; err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
 
-	categories, err := q.ListCategories(r.Context(), pgWS)
-	if err != nil {
+	var categories []category.Category
+	if err := h.db.WithContext(ctx).
+		Where("workspace_id = ?", wsID).
+		Order("sort_order, name").
+		Find(&categories).Error; err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	methods, err := q.ListPaymentMethods(r.Context(), pgWS)
-	if err != nil {
+
+	var subs []subscription.Subscription
+	if err := h.db.WithContext(ctx).
+		Where("workspace_id = ? AND deleted_at IS NULL", wsID).
+		Order("created_at").
+		Find(&subs).Error; err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	subs, err := listAll(r.Context(), q.ListSubscriptions, func(offset int32) generated.ListSubscriptionsParams {
-		return generated.ListSubscriptionsParams{
-			WorkspaceID: pgWS, SortBy: "created_at", Limit: 100, Offset: offset,
-		}
-	})
-	if err != nil {
-		httpserver.RespondError(w, r, h.log, err)
-		return
-	}
-	payments, err := listAll(r.Context(), q.ListPayments, func(offset int32) generated.ListPaymentsParams {
-		return generated.ListPaymentsParams{WorkspaceID: pgWS, Limit: 100, Offset: offset}
-	})
-	if err != nil {
+
+	var payments []payment.Payment
+	if err := h.db.WithContext(ctx).
+		Where("workspace_id = ? AND status <> 'voided'", wsID).
+		Order("paid_at DESC, created_at DESC").
+		Find(&payments).Error; err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
@@ -111,11 +91,11 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 	data := exportData{
 		FormatVersion: exportFormatVersion,
 		Workspace: map[string]any{
-			"id":            wsRow.ID.String(),
-			"name":          wsRow.Name,
-			"type":          wsRow.Type,
-			"base_currency": wsRow.BaseCurrency,
-			"timezone":      wsRow.Timezone,
+			"id":            ws.ID.String(),
+			"name":          ws.Name,
+			"type":          ws.Type,
+			"base_currency": ws.BaseCurrency,
+			"timezone":      ws.Timezone,
 		},
 	}
 	for i := range categories {
@@ -125,38 +105,43 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 			"sort_order": c.SortOrder, "is_system": c.IsSystem,
 		})
 	}
-	for i := range methods {
-		m := methods[i]
-		data.PaymentMethods = append(data.PaymentMethods, map[string]any{
-			"id": m.ID.String(), "name": m.Name, "description": m.Description,
-			"sort_order": m.SortOrder, "is_system": m.IsSystem,
-		})
-	}
 	for i := range subs {
 		s := subs[i]
 		row := map[string]any{
 			"id": s.ID.String(), "name": s.Name, "description": s.Description,
 			"amount": s.Amount.String(), "currency": s.Currency,
 			"billing_interval": s.BillingInterval, "billing_unit": s.BillingUnit,
-			"start_date":  s.StartDate.Time.UTC().Format("2006-01-02T15:04:05Z07:00"),
-			"anchor_date": s.AnchorDate.Time.UTC().Format("2006-01-02T15:04:05Z07:00"),
+			"start_date":  s.StartDate.UTC().Format(time.RFC3339),
+			"anchor_date": s.AnchorDate.UTC().Format(time.RFC3339),
 			"auto_renew":  s.AutoRenew, "cancel_at_period_end": s.CancelAtPeriodEnd,
 			"status": s.Status, "notes": s.Notes,
 		}
-		if s.CategoryID.Valid {
+		if s.LogoURL != nil {
+			row["logo_url"] = *s.LogoURL
+		}
+		if s.LogoProvider != nil {
+			row["logo_provider"] = *s.LogoProvider
+		}
+		if s.LogoSlug != nil {
+			row["logo_slug"] = *s.LogoSlug
+		}
+		if s.WebsiteURL != nil {
+			row["website_url"] = *s.WebsiteURL
+		}
+		if s.ManagementURL != nil {
+			row["management_url"] = *s.ManagementURL
+		}
+		if s.CategoryID != nil {
 			row["category_id"] = s.CategoryID.String()
 		}
-		if s.PaymentMethodID.Valid {
-			row["payment_method_id"] = s.PaymentMethodID.String()
+		if s.CurrentPeriodEnd != nil {
+			row["current_period_end"] = s.CurrentPeriodEnd.UTC().Format(time.RFC3339)
 		}
-		if s.CurrentPeriodEnd.Valid {
-			row["current_period_end"] = s.CurrentPeriodEnd.Time.UTC().Format("2006-01-02T15:04:05Z07:00")
+		if s.NextBillingDate != nil {
+			row["next_billing_date"] = s.NextBillingDate.UTC().Format(time.RFC3339)
 		}
-		if s.NextBillingDate.Valid {
-			row["next_billing_date"] = s.NextBillingDate.Time.UTC().Format("2006-01-02T15:04:05Z07:00")
-		}
-		if s.TrialEnd.Valid {
-			row["trial_end"] = s.TrialEnd.Time.UTC().Format("2006-01-02T15:04:05Z07:00")
+		if s.TrialEnd != nil {
+			row["trial_end"] = s.TrialEnd.UTC().Format(time.RFC3339)
 		}
 		data.Subscriptions = append(data.Subscriptions, row)
 	}
@@ -165,28 +150,28 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		row := map[string]any{
 			"id": p.ID.String(), "record_type": p.RecordType,
 			"amount": p.Amount.String(), "currency": p.Currency,
-			"paid_at": p.PaidAt.Time.UTC().Format("2006-01-02T15:04:05Z07:00"),
+			"paid_at": p.PaidAt.UTC().Format(time.RFC3339),
 			"status":  p.Status, "notes": p.Notes,
 		}
-		if p.SubscriptionID.Valid {
+		if p.SubscriptionID != nil {
 			row["subscription_id"] = p.SubscriptionID.String()
 		}
-		if p.ParentPaymentID.Valid {
+		if p.ParentPaymentID != nil {
 			row["parent_payment_id"] = p.ParentPaymentID.String()
 		}
-		if p.BaseAmount.Valid {
-			row["base_amount"] = database.PgNumToDec(p.BaseAmount).String()
+		if p.BaseAmount != nil {
+			row["base_amount"] = p.BaseAmount.String()
 		}
 		if p.BaseCurrency != nil {
 			row["base_currency"] = *p.BaseCurrency
 		}
-		if p.ExchangeRate.Valid {
-			row["exchange_rate"] = database.PgNumToDec(p.ExchangeRate).String()
+		if p.ExchangeRate != nil {
+			row["exchange_rate"] = p.ExchangeRate.String()
 		}
 		data.Payments = append(data.Payments, row)
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="subtrack-export.json"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="cadence-export.json"`)
 	httpserver.WriteJSON(w, http.StatusOK, data)
 }

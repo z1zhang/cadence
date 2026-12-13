@@ -1,22 +1,44 @@
-import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Fragment, useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { CreditCardIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  CreditCardIcon,
+  PencilIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  TrashIcon,
+} from "lucide-react";
 
 import { api, errorText, type Subscription } from "@/lib/api-client";
+import { useCategories, categoryTree } from "@/hooks/use-categories";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePagination } from "@/hooks/use-pagination";
 import { BillingCycleBadge, DateFormat, MoneyDisplay } from "@/components/data-display/money";
-import { SubscriptionStatusBadge } from "@/components/data-display/StatusBadge";
+import {
+  AutoRenewBadge,
+  ManualRenewBadge,
+  SubscriptionStatusBadge,
+} from "@/components/data-display/StatusBadge";
 import { Pagination } from "@/components/data-display/Pagination";
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { RefreshButton } from "@/components/feedback/RefreshButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -35,24 +57,52 @@ import {
   TableStickyCell,
   TableActionCell,
 } from "@/components/ui/table";
+import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
+
+const ALL_CATEGORIES = "__all__";
 
 export function SubscriptionsPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The detail dialog is local UI state: clicking a row must not rewrite
+  // the address bar. A ?view=<id> deep link (notification, legacy URL) is
+  // consumed once into this state and then removed from the URL.
+  const [detailId, setDetailId] = useState<string | null>(null);
+  useEffect(() => {
+    const fromUrl = searchParams.get("view");
+    if (!fromUrl) return;
+    setDetailId(fromUrl);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search.trim());
+  const [archived, setArchived] = useState(false);
+  // Deep link from the categories page / dashboard: ?category=<id>.
+  const categoryFilter = searchParams.get("category") ?? "";
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Subscription | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Subscription | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Subscription | null>(null);
   const queryClient = useQueryClient();
   const { page, pageSize, setPage, setPageSize } = usePagination();
+  const { data: categories = [] } = useCategories();
+  const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
+  const tree = categoryTree(categories);
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["subscriptions", page, pageSize],
+    queryKey: ["subscriptions", page, pageSize, archived, debouncedSearch, categoryFilter],
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions", {
         params: {
-          query: { sort_by: "next_billing_date", page, page_size: pageSize },
+          query: {
+            sort_by: "next_billing_date",
+            page,
+            page_size: pageSize,
+            ...(archived ? { archived: true } : {}),
+            ...(debouncedSearch ? { q: debouncedSearch } : {}),
+            ...(categoryFilter ? { category_id: categoryFilter } : {}),
+          },
         },
       });
       if (error) throw error;
@@ -60,28 +110,58 @@ export function SubscriptionsPage() {
     },
   });
 
-  const subs = (data?.subscriptions ?? []).filter((s) =>
-    s.name.toLowerCase().includes(search.toLowerCase()),
-  );
+  // Filtering happens on the server (q), so it covers every page — not
+  // just the rows that happen to be loaded.
+  const subs = data?.subscriptions ?? [];
   const total = data?.total ?? 0;
 
   const create = useMutation({
     mutationFn: async (values: SubscriptionFormValues) => {
+      const { record_payment, ...rest } = values;
       const body: Record<string, unknown> = {
-        ...values,
+        ...rest,
         billing_interval: Number(values.billing_interval),
       };
+      if (!values.next_billing_date) delete body.next_billing_date;
       if (!values.trial_end) delete body.trial_end;
       if (!values.notes) delete body.notes;
       if (!values.website_url) delete body.website_url;
       if (!values.management_url) delete body.management_url;
+      if (!values.logo_url) {
+        delete body.logo_url;
+        delete body.logo_provider;
+        delete body.logo_slug;
+      }
       const { data, error } = await api.POST("/subscriptions", { body });
       if (error) throw error;
-      return data;
+
+      // Optional first payment. It is a separate ledger entry, so a failure
+      // here must not hide the fact that the subscription was created.
+      let paymentError: string | null = null;
+      const created = data.subscription;
+      if (record_payment && created) {
+        const { error: payError } = await api.POST("/payments", {
+          body: {
+            subscription_id: created.id,
+            amount: created.amount,
+            currency: created.currency,
+            paid_at: created.start_date.slice(0, 10),
+          },
+        });
+        if (payError) paymentError = errorText(payError);
+      }
+      return { data, paymentError };
     },
-    onSuccess: () => {
-      toast.success(t("toast.subscriptionCreated"));
+    onSuccess: ({ paymentError }) => {
+      if (paymentError) {
+        toast.error(t("subscriptionForm.createPaymentFailed", { message: paymentError }));
+      } else {
+        toast.success(t("toast.subscriptionCreated"));
+      }
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["payments"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
       setCreateOpen(false);
     },
     onError: (err) => toast.error(errorText(err)),
@@ -103,13 +183,44 @@ export function SubscriptionsPage() {
     onSuccess: () => {
       toast.success(t("toast.subscriptionSaved"));
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      void queryClient.invalidateQueries({ queryKey: ["categories"] });
       void queryClient.invalidateQueries({ queryKey: ["analytics"] });
       setEditTarget(null);
     },
     onError: (err) => toast.error(errorText(err)),
   });
 
+  const restore = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await api.POST("/subscriptions/{id}/restore", {
+        params: { path: { id } },
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      toast.success(t("toast.restored"));
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
   const archive = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await api.POST("/subscriptions/{id}/archive", {
+        params: { path: { id } },
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      toast.success(t("toast.archived"));
+    },
+    onError: (err) => toast.error(errorText(err)),
+  });
+
+  const remove = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await api.DELETE("/subscriptions/{id}", {
         params: { path: { id } },
@@ -118,8 +229,9 @@ export function SubscriptionsPage() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
-      toast.success(t("toast.archived"));
-      setArchiveTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      toast.success(t("toast.deleted"));
+      setDeleteTarget(null);
     },
     onError: (err) => toast.error(errorText(err)),
   });
@@ -128,14 +240,15 @@ export function SubscriptionsPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={t("subscriptions.title")}
-        description={total > 0 ? t("common.total", { count: total }) : undefined}
         actions={
           <>
             <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <PlusIcon />
-              {t("subscriptions.new")}
-            </Button>
+            {!archived && (
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <PlusIcon />
+                {t("subscriptions.new")}
+              </Button>
+            )}
           </>
         }
       />
@@ -148,18 +261,80 @@ export function SubscriptionsPage() {
           />
           <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder={t("subscriptions.search")}
             className="pl-8"
             aria-label={t("subscriptions.search")}
           />
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <Select
+            value={categoryFilter || ALL_CATEGORIES}
+            onValueChange={(v) => {
+              const next = new URLSearchParams(searchParams);
+              if (v === ALL_CATEGORIES) next.delete("category");
+              else next.set("category", v);
+              setSearchParams(next, { replace: true });
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="w-44" aria-label={t("subscriptions.categoryFilter")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_CATEGORIES}>{t("subscriptions.allCategories")}</SelectItem>
+              {tree.map((parent) =>
+                parent.children.length === 0 ? (
+                  <SelectItem key={parent.id} value={parent.id}>
+                    {parent.name}
+                  </SelectItem>
+                ) : (
+                  <Fragment key={parent.id}>
+                    {/* Parent first, children indented: no duplicated group
+                        label above it. */}
+                    <SelectItem value={parent.id}>{parent.name}</SelectItem>
+                    {parent.children.map((child) => (
+                      <SelectItem key={child.id} value={child.id} className="pl-8">
+                        {child.name}
+                      </SelectItem>
+                    ))}
+                  </Fragment>
+                ),
+              )}
+            </SelectContent>
+          </Select>
+          <div className="flex items-center gap-1">
+            <Button
+              size="sm"
+              variant={archived ? "ghost" : "secondary"}
+              onClick={() => {
+                setArchived(false);
+                setPage(1);
+              }}
+            >
+              {t("subscriptions.filterActive")}
+            </Button>
+            <Button
+              size="sm"
+              variant={archived ? "secondary" : "ghost"}
+              onClick={() => {
+                setArchived(true);
+                setPage(1);
+              }}
+            >
+              {t("subscriptions.filterArchived")}
+            </Button>
+          </div>
         </div>
       </div>
 
       {/* Four mutually exclusive states in one bordered box (§6). */}
       <div className="overflow-hidden rounded-lg border">
         {isPending ? (
-          <TableSkeleton cols={6} />
+          <TableSkeleton cols={7} />
         ) : isError ? (
           <ErrorState
             message={String((error as { error?: { msg?: string } })?.error?.msg ?? error)}
@@ -168,12 +343,20 @@ export function SubscriptionsPage() {
         ) : subs.length === 0 ? (
           <EmptyState
             icon={<CreditCardIcon />}
-            title={t("subscriptions.empty")}
+            title={
+              debouncedSearch
+                ? t("subscriptions.noMatches")
+                : archived
+                  ? t("subscriptions.emptyArchived")
+                  : t("subscriptions.empty")
+            }
             bordered={false}
             action={
-              <Button variant="outline" size="sm" onClick={() => setCreateOpen(true)}>
-                {t("subscriptions.new")}
-              </Button>
+              archived || debouncedSearch ? undefined : (
+                <Button variant="outline" size="sm" onClick={() => setCreateOpen(true)}>
+                  {t("subscriptions.new")}
+                </Button>
+              )
             }
           />
         ) : (
@@ -183,6 +366,7 @@ export function SubscriptionsPage() {
                 <TableStickyCell corner="tl">
                   {t("subscriptions.columns.service")}
                 </TableStickyCell>
+                <TableHead>{t("subscriptions.columns.category")}</TableHead>
                 <TableHead>{t("subscriptions.columns.cycle")}</TableHead>
                 <TableHead className="text-right">{t("subscriptions.columns.amount")}</TableHead>
                 <TableHead>{t("subscriptions.columns.nextBilling")}</TableHead>
@@ -197,16 +381,28 @@ export function SubscriptionsPage() {
                 <TableRow
                   key={s.id}
                   className="cursor-pointer"
-                  onClick={() => void navigate(`/subscriptions/${s.id}`)}
+                  onClick={() => setDetailId(s.id)}
                 >
                   <TableStickyCell corner={i === subs.length - 1 ? "bl" : undefined}>
-                    <span>{s.name}</span>
-                    {s.cancel_at_period_end && (
-                      <span className="text-amber-600 dark:text-amber-400 ml-2 text-xs">
-                        {t("subscriptions.cancelsAtPeriodEnd")}
-                      </span>
-                    )}
+                    <span className="flex items-center gap-2">
+                      {s.logo_url ? (
+                        <img
+                          src={s.logo_url}
+                          alt=""
+                          className="size-5 shrink-0 rounded object-contain"
+                        />
+                      ) : null}
+                      <span>{s.name}</span>
+                      {s.cancel_at_period_end && (
+                        <span className="text-amber-600 dark:text-amber-400 text-xs">
+                          {t("subscriptions.cancelsAtPeriodEnd")}
+                        </span>
+                      )}
+                    </span>
                   </TableStickyCell>
+                  <TableCell className="text-muted-foreground">
+                    {s.category_id ? (categoryNames.get(s.category_id) ?? "—") : t("subscriptions.none")}
+                  </TableCell>
                   <TableCell>
                     <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
                   </TableCell>
@@ -214,8 +410,13 @@ export function SubscriptionsPage() {
                     <MoneyDisplay amount={s.amount} currency={s.currency} />
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {s.next_billing_date ? (
-                      <DateFormat date={s.next_billing_date} />
+                    {/* Manual renewals have no next_billing_date; the
+                        period end is the date to act on. */}
+                    {s.next_billing_date ?? s.current_period_end ? (
+                      <span className="flex items-center gap-1.5">
+                        <DateFormat date={(s.next_billing_date ?? s.current_period_end)!} />
+                        {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
+                      </span>
                     ) : (
                       t("subscriptions.none")
                     )}
@@ -225,30 +426,79 @@ export function SubscriptionsPage() {
                   </TableCell>
                   <TableActionCell corner={i === subs.length - 1 ? "br" : undefined}>
                     <div className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("subscriptions.edit")}
-                        title={t("subscriptions.edit")}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditTarget(s);
-                        }}
-                      >
-                        <PencilIcon className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("subscriptions.archive")}
-                        title={t("subscriptions.archive")}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setArchiveTarget(s);
-                        }}
-                      >
-                        <TrashIcon className="text-destructive size-4" />
-                      </Button>
+                      {!archived && (
+                        <>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t("subscriptions.edit")}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditTarget(s);
+                                }}
+                              >
+                                <PencilIcon className="size-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("subscriptions.edit")}</TooltipContent>
+                          </Tooltip>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                disabled={archive.isPending}
+                                aria-label={t("subscriptions.archive")}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setArchiveTarget(s);
+                                }}
+                              >
+                                <ArchiveIcon className="size-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("subscriptions.archive")}</TooltipContent>
+                          </Tooltip>
+                        </>
+                      )}
+                      {archived && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              disabled={restore.isPending}
+                              aria-label={t("subscriptions.restore")}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                restore.mutate(s.id);
+                              }}
+                            >
+                              <RotateCcwIcon className="size-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t("subscriptions.restore")}</TooltipContent>
+                        </Tooltip>
+                      )}
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={remove.isPending}
+                            aria-label={t("subscriptions.delete")}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteTarget(s);
+                            }}
+                          >
+                            <TrashIcon className="text-destructive size-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("subscriptions.delete")}</TooltipContent>
+                      </Tooltip>
                     </div>
                   </TableActionCell>
                 </TableRow>
@@ -273,7 +523,7 @@ export function SubscriptionsPage() {
 
       {/* Edit subscription: same shared form, seeded from the row. */}
       <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t("subscriptionForm.editTitle")}</DialogTitle>
             <DialogDescription>{editTarget?.name}</DialogDescription>
@@ -287,11 +537,11 @@ export function SubscriptionsPage() {
             onCancel={() => setEditTarget(null)}
           />
         </DialogContent>
-      </Dialog>,
+      </Dialog>
 
       {/* Create subscription as a dialog (shared SubscriptionForm). */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t("subscriptionForm.title")}</DialogTitle>
             <DialogDescription>{t("subscriptionForm.subtitle")}</DialogDescription>
@@ -306,14 +556,37 @@ export function SubscriptionsPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Row click opens details in a dialog without touching the URL. */}
+      <SubscriptionDetailDialog
+        subscriptionId={detailId}
+        archived={archived}
+        onOpenChange={(open) => {
+          if (!open) setDetailId(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={t("common.confirmDelete", { name: deleteTarget?.name ?? "" })}
+        description={t("subscriptions.deleteHint")}
+        confirmLabel={t("subscriptions.delete")}
+        destructive
+        onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
+      />
+
       <ConfirmDialog
         open={!!archiveTarget}
         onOpenChange={(open) => !open && setArchiveTarget(null)}
-        title={t("common.confirmDelete", { name: archiveTarget?.name ?? "" })}
+        title={t("common.confirmArchive", { name: archiveTarget?.name ?? "" })}
         description={t("subscriptionDetail.archiveHint")}
         confirmLabel={t("subscriptions.archive")}
-        destructive
-        onConfirm={() => archiveTarget && archive.mutate(archiveTarget.id)}
+        onConfirm={() => {
+          if (archiveTarget) {
+            archive.mutate(archiveTarget.id);
+            setArchiveTarget(null);
+          }
+        }}
       />
     </div>
   );

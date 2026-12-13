@@ -1,4 +1,4 @@
-// Package errors defines SubTrack's unified error model.
+// Package errors defines Cadence's unified error model.
 //
 // Domain and service layers return sentinel errors or *Error values that
 // carry an HTTP status and a machine-readable code; the HTTP layer maps
@@ -60,11 +60,11 @@ func (e *Error) WithDetails(details map[string]string) *Error {
 
 // AsError extracts an *Error from err, returning nil if it is not one.
 func AsError(err error) *Error {
-	var e *Error
-	if errors.As(err, &e) {
-		return e
+	e, ok := errors.AsType[*Error](err)
+	if !ok {
+		return nil
 	}
-	return nil
+	return e
 }
 
 // Field builds a single-entry details map.

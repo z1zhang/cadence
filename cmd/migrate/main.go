@@ -6,7 +6,7 @@
 //	migrate -url postgres://... down N    # roll back N versions
 //	migrate -url postgres://... version   # show current version
 //
-// The database URL defaults to SUBTRACK_DATABASE_URL.
+// The database URL defaults to CADENCE_DATABASE_URL (SUBTRACK_ still works).
 package main
 
 import (
@@ -19,10 +19,12 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+
+	"cadence/internal/platform/config"
 )
 
 func main() {
-	url := os.Getenv("SUBTRACK_DATABASE_URL")
+	url := config.Env("DATABASE_URL")
 	command := "up"
 
 	args := os.Args[1:]

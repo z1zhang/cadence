@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 
 import {
   api,
@@ -37,6 +38,31 @@ export function useCurrencies() {
       return data as { currencies: CurrencyRow[]; available: AvailableCurrency[] };
     },
   });
+}
+
+/**
+ * Localized ISO 4217 display name for the active UI language
+ * (Intl.DisplayNames). Falls back to the code when the runtime cannot
+ * name it, so callers can compare `nameOf(code) !== code`.
+ */
+export function useCurrencyName() {
+  const { i18n } = useTranslation();
+  return useMemo(() => {
+    let display: Intl.DisplayNames | undefined;
+    try {
+      display = new Intl.DisplayNames([i18n.language], { type: "currency" });
+    } catch {
+      display = undefined;
+    }
+    return (code: string): string => {
+      if (!display) return code;
+      try {
+        return display.of(code) ?? code;
+      } catch {
+        return code;
+      }
+    };
+  }, [i18n.language]);
 }
 
 /** Latest recorded rate per currency against the workspace base. */

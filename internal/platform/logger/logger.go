@@ -13,13 +13,14 @@ type Options struct {
 	Format string // dev (console, no color) | prod (JSON)
 }
 
-// New returns a slog.Logger for the given options.
-// Unknown level falls back to info; unknown format falls back to prod.
+// New returns a slog.Logger for the given options. Both formats write
+// to stdout: dev is human-readable text, prod is JSON. Unknown level
+// falls back to info; unknown format falls back to prod.
 func New(opts Options) *slog.Logger {
 	level := parseLevel(opts.Level)
 
 	if strings.EqualFold(opts.Format, "dev") {
-		handler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
+		handler := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 			Level: level,
 			ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 				// Consistent, short attribute names across both formats.

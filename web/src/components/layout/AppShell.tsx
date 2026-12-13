@@ -13,11 +13,12 @@ import {
   SettingsIcon,
   SunIcon,
   TagsIcon,
-  WalletIcon,
+  TimerIcon,
 } from "lucide-react";
 
 import { useAuth } from "@/auth";
 import { useTheme } from "@/app/theme";
+import { BrandMark } from "./BrandMark";
 import { NotificationBell } from "@/components/feedback/NotificationBell";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { setLanguage } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +48,7 @@ const businessItems: NavItem[] = [
 
 const manageItems: NavItem[] = [
   { to: "/categories", icon: TagsIcon, key: "categories" },
-  { to: "/payment-methods", icon: WalletIcon, key: "paymentMethods" },
+  { to: "/automation", icon: TimerIcon, key: "automation" },
 ];
 
 const toolItems: NavItem[] = [
@@ -72,8 +74,8 @@ function SidebarNav({
 }) {
   const { t } = useTranslation();
 
-  const link = (item: NavItem) => (
-    <div key={item.to} className="group relative">
+  const link = (item: NavItem) => {
+    const navLink = (
       <NavLink
         to={item.to}
         end={item.to === "/overview"}
@@ -89,15 +91,21 @@ function SidebarNav({
         <item.icon className="size-4 shrink-0" aria-hidden />
         {!collapsed && <span className="ml-2.5 truncate">{t(`nav.${item.key}`)}</span>}
       </NavLink>
-      {collapsed && (
-        // Hand-rolled tooltip (right side, CSS-only): no shadcn
-        // Sidebar/Tooltip component, no extra dependency.
-        <span className="bg-popover text-popover-foreground pointer-events-none absolute top-1/2 left-full z-50 ml-2 -translate-y-1/2 translate-x-1 rounded-md border px-2 py-1 text-xs whitespace-nowrap opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
-          {t(`nav.${item.key}`)}
-        </span>
-      )}
-    </div>
-  );
+    );
+
+    return (
+      <div key={item.to}>
+        {collapsed ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{navLink}</TooltipTrigger>
+            <TooltipContent side="right">{t(`nav.${item.key}`)}</TooltipContent>
+          </Tooltip>
+        ) : (
+          navLink
+        )}
+      </div>
+    );
+  };
 
   return (
     <nav
@@ -128,12 +136,14 @@ function SidebarNav({
 }
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
+  const { t } = useTranslation();
   return (
     <div className="flex h-14 shrink-0 items-center gap-2.5 px-3">
-      <div className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-md">
-        <CreditCardIcon className="size-4" aria-hidden />
-      </div>
-      {!collapsed && <span className="text-base font-semibold tracking-wide">SubTrack</span>}
+      {/* Same artwork as public/favicon.svg (see BrandMark). */}
+      <BrandMark className="size-7 shrink-0" />
+      {!collapsed && (
+        <span className="text-base font-semibold tracking-wide">{t("app.name")}</span>
+      )}
     </div>
   );
 }

@@ -1,11 +1,11 @@
-# SubTrack
+# Cadence · 月律
 
 Personal subscription management: track digital services and recurring
 spending — what you subscribe to, what it really costs, what renews next.
 
-- **Stack**: Go (Chi, pgx, sqlc, golang-migrate) · PostgreSQL · React + TypeScript
-- **Architecture**: Modular Monolith, Workspace-first, API-first
-- **Stage**: Phase 1 in progress (Personal Edition)
+- **Stack**: Go 1.26 (Chi, pgx, GORM, golang-migrate) · PostgreSQL · React 19 + TypeScript
+- **Architecture**: modular monolith, workspace-first, API-first
+- **Name**: Cadence (English) · 月律 (Chinese); identifiers use lowercase `cadence`
 
 ## Quick start (dev)
 
@@ -14,11 +14,11 @@ Prerequisites: Go 1.26+, Node 22+, a PostgreSQL 13+ server.
 ```sh
 # 1. One-time: create the dedicated role + database (needs admin creds)
 ADMIN_DATABASE_URL=postgres://postgres:<pw>@<host>:5432/postgres \
-SUBTRACK_DB_PASSWORD=<random-hex> \
+CADENCE_DB_PASSWORD=<random-hex> \
   go run ./scripts/bootstrap
 
-# 2. Configure (gitignored)
-echo "SUBTRACK_DATABASE_URL=postgres://subtrack:<pw>@<host>:5432/subtrack?sslmode=disable" > .env
+# 2. Configure (gitignored; the legacy SUBTRACK_* prefix still works)
+echo "CADENCE_DATABASE_URL=postgres://cadence:<pw>@<host>:5432/cadence?sslmode=disable" > .env
 
 # 3. Migrate
 go run ./cmd/migrate up
@@ -27,15 +27,38 @@ go run ./cmd/migrate up
 go run ./cmd/api          # listens on :8080, GET /healthz
 ```
 
+The frontend lives in `web/` (Vite dev server proxies `/api` to `:8080`):
+
+```sh
+cd web && npm install && npm run dev
+```
+
 ## Commands
 
 ```sh
-make test          # unit tests
-make test-integration  # needs SUBTRACK_DATABASE_URL (real PostgreSQL)
-make lint          # golangci-lint
-make build         # binaries into bin/
-sqlc generate      # after editing db/queries/*.sql
+make test              # unit tests
+make test-integration  # needs CADENCE_DATABASE_URL (real PostgreSQL)
+make lint              # golangci-lint
+make build             # binaries into bin/
+make generate          # regenerate frontend types from api/openapi.yaml
 ```
 
-See [docs/](docs/) and `SubTrack-Development-Plan.md` (the authoritative
-product/engineering plan, v1.1).
+## Layout
+
+```
+cmd/api          HTTP server (mounts every domain module)
+cmd/worker       background loops only (reminders, billing, rate sync)
+cmd/migrate      migration runner
+internal/<domain>  one package per domain (domain/repository/service/handler
+                   for write-heavy domains, single file for reference data)
+db/migrations    schema source of truth (golang-migrate)
+api/openapi.yaml API contract; `npm run generate` builds the TS client types
+web/             React app
+pkg/             money + recurrence primitives
+```
+
+## Deployment
+
+Single image (`Dockerfile`) runs migrations on boot, then serves the API and
+the built SPA. `compose.yaml` brings up the app plus PostgreSQL:
+`docker compose up -d --build`.

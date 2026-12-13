@@ -1,7 +1,8 @@
-// Command worker runs the SubTrack background reminder worker: it
-// advances due billing cycles, expires ended subscriptions and creates
-// in-app renewal reminders (plan §4.8, Task 14). Run it alongside the
-// API server; both share the database and are independently killable.
+// Command worker runs Cadence's background loops standalone: billing
+// reminders and the daily exchange-rate sync. cmd/api embeds the same
+// scheduler by default; the PostgreSQL advisory lock makes sure only one
+// process actually ticks, so this binary is optional (useful when the API
+// should stay stateless or when running several API replicas).
 package main
 
 import (
@@ -12,10 +13,17 @@ import (
 
 	"log/slog"
 
-	"subtrack/internal/platform/config"
-	"subtrack/internal/platform/database"
-	"subtrack/internal/platform/logger"
-	"subtrack/internal/reminder"
+	"cadence/internal/app"
+	"cadence/internal/currency"
+	"cadence/internal/datasource"
+	"cadence/internal/exchange"
+	"cadence/internal/platform/config"
+	"cadence/internal/platform/database"
+	"cadence/internal/platform/logger"
+	"cadence/internal/platform/secret"
+	"cadence/internal/provider/builtin"
+	"cadence/internal/scheduler"
+	"cadence/internal/workspace"
 )
 
 func main() {
@@ -43,5 +51,28 @@ func run() error {
 	}
 	defer pool.Close()
 
-	return reminder.Run(ctx, pool, log, reminder.Options{ExchangeSource: cfg.Exchange.Source})
+	db, err := database.NewGORM(pool)
+	if err != nil {
+		return err
+	}
+
+	secrets, err := secret.New(cfg.Secret.Key)
+	if err != nil {
+		return err
+	}
+	dataSourceSvc := datasource.NewService(
+		datasource.NewRepository(db), builtin.Registry(), secrets,
+		datasource.Options{IconCacheTTL: cfg.Icon.CacheTTL, IconSearchLimit: cfg.Icon.SearchLimit})
+	exchangeSvc := exchange.NewService(
+		dataSourceSvc, currency.NewService(db), workspace.NewRepository(db), log, cfg.Exchange.SyncAt)
+
+	// Same job definitions as the API's embedded scheduler.
+	jobs := scheduler.New(log, scheduler.NewStore(db))
+	app.RegisterJobs(jobs, db, exchangeSvc)
+	jobs.Start(ctx, pool, true)
+	defer jobs.Stop(context.Background())
+	log.Info("worker started", "state", jobs.State())
+
+	<-ctx.Done()
+	return nil
 }

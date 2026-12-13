@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"subtrack/internal/platform/httpserver"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/platform/httpserver"
+	pkgerrors "cadence/pkg/errors"
 )
 
 type ctxKey int

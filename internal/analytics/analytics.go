@@ -10,32 +10,29 @@ package analytics
 
 import (
 	"context"
+	"log/slog"
+	"net/http"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
-	"log/slog"
-	"net/http"
+	"gorm.io/gorm"
 
-	"subtrack/internal/db/generated"
-	"subtrack/internal/platform/database"
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/workspace"
-	"subtrack/pkg/recurrence"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/workspace"
+	"cadence/pkg/money"
+	"cadence/pkg/recurrence"
 )
 
 // Service computes analytics for a workspace.
 type Service struct {
-	pool *pgxpool.Pool
+	db *gorm.DB
 }
 
 // NewService builds the service.
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+func NewService(db *gorm.DB) *Service {
+	return &Service{db: db}
 }
 
 // MoneyByCurrency maps a currency code to an exact amount.
@@ -65,8 +62,19 @@ type Overview struct {
 	// ForecastByMonth projects future charges per original currency.
 	ForecastByMonth []MonthPointByCurrency
 	// ActualByCategory / ActualByCurrency break down ACTUAL spending.
-	ActualByCategory map[string]decimal.Decimal
+	ActualByCategory []CategoryTotal
 	ActualByCurrency MoneyByCurrency
+}
+
+// CategoryTotal is one category's actual spend. ID is nil for payments
+// not attached to any category; ParentName is set when the category has
+// a parent, so the UI can show "基础设施 · 域名".
+type CategoryTotal struct {
+	ID         *string
+	Name       string
+	ParentID   *string
+	ParentName *string
+	Total      decimal.Decimal
 }
 
 // MonthPoint is one month of the ACTUAL series (base currency).
@@ -86,61 +94,132 @@ const windowMonths = 12
 
 // Overview computes the dashboard for the workspace.
 func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (Overview, error) {
-	q := generated.New(s.pool)
-	pgWS := database.PgUUID(wsID)
-
 	var out Overview
 
-	live, err := q.CountLiveSubscriptions(ctx, pgWS)
-	if err != nil {
+	var live int64
+	if err := s.db.WithContext(ctx).
+		Table("subscription").
+		Where("workspace_id = ? AND deleted_at IS NULL AND status IN ('trial', 'active')", wsID).
+		Count(&live).Error; err != nil {
 		return out, err
 	}
 	out.LiveSubscriptions = live
 
 	// Expiring within 30 days.
-	expiring, err := q.CountExpiringBetween(ctx, generated.CountExpiringBetweenParams{
-		WorkspaceID:        pgWS,
-		CurrentPeriodEnd:   ts(now),
-		CurrentPeriodEnd_2: ts(now.AddDate(0, 0, 30)),
-	})
-	if err != nil {
+	var expiring int64
+	if err := s.db.WithContext(ctx).
+		Table("subscription").
+		Where(`workspace_id = ? AND deleted_at IS NULL
+			AND status IN ('trial', 'active')
+			AND current_period_end IS NOT NULL
+			AND current_period_end >= ? AND current_period_end < ?`,
+			wsID, now, now.AddDate(0, 0, 30)).
+		Count(&expiring).Error; err != nil {
 		return out, err
 	}
 	out.ExpiringSoon = expiring
 
-	total, err := q.TotalSpent(ctx, pgWS)
-	if err != nil {
+	var totalRow struct {
+		Total decimal.Decimal `gorm:"column:total"`
+	}
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(SUM(
+		    CASE WHEN record_type = 'charge'
+		         THEN COALESCE(base_amount, amount)
+		         ELSE -COALESCE(base_amount, amount) END
+		), 0)::numeric AS total
+		FROM payment_record
+		WHERE workspace_id = ? AND status = 'confirmed'`, wsID).
+		Scan(&totalRow).Error; err != nil {
 		return out, err
 	}
-	out.TotalSpent = total
+	out.TotalSpent = totalRow.Total
 
 	// ACTUAL trailing 12 months.
-	actualRows, err := q.ActualByMonth(ctx, generated.ActualByMonthParams{
-		WorkspaceID: pgWS,
-		PaidAt:      ts(now.AddDate(0, -windowMonths, 0)),
-	})
-	if err != nil {
+	var actualRows []struct {
+		Month time.Time       `gorm:"column:month"`
+		Total decimal.Decimal `gorm:"column:total"`
+	}
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT date_trunc('month', paid_at)::date AS month,
+		       COALESCE(SUM(
+		           CASE WHEN record_type = 'charge'
+		                THEN COALESCE(base_amount, amount)
+		                ELSE -COALESCE(base_amount, amount) END
+		       ), 0)::numeric AS total
+		FROM payment_record
+		WHERE workspace_id = ? AND status = 'confirmed' AND paid_at >= ?
+		GROUP BY 1
+		ORDER BY 1`, wsID, now.AddDate(0, -windowMonths, 0)).
+		Scan(&actualRows).Error; err != nil {
 		return out, err
 	}
 	out.ActualByMonth = make([]MonthPoint, 0, len(actualRows))
 	for i := range actualRows {
 		out.ActualByMonth = append(out.ActualByMonth, MonthPoint{
-			Month: actualRows[i].Month.Time,
+			Month: actualRows[i].Month,
 			Total: actualRows[i].Total,
 		})
 	}
 
-	byCategory, err := q.ActualByCategory(ctx, pgWS)
-	if err != nil {
+	var byCategory []struct {
+		ID         *string         `gorm:"column:category_id"`
+		Name       string          `gorm:"column:category"`
+		ParentID   *string         `gorm:"column:parent_id"`
+		ParentName *string         `gorm:"column:parent_name"`
+		Total      decimal.Decimal `gorm:"column:total"`
+	}
+	// Keyed by category id (not name) so renaming a category keeps its
+	// history, and carrying the parent lets the UI roll up 基础设施 → 域名/ECS/OSS.
+	// The uncategorized bucket has no id and an empty name: the client
+	// labels it in the user's language.
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT c.id::text AS category_id,
+		       COALESCE(c.name, '') AS category,
+		       c.parent_id::text AS parent_id,
+		       p.name AS parent_name,
+		       COALESCE(SUM(
+		           CASE WHEN pr.record_type = 'charge'
+		                THEN COALESCE(pr.base_amount, pr.amount)
+		                ELSE -COALESCE(pr.base_amount, pr.amount) END
+		       ), 0)::numeric AS total
+		FROM payment_record pr
+		LEFT JOIN subscription s ON s.id = pr.subscription_id
+		LEFT JOIN category c ON c.id = s.category_id
+		LEFT JOIN category p ON p.id = c.parent_id
+		WHERE pr.workspace_id = ? AND pr.status = 'confirmed'
+		GROUP BY c.id, c.name, c.parent_id, p.name
+		ORDER BY 5 DESC`, wsID).Scan(&byCategory).Error; err != nil {
 		return out, err
 	}
-	out.ActualByCategory = make(map[string]decimal.Decimal, len(byCategory))
+	out.ActualByCategory = make([]CategoryTotal, 0, len(byCategory))
 	for i := range byCategory {
-		out.ActualByCategory[byCategory[i].Category] = byCategory[i].Total
+		// A fully refunded category nets to zero — noise in the breakdown.
+		if byCategory[i].Total.IsZero() {
+			continue
+		}
+		out.ActualByCategory = append(out.ActualByCategory, CategoryTotal{
+			ID:         byCategory[i].ID,
+			Name:       byCategory[i].Name,
+			ParentID:   byCategory[i].ParentID,
+			ParentName: byCategory[i].ParentName,
+			Total:      byCategory[i].Total,
+		})
 	}
 
-	byCurrency, err := q.ActualByCurrency(ctx, pgWS)
-	if err != nil {
+	var byCurrency []struct {
+		Currency string          `gorm:"column:currency"`
+		Total    decimal.Decimal `gorm:"column:total"`
+	}
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT pr.currency AS currency,
+		       COALESCE(SUM(
+		           CASE WHEN pr.record_type = 'charge' THEN pr.amount ELSE -pr.amount END
+		       ), 0)::numeric AS total
+		FROM payment_record pr
+		WHERE pr.workspace_id = ? AND pr.status = 'confirmed'
+		GROUP BY 1
+		ORDER BY 2 DESC`, wsID).Scan(&byCurrency).Error; err != nil {
 		return out, err
 	}
 	out.ActualByCurrency = MoneyByCurrency{}
@@ -149,8 +228,21 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 	}
 
 	// FORECAST side: live subscriptions, per original currency.
-	costs, err := q.ListLiveSubscriptionCosts(ctx, pgWS)
-	if err != nil {
+	var costs []struct {
+		Amount            decimal.Decimal `gorm:"column:amount"`
+		Currency          string          `gorm:"column:currency"`
+		BillingInterval   int             `gorm:"column:billing_interval"`
+		BillingUnit       string          `gorm:"column:billing_unit"`
+		AnchorDate        time.Time       `gorm:"column:anchor_date"`
+		AutoRenew         bool            `gorm:"column:auto_renew"`
+		CancelAtPeriodEnd bool            `gorm:"column:cancel_at_period_end"`
+	}
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT amount, currency, billing_interval, billing_unit,
+		       anchor_date, auto_renew, cancel_at_period_end
+		FROM subscription
+		WHERE workspace_id = ? AND deleted_at IS NULL AND status IN ('trial', 'active')`,
+		wsID).Scan(&costs).Error; err != nil {
 		return out, err
 	}
 
@@ -161,7 +253,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 
 	for i := range costs {
 		row := costs[i]
-		cycle := recurrence.Cycle{Interval: int(row.BillingInterval), Unit: recurrence.Unit(row.BillingUnit)}
+		cycle := recurrence.Cycle{Interval: row.BillingInterval, Unit: recurrence.Unit(row.BillingUnit)}
 		if err := cycle.Validate(); err != nil {
 			continue
 		}
@@ -172,7 +264,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		if !live {
 			continue
 		}
-		anchor := row.AnchorDate.Time
+		anchor := row.AnchorDate
 		// Count at most one occurrence per month bucket.
 		seen := map[time.Time]bool{}
 		for _, occ := range recurrence.Occurrences(anchor, cycle, now, until) {
@@ -198,10 +290,6 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 	return out, nil
 }
 
-func ts(t time.Time) pgtype.Timestamptz {
-	return pgtype.Timestamptz{Time: t.UTC(), Valid: true}
-}
-
 // ---------- handler ----------
 
 // Handler exposes /analytics/overview (plan §8.6).
@@ -220,10 +308,21 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/analytics/overview", h.overview)
 }
 
+// moneyString rounds one amount for display in the given currency.
+// StringFixed keeps the trailing zeros: decimal.String() trims them, which
+// would render 20.00 as "20" and 1715.6425 as "1715.6425".
+func moneyString(d decimal.Decimal, currency string) string {
+	exp := money.Exponent(currency)
+	return d.Round(exp).StringFixed(exp)
+}
+
+// moneyJSON serializes amounts for display: normalized costs carry the
+// 20-digit precision of the cycle math, so round to the currency's minor
+// units (79.060833… → "79.06").
 func moneyJSON(m MoneyByCurrency) map[string]string {
 	out := make(map[string]string, len(m))
 	for cur, amount := range m {
-		out[cur] = amount.String()
+		out[cur] = moneyString(amount, cur)
 	}
 	return out
 }
@@ -240,11 +339,13 @@ func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	base := auth.Workspace.BaseCurrency
+
 	actualByMonth := make([]map[string]any, len(ov.ActualByMonth))
 	for i, p := range ov.ActualByMonth {
 		actualByMonth[i] = map[string]any{
 			"month": p.Month.Format("2006-01"),
-			"total": p.Total.String(),
+			"total": moneyString(p.Total, base),
 		}
 	}
 	forecastByMonth := make([]map[string]any, len(ov.ForecastByMonth))
@@ -254,19 +355,29 @@ func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
 			"by_currency": moneyJSON(p.ByCur),
 		}
 	}
-	byCategory := make(map[string]string, len(ov.ActualByCategory))
-	for cat, amount := range ov.ActualByCategory {
-		byCategory[cat] = amount.String()
+	byCategory := make([]map[string]any, len(ov.ActualByCategory))
+	for i, c := range ov.ActualByCategory {
+		row := map[string]any{"name": c.Name, "total": moneyString(c.Total, base)}
+		if c.ID != nil {
+			row["id"] = *c.ID
+		}
+		if c.ParentID != nil {
+			row["parent_id"] = *c.ParentID
+		}
+		if c.ParentName != nil {
+			row["parent_name"] = *c.ParentName
+		}
+		byCategory[i] = row
 	}
 
 	httpserver.WriteJSON(w, http.StatusOK, map[string]any{
 		// ACTUAL — from confirmed payments only.
 		"actual": map[string]any{
-			"total_spent":   ov.TotalSpent.String(),
+			"total_spent":   moneyString(ov.TotalSpent, base),
 			"by_month":      actualByMonth,
 			"by_category":   byCategory,
 			"by_currency":   moneyJSON(ov.ActualByCurrency),
-			"base_currency": auth.Workspace.BaseCurrency,
+			"base_currency": base,
 		},
 		// FORECAST — from live subscriptions and cycle rules only.
 		"forecast": map[string]any{

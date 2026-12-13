@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/testsupport"
+	"cadence/internal/testsupport"
 )
 
 func TestWorkspacesCurrent(t *testing.T) {

@@ -12,14 +12,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
 
-	"subtrack/internal/db/generated"
-	"subtrack/internal/platform/database"
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/workspace"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/platform/webutil"
+	"cadence/internal/workspace"
+	pkgerrors "cadence/pkg/errors"
 )
 
 // ---------- domain ----------
@@ -46,43 +45,88 @@ type Rule struct {
 	UpdatedAt  time.Time
 }
 
+// ---------- persistence shapes ----------
+
+// notificationRow is the notification_log ⋈ subscription projection.
+type notificationRow struct {
+	ID               uuid.UUID       `gorm:"column:id"`
+	WorkspaceID      uuid.UUID       `gorm:"column:workspace_id"`
+	SubscriptionID   uuid.UUID       `gorm:"column:subscription_id"`
+	SubscriptionName string          `gorm:"column:subscription_name"`
+	PeriodEnd        time.Time       `gorm:"column:period_end"`
+	RuleOffsetDays   int             `gorm:"column:rule_offset_days"`
+	Amount           decimal.Decimal `gorm:"column:amount"`
+	Currency         string          `gorm:"column:currency"`
+	CreatedAt        time.Time       `gorm:"column:created_at"`
+	ReadAt           *time.Time      `gorm:"column:read_at"`
+}
+
+// reminderRule is the reminder_rule row.
+type reminderRule struct {
+	ID          uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
+	WorkspaceID uuid.UUID `gorm:"column:workspace_id;type:uuid"`
+	OffsetDays  int       `gorm:"column:offset_days"`
+	Enabled     bool      `gorm:"column:enabled"`
+	UpdatedAt   time.Time `gorm:"column:updated_at;type:timestamptz"`
+}
+
+func (reminderRule) TableName() string { return "reminder_rule" }
+
 // ---------- service ----------
 
 // Service implements the notification business rules.
 type Service struct {
-	pool *pgxpool.Pool
+	db *gorm.DB
 }
 
 // NewService builds the service.
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+func NewService(db *gorm.DB) *Service {
+	return &Service{db: db}
 }
 
 const listLimit = 50
 
 // List returns the newest notifications for the workspace.
 func (s *Service) List(ctx context.Context, wsID uuid.UUID) ([]Notification, error) {
-	rows, err := generated.New(s.pool).ListNotifications(ctx, generated.ListNotificationsParams{
-		WorkspaceID: database.PgUUID(wsID),
-		Limit:       listLimit,
-	})
+	var rows []notificationRow
+	err := s.db.WithContext(ctx).
+		Table("notification_log AS n").
+		Select(`n.id, n.workspace_id, n.subscription_id, n.period_end,
+		        n.rule_offset_days, n.amount, n.currency, n.created_at, n.read_at,
+		        s.name AS subscription_name`).
+		Joins("JOIN subscription AS s ON s.id = n.subscription_id AND s.deleted_at IS NULL").
+		Where("n.workspace_id = ?", wsID).
+		Order("n.created_at DESC").
+		Limit(listLimit).
+		Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("listing notifications: %w", err)
 	}
 	out := make([]Notification, 0, len(rows))
 	for i := range rows {
-		n, err := fromRow(rows[i])
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, n)
+		out = append(out, Notification{
+			ID:               rows[i].ID,
+			SubscriptionID:   rows[i].SubscriptionID,
+			SubscriptionName: rows[i].SubscriptionName,
+			PeriodEnd:        rows[i].PeriodEnd,
+			RuleOffsetDays:   rows[i].RuleOffsetDays,
+			Amount:           rows[i].Amount,
+			Currency:         rows[i].Currency,
+			CreatedAt:        rows[i].CreatedAt,
+			ReadAt:           rows[i].ReadAt,
+		})
 	}
 	return out, nil
 }
 
 // CountUnread returns the unread notification count.
 func (s *Service) CountUnread(ctx context.Context, wsID uuid.UUID) (int64, error) {
-	n, err := generated.New(s.pool).CountUnreadNotifications(ctx, database.PgUUID(wsID))
+	var n int64
+	err := s.db.WithContext(ctx).
+		Table("notification_log AS n").
+		Joins("JOIN subscription AS s ON s.id = n.subscription_id AND s.deleted_at IS NULL").
+		Where("n.workspace_id = ? AND n.read_at IS NULL", wsID).
+		Count(&n).Error
 	if err != nil {
 		return 0, fmt.Errorf("counting unread notifications: %w", err)
 	}
@@ -91,14 +135,14 @@ func (s *Service) CountUnread(ctx context.Context, wsID uuid.UUID) (int64, error
 
 // MarkRead marks one notification read; foreign IDs read as not found.
 func (s *Service) MarkRead(ctx context.Context, wsID, id uuid.UUID) error {
-	n, err := generated.New(s.pool).MarkNotificationRead(ctx, generated.MarkNotificationReadParams{
-		ID:          database.PgUUID(id),
-		WorkspaceID: database.PgUUID(wsID),
-	})
-	if err != nil {
-		return fmt.Errorf("marking notification read: %w", err)
+	res := s.db.WithContext(ctx).
+		Table("notification_log").
+		Where("id = ? AND workspace_id = ? AND read_at IS NULL", id, wsID).
+		Update("read_at", time.Now().UTC())
+	if res.Error != nil {
+		return fmt.Errorf("marking notification read: %w", res.Error)
 	}
-	if n == 0 {
+	if res.RowsAffected == 0 {
 		return pkgerrors.ErrNotFound
 	}
 	return nil
@@ -106,7 +150,10 @@ func (s *Service) MarkRead(ctx context.Context, wsID, id uuid.UUID) error {
 
 // MarkAllRead marks every unread notification of the workspace read.
 func (s *Service) MarkAllRead(ctx context.Context, wsID uuid.UUID) error {
-	if _, err := generated.New(s.pool).MarkAllNotificationsRead(ctx, database.PgUUID(wsID)); err != nil {
+	if err := s.db.WithContext(ctx).
+		Table("notification_log").
+		Where("workspace_id = ? AND read_at IS NULL", wsID).
+		Update("read_at", time.Now().UTC()).Error; err != nil {
 		return fmt.Errorf("marking all notifications read: %w", err)
 	}
 	return nil
@@ -114,21 +161,20 @@ func (s *Service) MarkAllRead(ctx context.Context, wsID uuid.UUID) error {
 
 // ListRules returns the workspace's reminder rules, longest lead first.
 func (s *Service) ListRules(ctx context.Context, wsID uuid.UUID) ([]Rule, error) {
-	rows, err := generated.New(s.pool).ListReminderRules(ctx, database.PgUUID(wsID))
-	if err != nil {
+	var rows []reminderRule
+	if err := s.db.WithContext(ctx).
+		Where("workspace_id = ?", wsID).
+		Order("offset_days DESC").
+		Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("listing reminder rules: %w", err)
 	}
 	out := make([]Rule, 0, len(rows))
 	for i := range rows {
-		id, err := database.UUIDFromPg(rows[i].ID)
-		if err != nil {
-			return nil, err
-		}
 		out = append(out, Rule{
-			ID:         id,
-			OffsetDays: int(rows[i].OffsetDays),
+			ID:         rows[i].ID,
+			OffsetDays: rows[i].OffsetDays,
 			Enabled:    rows[i].Enabled,
-			UpdatedAt:  rows[i].UpdatedAt.Time,
+			UpdatedAt:  rows[i].UpdatedAt,
 		})
 	}
 	return out, nil
@@ -136,45 +182,70 @@ func (s *Service) ListRules(ctx context.Context, wsID uuid.UUID) ([]Rule, error)
 
 // SetRuleEnabled toggles a rule; foreign IDs read as not found.
 func (s *Service) SetRuleEnabled(ctx context.Context, wsID, ruleID uuid.UUID, enabled bool) error {
-	n, err := generated.New(s.pool).SetReminderRuleEnabled(ctx, generated.SetReminderRuleEnabledParams{
-		ID:          database.PgUUID(ruleID),
-		WorkspaceID: database.PgUUID(wsID),
-		Enabled:     enabled,
-	})
-	if err != nil {
-		return fmt.Errorf("setting reminder rule: %w", err)
+	res := s.db.WithContext(ctx).
+		Model(&reminderRule{}).
+		Where("id = ? AND workspace_id = ?", ruleID, wsID).
+		Updates(map[string]any{
+			"enabled":    enabled,
+			"updated_at": time.Now().UTC(),
+		})
+	if res.Error != nil {
+		return fmt.Errorf("setting reminder rule: %w", res.Error)
 	}
-	if n == 0 {
+	if res.RowsAffected == 0 {
 		return pkgerrors.ErrNotFound
 	}
 	return nil
 }
 
-func fromRow(g generated.ListNotificationsRow) (Notification, error) {
-	id, err := database.UUIDFromPg(g.ID)
-	if err != nil {
-		return Notification{}, err
+// CreateRule adds a lead-days rule. Offsets are unique per workspace and
+// bounded by the table's CHECK (0..60), which keeps the worker's window
+// arithmetic sane.
+func (s *Service) CreateRule(ctx context.Context, wsID uuid.UUID, offsetDays int) (Rule, error) {
+	if offsetDays < 0 || offsetDays > 60 {
+		return Rule{}, pkgerrors.ErrValidation.WithDetails(
+			pkgerrors.Field("offset_days", "must be between 0 and 60"))
 	}
-	subID, err := database.UUIDFromPg(g.SubscriptionID)
-	if err != nil {
-		return Notification{}, err
+	var count int64
+	if err := s.db.WithContext(ctx).Model(&reminderRule{}).
+		Where("workspace_id = ?", wsID).Count(&count).Error; err != nil {
+		return Rule{}, fmt.Errorf("counting reminder rules: %w", err)
 	}
-	var readAt *time.Time
-	if g.ReadAt.Valid {
-		t := g.ReadAt.Time
-		readAt = &t
+	if count >= 10 {
+		return Rule{}, pkgerrors.ErrValidation.WithDetails(
+			pkgerrors.Field("offset_days", "at most 10 rules per workspace"))
 	}
-	return Notification{
-		ID:               id,
-		SubscriptionID:   subID,
-		SubscriptionName: g.SubscriptionName,
-		PeriodEnd:        g.PeriodEnd.Time,
-		RuleOffsetDays:   int(g.RuleOffsetDays),
-		Amount:           g.Amount,
-		Currency:         g.Currency,
-		CreatedAt:        g.CreatedAt.Time,
-		ReadAt:           readAt,
+
+	row := reminderRule{
+		ID:          uuid.New(),
+		WorkspaceID: wsID,
+		OffsetDays:  offsetDays,
+		Enabled:     true,
+		UpdatedAt:   time.Now().UTC(),
+	}
+	if err := s.db.WithContext(ctx).Create(&row).Error; err != nil {
+		return Rule{}, webutil.MapDBError(err)
+	}
+	return Rule{
+		ID:         row.ID,
+		OffsetDays: row.OffsetDays,
+		Enabled:    row.Enabled,
+		UpdatedAt:  row.UpdatedAt,
 	}, nil
+}
+
+// DeleteRule removes one rule. Already-created notifications stay.
+func (s *Service) DeleteRule(ctx context.Context, wsID, ruleID uuid.UUID) error {
+	res := s.db.WithContext(ctx).
+		Where("id = ? AND workspace_id = ?", ruleID, wsID).
+		Delete(&reminderRule{})
+	if res.Error != nil {
+		return webutil.MapDBError(res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return pkgerrors.ErrNotFound
+	}
+	return nil
 }
 
 // ---------- handler ----------
@@ -197,7 +268,9 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Post("/notifications/read-all", h.readAll)
 	r.Post("/notifications/{id}/read", h.read)
 	r.Get("/reminder-rules", h.listRules)
+	r.Post("/reminder-rules", h.createRule)
 	r.Patch("/reminder-rules/{id}", h.setRule)
+	r.Delete("/reminder-rules/{id}", h.deleteRule)
 }
 
 // NotificationDTO is the wire representation.
@@ -218,14 +291,14 @@ func toDTO(n Notification) NotificationDTO {
 		ID:               n.ID.String(),
 		SubscriptionID:   n.SubscriptionID.String(),
 		SubscriptionName: n.SubscriptionName,
-		PeriodEnd:        n.PeriodEnd.Format(time.RFC3339),
+		PeriodEnd:        n.PeriodEnd.UTC().Format(time.RFC3339),
 		RuleOffsetDays:   n.RuleOffsetDays,
 		Amount:           n.Amount.String(),
 		Currency:         n.Currency,
-		CreatedAt:        n.CreatedAt.Format(time.RFC3339),
+		CreatedAt:        n.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	if n.ReadAt != nil {
-		s := n.ReadAt.Format(time.RFC3339)
+		s := n.ReadAt.UTC().Format(time.RFC3339)
 		dto.ReadAt = &s
 	}
 	return dto
@@ -323,10 +396,60 @@ func (h *Handler) listRules(w http.ResponseWriter, r *http.Request) {
 			ID:         rules[i].ID.String(),
 			OffsetDays: rules[i].OffsetDays,
 			Enabled:    rules[i].Enabled,
-			UpdatedAt:  rules[i].UpdatedAt.Format(time.RFC3339),
+			UpdatedAt:  rules[i].UpdatedAt.UTC().Format(time.RFC3339),
 		}
 	}
 	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"reminder_rules": out})
+}
+
+func (h *Handler) createRule(w http.ResponseWriter, r *http.Request) {
+	wsID, err := h.scope(r)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	var req struct {
+		OffsetDays *int `json:"offset_days"`
+	}
+	if err := httpserver.DecodeJSON(w, r, &req); err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	if req.OffsetDays == nil {
+		httpserver.RespondError(w, r, h.log, pkgerrors.ErrValidation.WithDetails(
+			pkgerrors.Field("offset_days", "is required")))
+		return
+	}
+	rule, err := h.svc.CreateRule(r.Context(), wsID, *req.OffsetDays)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusCreated, map[string]any{"reminder_rule": ruleDTO{
+		ID:         rule.ID.String(),
+		OffsetDays: rule.OffsetDays,
+		Enabled:    rule.Enabled,
+		UpdatedAt:  rule.UpdatedAt.UTC().Format(time.RFC3339),
+	}})
+}
+
+func (h *Handler) deleteRule(w http.ResponseWriter, r *http.Request) {
+	wsID, err := h.scope(r)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, pkgerrors.ErrValidation.WithDetails(
+			pkgerrors.Field("id", "must be a UUID")))
+		return
+	}
+	if err := h.svc.DeleteRule(r.Context(), wsID, id); err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
 func (h *Handler) setRule(w http.ResponseWriter, r *http.Request) {

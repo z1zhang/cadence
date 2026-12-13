@@ -2,279 +2,317 @@ package subscription
 
 import (
 	"context"
-	"fmt"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
-	"subtrack/internal/db/generated"
-	"subtrack/internal/platform/database"
-	"subtrack/internal/platform/webutil"
+	"cadence/internal/platform/webutil"
 )
 
 // Repository persists subscriptions. The interface keeps the service
-// unit-testable; the implementation is sqlc-backed.
+// unit-testable; the implementation is GORM-backed.
 type Repository interface {
 	Create(ctx context.Context, s Subscription) (Subscription, error)
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error)
+	// GetArchived fetches a business-archived subscription
+	// (status cancelled/expired, not soft-deleted).
+	GetArchived(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error)
 	List(ctx context.Context, workspaceID uuid.UUID, q ListQuery) ([]Subscription, error)
-	Count(ctx context.Context, workspaceID uuid.UUID, status *string) (int64, error)
+	Count(ctx context.Context, workspaceID uuid.UUID, q ListQuery) (int64, error)
 	Update(ctx context.Context, s Subscription) error
 	// UpdateWithPeriod persists editable fields and period boundaries
 	// atomically — a partial write is never observable.
 	UpdateWithPeriod(ctx context.Context, s Subscription) error
 	SetPeriod(ctx context.Context, s Subscription) error
-	Archive(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
+	// SetArchived moves a live subscription into the business archive
+	// (status cancelled); the row stays queryable.
+	SetArchived(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
+	// SoftDelete hides a subscription from every list (deleted_at).
+	SoftDelete(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
+	// Restore clears deleted_at/archived status and returns the
+	// subscription to active.
+	Restore(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
 }
 
-// SQLCRepository is the PostgreSQL implementation.
-type SQLCRepository struct {
-	pool *pgxpool.Pool
+// GORMRepository is the PostgreSQL implementation.
+type GORMRepository struct {
+	db *gorm.DB
 }
 
-// NewRepository wraps a pool.
-func NewRepository(pool *pgxpool.Pool) *SQLCRepository {
-	return &SQLCRepository{pool: pool}
+// NewRepository wraps a GORM handle.
+func NewRepository(db *gorm.DB) *GORMRepository {
+	return &GORMRepository{db: db}
 }
 
-func fromGenerated(g generated.Subscription) (Subscription, error) {
-	id, err := database.UUIDFromPg(g.ID)
-	if err != nil {
-		return Subscription{}, err
+var _ Repository = (*GORMRepository)(nil)
+
+// Create inserts a new subscription.
+func (r *GORMRepository) Create(ctx context.Context, s Subscription) (Subscription, error) {
+	if s.ID == uuid.Nil {
+		s.ID = uuid.New()
 	}
-	wsID, err := database.UUIDFromPg(g.WorkspaceID)
-	if err != nil {
-		return Subscription{}, err
+	now := time.Now().UTC()
+	if s.CreatedAt.IsZero() {
+		s.CreatedAt = now
 	}
-	s := Subscription{
-		ID:                 id,
-		WorkspaceID:        wsID,
-		Name:               g.Name,
-		LogoURL:            g.LogoUrl,
-		WebsiteURL:         g.WebsiteUrl,
-		ManagementURL:      g.ManagementUrl,
-		Description:        g.Description,
-		Amount:             g.Amount,
-		Currency:           g.Currency,
-		BillingInterval:    int(g.BillingInterval),
-		BillingUnit:        g.BillingUnit,
-		StartDate:          g.StartDate.Time,
-		AnchorDate:         g.AnchorDate.Time,
-		CurrentPeriodStart: g.CurrentPeriodStart.Time,
-		AutoRenew:          g.AutoRenew,
-		CancelAtPeriodEnd:  g.CancelAtPeriodEnd,
-		Status:             g.Status,
-		Notes:              g.Notes,
-		CreatedAt:          g.CreatedAt.Time,
-		UpdatedAt:          g.UpdatedAt.Time,
+	if s.UpdatedAt.IsZero() {
+		s.UpdatedAt = now
 	}
-	if g.CurrentPeriodEnd.Valid {
-		s.CurrentPeriodEnd = &g.CurrentPeriodEnd.Time
-	}
-	if g.NextBillingDate.Valid {
-		s.NextBillingDate = &g.NextBillingDate.Time
-	}
-	if g.TrialEnd.Valid {
-		s.TrialEnd = &g.TrialEnd.Time
-	}
-	if g.CategoryID.Valid {
-		cid, err := database.UUIDFromPg(g.CategoryID)
-		if err != nil {
-			return Subscription{}, err
-		}
-		s.CategoryID = &cid
-	}
-	if g.PaymentMethodID.Valid {
-		pid, err := database.UUIDFromPg(g.PaymentMethodID)
-		if err != nil {
-			return Subscription{}, err
-		}
-		s.PaymentMethodID = &pid
+	if err := r.db.WithContext(ctx).Create(&s).Error; err != nil {
+		return Subscription{}, webutil.MapDBError(err)
 	}
 	return s, nil
 }
 
-// Create inserts a new subscription.
-func (r *SQLCRepository) Create(ctx context.Context, s Subscription) (Subscription, error) {
-	row, err := generated.New(r.pool).CreateSubscription(ctx, generated.CreateSubscriptionParams{
-		WorkspaceID:        database.PgUUID(s.WorkspaceID),
-		Name:               s.Name,
-		LogoUrl:            s.LogoURL,
-		WebsiteUrl:         s.WebsiteURL,
-		ManagementUrl:      s.ManagementURL,
-		Description:        s.Description,
-		CategoryID:         database.UUIDToPgPtr(s.CategoryID),
-		PaymentMethodID:    database.UUIDToPgPtr(s.PaymentMethodID),
-		Amount:             s.Amount,
-		Currency:           s.Currency,
-		BillingInterval:    int32(s.BillingInterval),
-		BillingUnit:        s.BillingUnit,
-		StartDate:          database.TimeToPg(s.StartDate),
-		AnchorDate:         database.TimeToPg(s.AnchorDate),
-		CurrentPeriodStart: database.TimeToPg(s.CurrentPeriodStart),
-		CurrentPeriodEnd:   database.TimeToPgPtr(s.CurrentPeriodEnd),
-		NextBillingDate:    database.TimeToPgPtr(s.NextBillingDate),
-		TrialEnd:           database.TimeToPgPtr(s.TrialEnd),
-		AutoRenew:          s.AutoRenew,
-		CancelAtPeriodEnd:  s.CancelAtPeriodEnd,
-		Status:             s.Status,
-		Notes:              s.Notes,
-	})
-	if err != nil {
-		return Subscription{}, webutil.MapDBError(err)
-	}
-	return fromGenerated(row)
-}
-
 // Get fetches one live subscription within the workspace.
-func (r *SQLCRepository) Get(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
-	row, err := generated.New(r.pool).GetSubscription(ctx, generated.GetSubscriptionParams{
-		ID:          database.PgUUID(id),
-		WorkspaceID: database.PgUUID(workspaceID),
-	})
+func (r *GORMRepository) Get(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
+	var s Subscription
+	err := r.db.WithContext(ctx).
+		Where("id = ? AND workspace_id = ? AND deleted_at IS NULL", id, workspaceID).
+		First(&s).Error
 	if err != nil {
 		return Subscription{}, webutil.MapDBError(err)
 	}
-	return fromGenerated(row)
+	return s, nil
 }
 
-// List returns one page of subscriptions.
-func (r *SQLCRepository) List(ctx context.Context, workspaceID uuid.UUID, q ListQuery) ([]Subscription, error) {
-	var categoryID pgtype.UUID
+// GetArchived fetches one business-archived subscription within the
+// workspace (cancelled/expired, not soft-deleted).
+func (r *GORMRepository) GetArchived(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
+	var s Subscription
+	err := r.db.WithContext(ctx).
+		Where("id = ? AND workspace_id = ? AND deleted_at IS NULL AND status IN ('cancelled', 'expired')", id, workspaceID).
+		First(&s).Error
+	if err != nil {
+		return Subscription{}, webutil.MapDBError(err)
+	}
+	return s, nil
+}
+
+// List returns one page of subscriptions (live by default, archived
+// when q.Archived is set).
+// scoped applies every list filter shared by List and Count. Keeping the
+// two in sync is the point: a filter missing here made `total` disagree
+// with the page (notably category_id) and broke pagination.
+func (r *GORMRepository) scoped(ctx context.Context, workspaceID uuid.UUID, q ListQuery) (*gorm.DB, error) {
+	tx := r.db.WithContext(ctx).
+		Model(&Subscription{}).
+		Where("workspace_id = ?", workspaceID)
+	if q.Archived {
+		tx = tx.Where("deleted_at IS NULL AND status IN ('cancelled', 'expired')")
+	} else {
+		tx = tx.Where("deleted_at IS NULL AND status NOT IN ('cancelled', 'expired')")
+	}
+
+	if q.Status != nil && *q.Status != "" {
+		tx = tx.Where("status = ?", *q.Status)
+	}
 	if q.CategoryID != nil && *q.CategoryID != "" {
 		id, err := uuid.Parse(*q.CategoryID)
 		if err != nil {
 			return nil, webutil.Field("category_id", "must be a UUID")
 		}
-		categoryID = database.PgUUID(id)
+		if q.ExactCategory {
+			tx = tx.Where("category_id = ?", id)
+		} else {
+			// Filtering by an umbrella category includes its children
+			// (基础设施 → 域名 / ECS / OSS). One level only, matching the
+			// category model.
+			tx = tx.Where(
+				"category_id = ? OR category_id IN (SELECT id FROM category WHERE workspace_id = ? AND parent_id = ?)",
+				id, workspaceID, id)
+		}
+	}
+	if q.Search != nil && *q.Search != "" {
+		// Case-insensitive substring match. escapeLike neutralises % and _
+		// so a search for "50%" is a literal search, not a wildcard.
+		tx = tx.Where(`name ILIKE ? ESCAPE '\'`, "%"+escapeLike(*q.Search)+"%")
+	}
+	return tx, nil
+}
+
+// escapeLike escapes LIKE metacharacters for use with an ESCAPE '\' clause.
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
+	return r.Replace(s)
+}
+
+func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, q ListQuery) ([]Subscription, error) {
+	tx, err := r.scoped(ctx, workspaceID, q)
+	if err != nil {
+		return nil, err
 	}
 
-	rows, err := generated.New(r.pool).ListSubscriptions(ctx, generated.ListSubscriptionsParams{
-		WorkspaceID: database.PgUUID(workspaceID),
-		Status:      q.Status,
-		CategoryID:  categoryID,
-		SortBy:      q.SortBy,
-		Limit:       int32(q.PageSizeClamped()),
-		Offset:      int32(q.Offset()),
-	})
-	if err != nil {
+	var out []Subscription
+	if err := orderSubscriptions(tx, q.SortBy).
+		Limit(q.PageSizeClamped()).
+		Offset(q.Offset()).
+		Find(&out).Error; err != nil {
 		return nil, webutil.MapDBError(err)
-	}
-	out := make([]Subscription, 0, len(rows))
-	for i := range rows {
-		s, err := fromGenerated(rows[i])
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, s)
 	}
 	return out, nil
 }
 
-// Count returns the total matching rows.
-func (r *SQLCRepository) Count(ctx context.Context, workspaceID uuid.UUID, status *string) (int64, error) {
-	n, err := generated.New(r.pool).CountSubscriptions(ctx, generated.CountSubscriptionsParams{
-		WorkspaceID: database.PgUUID(workspaceID),
-		Status:      status,
-	})
+// orderSubscriptions applies a whitelisted ORDER BY. The sort key is
+// validated by the service; anything unrecognised falls back to the
+// default (next billing date), never to interpolated user input.
+func orderSubscriptions(tx *gorm.DB, sortBy string) *gorm.DB {
+	switch sortBy {
+	case "name":
+		return tx.Order("name ASC")
+	case "name_desc":
+		return tx.Order("name DESC")
+	case "amount":
+		return tx.Order("amount ASC")
+	case "amount_desc":
+		return tx.Order("amount DESC")
+	case "created_at":
+		return tx.Order("created_at ASC")
+	case "created_at_desc":
+		return tx.Order("created_at DESC")
+	default: // "", "next_billing_date"
+		return tx.Order("next_billing_date ASC NULLS LAST")
+	}
+}
+
+// Count returns the total matching rows, using the same filters as List.
+func (r *GORMRepository) Count(ctx context.Context, workspaceID uuid.UUID, q ListQuery) (int64, error) {
+	tx, err := r.scoped(ctx, workspaceID, q)
 	if err != nil {
+		return 0, err
+	}
+
+	var n int64
+	if err := tx.Count(&n).Error; err != nil {
 		return 0, webutil.MapDBError(err)
 	}
 	return n, nil
 }
 
 // Update persists editable fields (periods go through SetPeriod).
-func (r *SQLCRepository) Update(ctx context.Context, s Subscription) error {
-	return r.update(ctx, generated.New(r.pool), s)
+func (r *GORMRepository) Update(ctx context.Context, s Subscription) error {
+	return r.update(ctx, r.db.WithContext(ctx), s)
 }
 
-func (r *SQLCRepository) update(ctx context.Context, q *generated.Queries, s Subscription) error {
-	err := q.UpdateSubscription(ctx, generated.UpdateSubscriptionParams{
-		Name:            s.Name,
-		LogoUrl:         s.LogoURL,
-		WebsiteUrl:      s.WebsiteURL,
-		ManagementUrl:   s.ManagementURL,
-		Description:     s.Description,
-		CategoryID:      database.UUIDToPgPtr(s.CategoryID),
-		PaymentMethodID: database.UUIDToPgPtr(s.PaymentMethodID),
-		Amount:          s.Amount,
-		Currency:        s.Currency,
-		BillingInterval: int32(s.BillingInterval),
-		BillingUnit:     s.BillingUnit,
-		StartDate:       database.TimeToPg(s.StartDate),
-		TrialEnd:        database.TimeToPgPtr(s.TrialEnd),
-		AutoRenew:       s.AutoRenew,
-		Notes:           s.Notes,
-		ID:              database.PgUUID(s.ID),
-		WorkspaceID:     database.PgUUID(s.WorkspaceID),
-	})
+func (r *GORMRepository) update(ctx context.Context, tx *gorm.DB, s Subscription) error {
+	err := tx.Model(&Subscription{}).
+		Where("id = ? AND workspace_id = ?", s.ID, s.WorkspaceID).
+		Updates(subscriptionEditableFields(s)).
+		Error
 	if err != nil {
 		return webutil.MapDBError(err)
 	}
 	return nil
+}
+
+func subscriptionEditableFields(s Subscription) map[string]any {
+	return map[string]any{
+		"name":             s.Name,
+		"logo_url":         s.LogoURL,
+		"logo_provider":    s.LogoProvider,
+		"logo_slug":        s.LogoSlug,
+		"website_url":      s.WebsiteURL,
+		"management_url":   s.ManagementURL,
+		"description":      s.Description,
+		"category_id":      s.CategoryID,
+		"amount":           s.Amount,
+		"currency":         s.Currency,
+		"billing_interval": s.BillingInterval,
+		"billing_unit":     s.BillingUnit,
+		"start_date":       s.StartDate,
+		"trial_end":        s.TrialEnd,
+		"auto_renew":       s.AutoRenew,
+		"notes":            s.Notes,
+		"updated_at":       time.Now().UTC(),
+	}
 }
 
 // UpdateWithPeriod persists editable fields and period boundaries in
 // one transaction: Update then SetPeriod, commit or roll back as a
 // unit.
-func (r *SQLCRepository) UpdateWithPeriod(ctx context.Context, s Subscription) error {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin subscription update tx: %w", err)
-	}
-	defer rollback(ctx, tx)
-	q := generated.New(tx)
-
-	if err := r.update(ctx, q, s); err != nil {
-		return err
-	}
-	if err := r.setPeriod(ctx, q, s); err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit subscription update tx: %w", err)
-	}
-	return nil
-}
-
-// rollback aborts a transaction; after a successful commit it is a
-// no-op and errors are not actionable.
-func rollback(ctx context.Context, tx pgx.Tx) {
-	_ = tx.Rollback(ctx)
+func (r *GORMRepository) UpdateWithPeriod(ctx context.Context, s Subscription) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := r.update(ctx, tx, s); err != nil {
+			return err
+		}
+		return r.setPeriod(ctx, tx, s)
+	})
 }
 
 // SetPeriod persists period boundaries and status flags.
-func (r *SQLCRepository) SetPeriod(ctx context.Context, s Subscription) error {
-	return r.setPeriod(ctx, generated.New(r.pool), s)
+func (r *GORMRepository) SetPeriod(ctx context.Context, s Subscription) error {
+	return r.setPeriod(ctx, r.db.WithContext(ctx), s)
 }
 
-func (r *SQLCRepository) setPeriod(ctx context.Context, q *generated.Queries, s Subscription) error {
-	err := q.SetSubscriptionPeriod(ctx, generated.SetSubscriptionPeriodParams{
-		AnchorDate:        database.TimeToPg(s.AnchorDate),
-		PeriodStart:       database.TimeToPg(s.CurrentPeriodStart),
-		PeriodEnd:         database.TimeToPgPtr(s.CurrentPeriodEnd),
-		NextBillingDate:   database.TimeToPgPtr(s.NextBillingDate),
-		Status:            s.Status,
-		CancelAtPeriodEnd: s.CancelAtPeriodEnd,
-		ID:                database.PgUUID(s.ID),
-		WorkspaceID:       database.PgUUID(s.WorkspaceID),
-	})
+func (r *GORMRepository) setPeriod(ctx context.Context, tx *gorm.DB, s Subscription) error {
+	err := tx.Model(&Subscription{}).
+		Where("id = ? AND workspace_id = ?", s.ID, s.WorkspaceID).
+		Updates(map[string]any{
+			"anchor_date":          s.AnchorDate,
+			"current_period_start": s.CurrentPeriodStart,
+			"current_period_end":   s.CurrentPeriodEnd,
+			"next_billing_date":    s.NextBillingDate,
+			"status":               s.Status,
+			"cancel_at_period_end": s.CancelAtPeriodEnd,
+			"updated_at":           time.Now().UTC(),
+		}).
+		Error
 	if err != nil {
 		return webutil.MapDBError(err)
 	}
 	return nil
 }
 
-// Archive soft-deletes the subscription; returns matched rows.
-func (r *SQLCRepository) Archive(ctx context.Context, workspaceID, id uuid.UUID) (int64, error) {
-	n, err := generated.New(r.pool).ArchiveSubscription(ctx, generated.ArchiveSubscriptionParams{
-		ID:          database.PgUUID(id),
-		WorkspaceID: database.PgUUID(workspaceID),
-	})
-	if err != nil {
-		return 0, webutil.MapDBError(err)
+// SetArchived moves a live subscription into the business archive by
+// cancelling it. The row stays visible in the archive view.
+func (r *GORMRepository) SetArchived(ctx context.Context, workspaceID, id uuid.UUID) (int64, error) {
+	now := time.Now().UTC()
+	res := r.db.WithContext(ctx).
+		Model(&Subscription{}).
+		Where("id = ? AND workspace_id = ? AND deleted_at IS NULL AND status NOT IN ('cancelled', 'expired')", id, workspaceID).
+		Updates(map[string]any{
+			"status":     string(StatusCancelled),
+			"updated_at": now,
+		})
+	if res.Error != nil {
+		return 0, webutil.MapDBError(res.Error)
 	}
-	return n, nil
+	return res.RowsAffected, nil
+}
+
+// SoftDelete hides the subscription from every list.
+func (r *GORMRepository) SoftDelete(ctx context.Context, workspaceID, id uuid.UUID) (int64, error) {
+	now := time.Now().UTC()
+	res := r.db.WithContext(ctx).
+		Model(&Subscription{}).
+		Where("id = ? AND workspace_id = ? AND deleted_at IS NULL", id, workspaceID).
+		Updates(map[string]any{
+			"deleted_at": now,
+			"updated_at": now,
+		})
+	if res.Error != nil {
+		return 0, webutil.MapDBError(res.Error)
+	}
+	return res.RowsAffected, nil
+}
+
+// Restore un-archives a subscription: clear deleted_at, cancel the
+// scheduled cancellation and make it active again.
+func (r *GORMRepository) Restore(ctx context.Context, workspaceID, id uuid.UUID) (int64, error) {
+	now := time.Now().UTC()
+	res := r.db.WithContext(ctx).
+		Model(&Subscription{}).
+		Where("id = ? AND workspace_id = ? AND (deleted_at IS NOT NULL OR status IN ('cancelled', 'expired'))", id, workspaceID).
+		Updates(map[string]any{
+			"deleted_at":           nil,
+			"status":               string(StatusActive),
+			"cancel_at_period_end": false,
+			"updated_at":           now,
+		})
+	if res.Error != nil {
+		return 0, webutil.MapDBError(res.Error)
+	}
+	return res.RowsAffected, nil
 }

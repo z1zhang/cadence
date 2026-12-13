@@ -8,24 +8,31 @@ import (
 	"github.com/google/uuid"
 )
 
-// User is an application account.
+// User is an application account. GORM tags map it to the quoted
+// "user" table (migration 0007 renamed the plural tables).
 type User struct {
-	ID           uuid.UUID
-	Email        string
-	DisplayName  string
-	PasswordHash string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID           uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
+	Email        string    `gorm:"column:email"`
+	DisplayName  string    `gorm:"column:display_name"`
+	PasswordHash string    `gorm:"column:password_hash"`
+	CreatedAt    time.Time `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt    time.Time `gorm:"column:updated_at;type:timestamptz"`
 }
+
+// TableName pins the singular table name.
+func (User) TableName() string { return "user" }
 
 // Session is a server-side login session. The raw token exists only in
 // the user's cookie; the repository stores its SHA-256 hash.
 type Session struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	TokenHash string
-	ExpiresAt time.Time
+	ID        uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
+	UserID    uuid.UUID `gorm:"column:user_id;type:uuid"`
+	TokenHash string    `gorm:"column:token_hash"`
+	ExpiresAt time.Time `gorm:"column:expires_at;type:timestamptz"`
 }
+
+// TableName pins the singular table name.
+func (Session) TableName() string { return "session" }
 
 // Login identifies the authenticated principal inside a request context.
 type Login struct {
@@ -60,19 +67,3 @@ var defaultCategories = []DefaultCategory{
 // DefaultReminderOffsets seeds every new workspace (plan §4.8: lead
 // days before a renewal).
 var DefaultReminderOffsets = []int{30, 7, 1, 0}
-
-// DefaultPaymentMethod seeds every new workspace (plan §4.6).
-type DefaultPaymentMethod struct {
-	Name        string
-	Description string
-}
-
-var defaultPaymentMethods = []DefaultPaymentMethod{
-	{Name: "Credit Card", Description: ""},
-	{Name: "Debit Card", Description: ""},
-	{Name: "PayPal", Description: ""},
-	{Name: "Alipay", Description: ""},
-	{Name: "WeChat Pay", Description: ""},
-	{Name: "Bank Transfer", Description: ""},
-	{Name: "Other", Description: ""},
-}

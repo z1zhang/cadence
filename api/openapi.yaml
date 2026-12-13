@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: SubTrack API
+  title: Cadence API
   version: 1.0.0
   description: Personal subscription management API (plan §8).
 servers:
@@ -9,13 +9,32 @@ tags:
   - name: auth
   - name: workspaces
   - name: categories
-  - name: payment-methods
   - name: subscriptions
   - name: analytics
   - name: payments
+  - name: currencies
+  - name: data-sources
+  - name: icons
 
 components:
   schemas:
+    ScheduledJob:
+      type: object
+      required: [name, description, interval_seconds, running, last_duration_ms]
+      properties:
+        name: { type: string, description: "reminders | exchange-sync" }
+        description: { type: string }
+        interval_seconds: { type: integer }
+        daily_at:
+          type: [string, "null"]
+          description: "HH:MM UTC gate for time-of-day jobs (exchange-sync); null = every tick."
+        running: { type: boolean, description: A run is in progress right now. }
+        last_run_at: { type: [string, "null"], format: date-time }
+        next_run_at: { type: [string, "null"], format: date-time, description: Only for the process that runs the jobs. }
+        last_duration_ms: { type: integer }
+        last_error: { type: [string, "null"] }
+        last_detail: { type: [string, "null"], description: "Short result summary, e.g. advanced=1 expired=0 notified=2." }
+
     Error:
       type: object
       required: [error]
@@ -68,7 +87,84 @@ components:
         quote_currency: { type: string, minLength: 3, maxLength: 3 }
         rate: { type: string, description: "Price of one unit of quote_currency in base_currency." }
         rate_date: { type: string, format: date }
-        source: { type: string, enum: [manual, frankfurter] }
+        source: { type: string, description: "manual, or the driver key of the source that produced the row." }
+        updated_at: { type: string, format: date-time }
+
+    DataSource:
+      type: object
+      required: [id, workspace_id, kind, driver, name, enabled, config, has_secret, sync_failures, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        kind: { type: string, enum: [exchange_rate, icon] }
+        driver: { type: string, description: "Registered provider key, e.g. erapi, frankfurter, iconify, simpleicons." }
+        name: { type: string }
+        enabled: { type: boolean, description: "At most one source per kind may be enabled." }
+        config:
+          type: object
+          additionalProperties: true
+          description: "Non-secret driver config (base_url, timeout_ms, …)."
+        has_secret: { type: boolean, description: "Credentials are write-only; only their presence is reported." }
+        last_sync_at: { type: [string, "null"], format: date-time }
+        last_success_at: { type: [string, "null"], format: date-time }
+        last_sync_status: { type: [string, "null"], enum: [running, success, failed, null] }
+        last_sync_error: { type: [string, "null"] }
+        last_sync_started_at: { type: [string, "null"], format: date-time }
+        sync_failures: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    DataSourceConfigField:
+      type: object
+      required: [key, label, type, required, secret]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        type: { type: string, enum: [text, url, password, number] }
+        required: { type: boolean }
+        secret: { type: boolean, description: "Secret fields are write-only and never echoed." }
+        default: { type: string }
+        placeholder: { type: string }
+        help: { type: string }
+
+    DataSourceProvider:
+      type: object
+      required: [driver, kind, name, description, config_fields, requires_secret]
+      properties:
+        driver: { type: string }
+        kind: { type: string, enum: [exchange_rate, icon] }
+        name: { type: string }
+        description: { type: string }
+        config_fields:
+          type: array
+          items: { $ref: "#/components/schemas/DataSourceConfigField" }
+        requires_secret: { type: boolean }
+
+    DataSourceTestResult:
+      type: object
+      required: [ok, latency_ms, message]
+      properties:
+        ok: { type: boolean }
+        latency_ms: { type: integer }
+        message: { type: string }
+
+    DataSourceSyncResult:
+      type: object
+      required: [rates, at]
+      properties:
+        rates: { type: integer, description: "Number of rate rows written by this sync." }
+        at: { type: string, format: date-time }
+
+    Icon:
+      type: object
+      required: [name, slug, preview_url, provider, format]
+      properties:
+        name: { type: string }
+        slug: { type: string }
+        preview_url: { type: string }
+        source_url: { type: string }
+        provider: { type: string }
+        format: { type: string }
 
     AvailableCurrency:
       type: object
@@ -102,26 +198,20 @@ components:
 
     Category:
       type: object
-      required: [id, workspace_id, name, icon, color, sort_order, is_system]
+      required: [id, workspace_id, parent_id, name, icon, color, sort_order, is_system, subscription_count]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
+        parent_id:
+          type: [string, "null"]
+          format: uuid
+          description: Top-level category this one belongs to. Two levels max; null = top level.
         name: { type: string }
         icon: { type: string }
         color: { type: string }
         sort_order: { type: integer }
         is_system: { type: boolean }
-
-    PaymentMethod:
-      type: object
-      required: [id, workspace_id, name, description, sort_order, is_system]
-      properties:
-        id: { type: string, format: uuid }
-        workspace_id: { type: string, format: uuid }
-        name: { type: string }
-        description: { type: string }
-        sort_order: { type: integer }
-        is_system: { type: boolean }
+        subscription_count: { type: integer, description: Live subscriptions assigned to this category }
 
     Subscription:
       type: object
@@ -131,6 +221,8 @@ components:
         - name
         - amount
         - currency
+        - monthly_amount
+        - yearly_amount
         - billing_interval
         - billing_unit
         - status
@@ -144,12 +236,19 @@ components:
         workspace_id: { type: string, format: uuid }
         name: { type: string }
         logo_url: { type: [string, "null"] }
+        logo_provider: { type: [string, "null"], description: "Icon source driver that produced the logo (iconify, simpleicons, …)." }
+        logo_slug: { type: [string, "null"], description: "Icon identifier within the provider." }
         website_url: { type: [string, "null"] }
         management_url: { type: [string, "null"] }
         description: { type: string }
         category_id: { type: [string, "null"], format: uuid }
-        payment_method_id: { type: [string, "null"], format: uuid }
         amount: { type: string, description: Decimal amount, never a JS number. }
+        monthly_amount:
+          type: string
+          description: Amount normalized to one month by the billing cycle (same math as the dashboard forecast), rounded to the currency's minor units.
+        yearly_amount:
+          type: string
+          description: Amount normalized to one year by the billing cycle.
         currency: { type: string }
         billing_interval: { type: integer, minimum: 1 }
         billing_unit: { type: string, enum: [day, week, month, year] }
@@ -172,11 +271,12 @@ components:
       properties:
         name: { type: string, maxLength: 200 }
         logo_url: { type: string }
+        logo_provider: { type: string, description: "With logo_slug: icon provenance. Clearing logo_url clears both." }
+        logo_slug: { type: string }
         website_url: { type: string }
         management_url: { type: string }
         description: { type: string }
         category_id: { type: [string, "null"], format: uuid }
-        payment_method_id: { type: [string, "null"], format: uuid }
         amount: { type: string }
         currency: { type: string, minLength: 3, maxLength: 3 }
         billing_interval: { type: integer, minimum: 1 }
@@ -202,7 +302,6 @@ components:
         amount: { type: string }
         currency: { type: string }
         paid_at: { type: string, format: date-time }
-        payment_method_id: { type: [string, "null"], format: uuid }
         transaction_id: { type: [string, "null"] }
         billing_period_start: { type: [string, "null"], format: date-time }
         billing_period_end: { type: [string, "null"], format: date-time }
@@ -219,7 +318,7 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: subtrack_session
+      name: cadence_session
 
 security:
   - sessionCookie: []
@@ -439,6 +538,328 @@ paths:
         "409": { description: Rate for this currency and date already recorded, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
+  /exchange-rates/rate:
+    get:
+      tags: [currencies]
+      summary: The rate for one quote currency on or before a date
+      parameters:
+        - { name: quote, in: query, required: true, schema: { type: string, minLength: 3, maxLength: 3 } }
+        - { name: "on", in: query, schema: { type: string, format: date }, description: "Defaults to today." }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { rate: { $ref: "#/components/schemas/ExchangeRate" } } } } } }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: No rate on or before that date, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /data-sources:
+    get:
+      tags: [data-sources]
+      summary: List data sources of one kind
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema: { type: string, enum: [exchange_rate, icon] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data_sources:
+                    type: array
+                    items: { $ref: "#/components/schemas/DataSource" }
+        "400": { description: Invalid kind, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    post:
+      tags: [data-sources]
+      summary: Create a disabled data source (owner/admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, driver, name]
+              properties:
+                kind: { type: string, enum: [exchange_rate, icon] }
+                driver: { type: string }
+                name: { type: string, maxLength: 200 }
+                config: { type: object, additionalProperties: true }
+                secret: { type: string, description: "Write-only; encrypted at rest." }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data_source: { $ref: "#/components/schemas/DataSource" } } } } } }
+        "400": { description: Validation error (unknown driver, missing required config/secret, secret key unset), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: Owner/admin required, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: Duplicate name, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /data-sources/providers:
+    get:
+      tags: [data-sources]
+      summary: List registered drivers and their config fields
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema: { type: string, enum: [exchange_rate, icon] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  providers:
+                    type: array
+                    items: { $ref: "#/components/schemas/DataSourceProvider" }
+        "400": { description: Invalid kind, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /data-sources/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [data-sources]
+      summary: Get one data source
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data_source: { $ref: "#/components/schemas/DataSource" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    patch:
+      tags: [data-sources]
+      summary: Patch a data source (owner/admin; omitted fields unchanged)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                driver: { type: string }
+                name: { type: string, maxLength: 200 }
+                config: { type: object, additionalProperties: true }
+                secret: { type: string }
+                clear_secret: { type: boolean }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data_source: { $ref: "#/components/schemas/DataSource" } } } } } }
+        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [data-sources]
+      summary: Delete a data source (owner/admin)
+      responses:
+        "200": { description: Deleted, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /data-sources/{id}/test:
+    post:
+      tags: [data-sources]
+      summary: Probe the provider connection (owner/admin)
+      description: The body is optional; when present its config/secret replace
+        the saved values for this probe only, so the settings page can test
+        edits that have not been saved yet.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                config: { type: object, additionalProperties: true }
+                secret: { type: string, description: "Plain-text credential for this probe; never stored." }
+      responses:
+        "200": { description: Probe result (failures are reported in the payload), content: { application/json: { schema: { type: object, properties: { result: { $ref: "#/components/schemas/DataSourceTestResult" } } } } } }
+        "400": { description: Invalid override config, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /data-sources/{id}/enable:
+    post:
+      tags: [data-sources]
+      summary: Enable this source, disabling the other source of the same kind (owner/admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Enabled, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /data-sources/{id}/disable:
+    post:
+      tags: [data-sources]
+      summary: Disable this source (owner/admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Disabled, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /data-sources/{id}/sync:
+    post:
+      tags: [data-sources]
+      summary: Run an exchange-rate sync now (owner/admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Sync result, content: { application/json: { schema: { type: object, properties: { result: { $ref: "#/components/schemas/DataSourceSyncResult" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: Source disabled / sync already running, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: Sync unavailable, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /icons/search:
+    get:
+      tags: [icons]
+      summary: Search icons via the workspace's active icon source (cached per driver+query)
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, maxLength: 100 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 30 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  icons:
+                    type: array
+                    items: { $ref: "#/components/schemas/Icon" }
+        "400": { description: Missing/invalid query, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: No enabled icon source, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /assets:
+    post:
+      tags: [assets]
+      summary: Upload a small image (subscription icon)
+      description: |
+        multipart/form-data with a single `file` field. Accepted types are
+        PNG, JPEG, GIF, WebP and SVG, up to 10 MiB and 8192×8192 pixels.
+        Raster images larger than 512px are downscaled (aspect preserved)
+        and re-encoded as PNG before storing, so the row stays small; SVG
+        and WebP are stored as uploaded. The bytes are served back from the
+        returned `url`, a same-origin path that `logo_url` accepts.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  asset:
+                    type: object
+                    required: [id, url, mime, size]
+                    properties:
+                      id: { type: string, format: uuid }
+                      url: { type: string, description: Same-origin path, e.g. /api/v1/assets/<id> }
+                      mime: { type: string }
+                      size: { type: integer }
+                      width: { type: integer, description: 0 for SVG }
+                      height: { type: integer, description: 0 for SVG }
+        "400": { description: Too large, unsupported type or unreadable image, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /assets/{id}:
+    get:
+      tags: [assets]
+      summary: Serve an uploaded asset
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Raw image bytes
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /jobs:
+    get:
+      tags: [jobs]
+      summary: List the periodic background jobs
+      description: |
+        Jobs are registered per process. `state` says what this process is
+        doing: `leader` runs them, `standby` lost the PostgreSQL advisory
+        lock to another process (typically a standalone worker), and
+        `disabled` means the scheduler was not started (tests).
+      responses:
+        "200":
+          description: Jobs and scheduler state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state, jobs]
+                properties:
+                  state: { type: string, enum: [leader, standby, disabled] }
+                  jobs:
+                    type: array
+                    items: { $ref: "#/components/schemas/ScheduledJob" }
+
+  /jobs/{name}/run:
+    post:
+      tags: [jobs]
+      summary: Run one job immediately
+      description: Idempotent by design — every job is safe to re-run.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The job's status after the run
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: "#/components/schemas/ScheduledJob" }
+        "400": { description: Unknown job, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /jobs/{name}:
+    patch:
+      tags: [jobs]
+      summary: Change a job's schedule
+      description: |
+        Persisted in `job_config`; the running loop re-reads it before the
+        next tick, so no restart is needed. `interval_seconds` must be
+        10..86400. `daily_at` is "HH:MM" in UTC and only used by jobs that
+        gate their work on a time of day (exchange sync); send "" to clear.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                interval_seconds: { type: integer, minimum: 10, maximum: 86400 }
+                daily_at: { type: [string, "null"], example: "00:00" }
+      responses:
+        "200":
+          description: Updated schedule
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: "#/components/schemas/ScheduledJob" }
+        "400": { description: Invalid schedule, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
   /categories:
     get:
       tags: [categories]
@@ -469,6 +890,10 @@ paths:
                 icon: { type: string }
                 color: { type: string }
                 sort_order: { type: integer }
+                parent_id:
+                  type: [string, "null"]
+                  format: uuid
+                  description: Optional top-level parent; only one level of nesting is allowed.
       responses:
         "201": { description: Created, content: { application/json: { schema: { type: object, properties: { category: { $ref: "#/components/schemas/Category" } } } } } }
         "409": { description: Name exists, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -490,6 +915,9 @@ paths:
                 icon: { type: string }
                 color: { type: string }
                 sort_order: { type: integer }
+                parent_id:
+                  type: [string, "null"]
+                  description: Move under a top-level category; empty string or null clears it.
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { category: { $ref: "#/components/schemas/Category" } } } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -502,74 +930,16 @@ paths:
         "200": { description: Deleted }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
-  /payment-methods:
-    get:
-      tags: [payment-methods]
-      summary: List payment methods
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  payment_methods:
-                    type: array
-                    items: { $ref: "#/components/schemas/PaymentMethod" }
-    post:
-      tags: [payment-methods]
-      summary: Create a payment method
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string, maxLength: 100 }
-                description: { type: string }
-                sort_order: { type: integer }
-      responses:
-        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { payment_method: { $ref: "#/components/schemas/PaymentMethod" } } } } } }
-        "409": { description: Name exists, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-
-  /payment-methods/{id}:
-    patch:
-      tags: [payment-methods]
-      summary: Patch a payment method (partial)
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name: { type: string }
-                description: { type: string }
-                sort_order: { type: integer }
-      responses:
-        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { payment_method: { $ref: "#/components/schemas/PaymentMethod" } } } } } }
-        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-    delete:
-      tags: [payment-methods]
-      summary: Delete a payment method
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-      responses:
-        "200": { description: Deleted }
-        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-
   /subscriptions:
     get:
       tags: [subscriptions]
       summary: List subscriptions
       parameters:
         - { name: status, in: query, schema: { type: string } }
-        - { name: category_id, in: query, schema: { type: string } }
+        - { name: category_id, in: query, schema: { type: string }, description: Filter by category; includes its sub-categories unless exact=true }
+        - { name: exact, in: query, schema: { type: boolean }, description: Match category_id exactly, ignoring sub-categories }
+        - { name: q, in: query, schema: { type: string }, description: Case-insensitive substring match on the name, applied to every page }
+        - { name: archived, in: query, schema: { type: boolean }, description: Return business-archived rows only (status cancelled or expired); soft-deleted rows are never listed }
         - { name: sort_by, in: query, schema: { type: string } }
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
         - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
@@ -605,6 +975,7 @@ paths:
       summary: Get a subscription
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: archived, in: query, schema: { type: boolean }, description: Read a business-archived subscription (status cancelled or expired) }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -623,11 +994,31 @@ paths:
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
     delete:
       tags: [subscriptions]
-      summary: Archive (soft delete) a subscription
+      summary: Delete (soft delete) a subscription — hidden from every list
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        "200": { description: Archived }
+        "200": { description: Deleted }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /subscriptions/{id}/archive:
+    post:
+      tags: [subscriptions]
+      summary: Archive a subscription (leaves the default list, stays in the archive view)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Archived, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
+        "409": { description: Already archived or deleted, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /subscriptions/{id}/restore:
+    post:
+      tags: [subscriptions]
+      summary: Restore an archived subscription to active
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Restored, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /subscriptions/{id}/pause:
@@ -658,6 +1049,16 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: Cancel-at-period-end set, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
+        "409": { description: Invalid transition, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /subscriptions/{id}/uncancel:
+    post:
+      tags: [subscriptions]
+      summary: Undo a scheduled cancellation (keeps the subscription live)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Cancellation undone, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
         "409": { description: Invalid transition, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /subscriptions/{id}/renew:
@@ -708,7 +1109,6 @@ paths:
                 amount: { type: string }
                 currency: { type: string }
                 paid_at: { type: string }
-                payment_method_id: { type: string, format: uuid }
                 transaction_id: { type: string }
                 billing_period_start: { type: string }
                 billing_period_end: { type: string }
@@ -765,7 +1165,6 @@ paths:
               properties:
                 notes: { type: string }
                 transaction_id: { type: [string, "null"] }
-                payment_method_id: { type: [string, "null"], format: uuid }
                 billing_period_start: { type: string }
                 billing_period_end: { type: string }
       responses:
@@ -834,6 +1233,30 @@ paths:
                   reminder_rules:
                     type: array
                     items: { $ref: "#/components/schemas/ReminderRule" }
+    post:
+      tags: [notifications]
+      summary: Add a lead-days reminder rule
+      description: Offsets are unique per workspace, 0..60 days, at most 10 rules.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offset_days]
+              properties:
+                offset_days: { type: integer, minimum: 0, maximum: 60 }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reminder_rule]
+                properties:
+                  reminder_rule: { $ref: "#/components/schemas/ReminderRule" }
+        "400": { description: Invalid or duplicate offset, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /reminder-rules/{id}:
     patch:
@@ -856,6 +1279,39 @@ paths:
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [notifications]
+      summary: Delete a reminder rule
+      description: Notifications already created by the rule are kept.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Deleted, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /import-export/export:
+    get:
+      tags: [importexport]
+      summary: Export the current workspace as a JSON snapshot
+      description: |
+        The document carries format_version plus the workspace, categories,
+        subscriptions and payment records. Amounts stay
+        strings; dates stay RFC 3339. It is the input accepted by
+        POST /import-export/import.
+      responses:
+        "200":
+          description: Snapshot document
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [format_version, workspace]
+                properties:
+                  format_version: { type: integer }
+                  workspace: { type: object, additionalProperties: true }
+                  categories: { type: array, items: { type: object, additionalProperties: true } }
+                  subscriptions: { type: array, items: { type: object, additionalProperties: true } }
+                  payments: { type: array, items: { type: object, additionalProperties: true } }
 
   /import-export/import:
     post:
@@ -864,7 +1320,7 @@ paths:
       description: |
         Applies the export document to the CURRENT workspace inside one
         transaction — any failure rolls the whole import back.
-        Reference data (categories, payment methods) matches by name, so
+        Reference data (categories) matches by name, so
         re-imports do not duplicate the seeded defaults. The financial
         core of payments is copied verbatim; subscription periods are
         recomputed from the anchor via pkg/recurrence.
@@ -931,8 +1387,17 @@ paths:
                             month: { type: string }
                             total: { type: string }
                       by_category:
-                        type: object
-                        additionalProperties: { type: string }
+                        type: array
+                        description: Actual spend per category, keyed by id so renames
+                          keep history; parent_name lets the UI roll up sub-categories.
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string, format: uuid, description: Absent for uncategorised payments }
+                            name: { type: string }
+                            parent_id: { type: [string, "null"], format: uuid }
+                            parent_name: { type: [string, "null"] }
+                            total: { type: string }
                       by_currency:
                         type: object
                         additionalProperties: { type: string }

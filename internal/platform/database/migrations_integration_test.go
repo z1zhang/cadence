@@ -3,7 +3,7 @@
 // Migration integration test: runs against a REAL PostgreSQL instance.
 // Configure with:
 //
-//	SUBTRACK_DATABASE_URL=postgres://subtrack:<pw>@192.168.1.202:5432/subtrack?sslmode=disable
+//	CADENCE_DATABASE_URL=postgres://cadence:<pw>@192.168.1.202:5432/cadence?sslmode=disable
 //	go test -tags=integration ./internal/platform/database/
 //
 // The test creates an ephemeral scratch database, applies all
@@ -23,6 +23,8 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+
+	"cadence/internal/platform/config"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -32,9 +34,9 @@ import (
 const migrationRelPath = "../../../db/migrations"
 
 func TestMigrationsUpAndDown(t *testing.T) {
-	baseURL := os.Getenv("SUBTRACK_DATABASE_URL")
+	baseURL := config.Env("DATABASE_URL")
 	if baseURL == "" {
-		t.Skip("SUBTRACK_DATABASE_URL not set; skipping integration test")
+		t.Skip("CADENCE_DATABASE_URL not set; skipping integration test")
 	}
 
 	ctx := context.Background()
@@ -75,7 +77,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 
 	wantTables := []string{
 		"user", "session", "workspace", "workspace_member",
-		"category", "payment_method", "subscription", "schema_migrations",
+		"category", "subscription", "schema_migrations",
 	}
 	assertTablesExist(t, conn, wantTables)
 

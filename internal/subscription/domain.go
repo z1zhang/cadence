@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
-	"subtrack/pkg/recurrence"
+	"cadence/pkg/recurrence"
 )
 
 // Status is the subscription lifecycle state (plan §4.2).
@@ -38,34 +38,39 @@ func ValidStatus(s string) bool {
 	return false
 }
 
-// Subscription is the domain entity.
+// Subscription is the domain entity. GORM tags map it to the singular
+// "subscription" table; business rules stay in this package.
 type Subscription struct {
-	ID                 uuid.UUID
-	WorkspaceID        uuid.UUID
-	Name               string
-	LogoURL            *string
-	WebsiteURL         *string
-	ManagementURL      *string
-	Description        string
-	CategoryID         *uuid.UUID
-	PaymentMethodID    *uuid.UUID
-	Amount             decimal.Decimal
-	Currency           string
-	BillingInterval    int
-	BillingUnit        string
-	StartDate          time.Time
-	AnchorDate         time.Time
-	CurrentPeriodStart time.Time
-	CurrentPeriodEnd   *time.Time
-	NextBillingDate    *time.Time
-	TrialEnd           *time.Time
-	AutoRenew          bool
-	CancelAtPeriodEnd  bool
-	Status             string
-	Notes              string
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	ID                 uuid.UUID       `gorm:"column:id;type:uuid;primaryKey"`
+	WorkspaceID        uuid.UUID       `gorm:"column:workspace_id;type:uuid"`
+	Name               string          `gorm:"column:name"`
+	LogoURL            *string         `gorm:"column:logo_url"`
+	LogoProvider       *string         `gorm:"column:logo_provider"`
+	LogoSlug           *string         `gorm:"column:logo_slug"`
+	WebsiteURL         *string         `gorm:"column:website_url"`
+	ManagementURL      *string         `gorm:"column:management_url"`
+	Description        string          `gorm:"column:description"`
+	CategoryID         *uuid.UUID      `gorm:"column:category_id;type:uuid"`
+	Amount             decimal.Decimal `gorm:"column:amount;type:numeric(20,6)"`
+	Currency           string          `gorm:"column:currency"`
+	BillingInterval    int             `gorm:"column:billing_interval"`
+	BillingUnit        string          `gorm:"column:billing_unit"`
+	StartDate          time.Time       `gorm:"column:start_date;type:timestamptz"`
+	AnchorDate         time.Time       `gorm:"column:anchor_date;type:timestamptz"`
+	CurrentPeriodStart time.Time       `gorm:"column:current_period_start;type:timestamptz"`
+	CurrentPeriodEnd   *time.Time      `gorm:"column:current_period_end;type:timestamptz"`
+	NextBillingDate    *time.Time      `gorm:"column:next_billing_date;type:timestamptz"`
+	TrialEnd           *time.Time      `gorm:"column:trial_end;type:timestamptz"`
+	AutoRenew          bool            `gorm:"column:auto_renew"`
+	CancelAtPeriodEnd  bool            `gorm:"column:cancel_at_period_end"`
+	Status             string          `gorm:"column:status"`
+	Notes              string          `gorm:"column:notes"`
+	CreatedAt          time.Time       `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt          time.Time       `gorm:"column:updated_at;type:timestamptz"`
 }
+
+// TableName pins the singular table name (migration 0007).
+func (Subscription) TableName() string { return "subscription" }
 
 // Cycle returns the billing cycle of this subscription.
 func (s Subscription) Cycle() recurrence.Cycle {
@@ -78,11 +83,12 @@ func (s Subscription) Cycle() recurrence.Cycle {
 type Input struct {
 	Name            *string `json:"name"`
 	LogoURL         *string `json:"logo_url"`
+	LogoProvider    *string `json:"logo_provider"`
+	LogoSlug        *string `json:"logo_slug"`
 	WebsiteURL      *string `json:"website_url"`
 	ManagementURL   *string `json:"management_url"`
 	Description     *string `json:"description"`
 	CategoryID      *string `json:"category_id"`
-	PaymentMethodID *string `json:"payment_method_id"`
 	Amount          *string `json:"amount"`
 	Currency        *string `json:"currency"`
 	BillingInterval *int    `json:"billing_interval"`
@@ -100,9 +106,18 @@ type Input struct {
 type ListQuery struct {
 	Status     *string
 	CategoryID *string
-	SortBy     string
-	Page       int // 1-based
-	PageSize   int
+	// ExactCategory disables the default "include sub-categories" behaviour
+	// of CategoryID.
+	ExactCategory bool
+	// Search is a case-insensitive substring match on the name. Server
+	// side so it covers every page, not just the one in hand.
+	Search *string
+	// Archived selects business-archived rows (status cancelled/expired)
+	// instead of live ones.
+	Archived bool
+	SortBy   string
+	Page     int // 1-based
+	PageSize int
 }
 
 // PageSize clamps the page size to the allowed range.
@@ -118,10 +133,7 @@ func (q ListQuery) PageSizeClamped() int {
 
 // Offset is the row offset for the page.
 func (q ListQuery) Offset() int {
-	page := q.Page
-	if page < 1 {
-		page = 1
-	}
+	page := max(q.Page, 1)
 	return (page - 1) * q.PageSizeClamped()
 }
 
@@ -148,4 +160,20 @@ func validateURL(raw string) error {
 		return errors.New("url too long")
 	}
 	return nil
+}
+
+// validateLogoURL additionally accepts a same-origin absolute path, which
+// is what uploaded icons use (/api/v1/assets/<id>). Protocol-relative
+// "//host" stays rejected.
+func validateLogoURL(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
+		if len(raw) > 2048 {
+			return errors.New("url too long")
+		}
+		return nil
+	}
+	return validateURL(raw)
 }

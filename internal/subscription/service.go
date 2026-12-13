@@ -2,15 +2,16 @@ package subscription
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
-	"subtrack/internal/platform/webutil"
-	pkgerrors "subtrack/pkg/errors"
-	"subtrack/pkg/money"
-	"subtrack/pkg/recurrence"
+	"cadence/internal/platform/webutil"
+	pkgerrors "cadence/pkg/errors"
+	"cadence/pkg/money"
+	"cadence/pkg/recurrence"
 )
 
 // Service implements the business rules. It owns flows and decisions;
@@ -41,15 +42,13 @@ func parseOptionalUUID(raw string) (*uuid.UUID, error) {
 	return &id, nil
 }
 
-func datePtr(t time.Time) *time.Time { return &t }
-
 // computePeriods derives period boundaries from the anchor and cycle.
 // next billing is only set for live, renewing subscriptions.
 func computePeriods(anchor time.Time, cycle recurrence.Cycle, periodStart time.Time, live bool) (periodEnd, nextBilling *time.Time) {
 	end := recurrence.PeriodEnd(anchor, cycle, periodStart)
-	periodEnd = datePtr(end)
+	periodEnd = new(end)
 	if live {
-		nextBilling = datePtr(end)
+		nextBilling = new(end)
 	}
 	return periodEnd, nextBilling
 }
@@ -99,16 +98,12 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 		if err != nil {
 			return Subscription{}, webutil.Field("trial_end", "must be an ISO 8601 date")
 		}
-		trialEnd = datePtr(t)
+		trialEnd = new(t)
 	}
 
 	categoryID, err := parseOptionalUUID(derefString(in.CategoryID))
 	if err != nil {
 		return Subscription{}, webutil.Field("category_id", "must be a UUID")
-	}
-	paymentMethodID, err := parseOptionalUUID(derefString(in.PaymentMethodID))
-	if err != nil {
-		return Subscription{}, webutil.Field("payment_method_id", "must be a UUID")
 	}
 
 	for name, u := range map[string]*string{
@@ -117,10 +112,24 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 		"management_url": in.ManagementURL,
 	} {
 		if u != nil {
+			if name == "logo_url" {
+				if err := validateLogoURL(*u); err != nil {
+					return Subscription{}, webutil.Field(name, err.Error())
+				}
+				continue
+			}
 			if err := validateURL(*u); err != nil {
 				return Subscription{}, webutil.Field(name, err.Error())
 			}
 		}
+	}
+
+	logoProvider, logoSlug, err := normalizeLogoMeta(in.LogoProvider, in.LogoSlug)
+	if err != nil {
+		return Subscription{}, err
+	}
+	if logoProvider != nil && (in.LogoURL == nil || strings.TrimSpace(*in.LogoURL) == "") {
+		return Subscription{}, webutil.Field("logo_provider", "requires logo_url")
 	}
 
 	autoRenew := true
@@ -140,11 +149,12 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 		WorkspaceID:        workspaceID,
 		Name:               name,
 		LogoURL:            in.LogoURL,
+		LogoProvider:       logoProvider,
+		LogoSlug:           logoSlug,
 		WebsiteURL:         in.WebsiteURL,
 		ManagementURL:      in.ManagementURL,
 		Description:        derefString(in.Description),
 		CategoryID:         categoryID,
-		PaymentMethodID:    paymentMethodID,
 		Amount:             m.Amount,
 		Currency:           m.Currency,
 		BillingInterval:    cycle.Interval,
@@ -162,9 +172,14 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 	})
 }
 
-// Get fetches one subscription within the workspace.
+// Get fetches one live subscription within the workspace.
 func (s *Service) Get(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
 	return s.repo.Get(ctx, workspaceID, id)
+}
+
+// GetArchived fetches an archived subscription for the read-only view.
+func (s *Service) GetArchived(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
+	return s.repo.GetArchived(ctx, workspaceID, id)
 }
 
 // List returns a page of subscriptions plus the total count.
@@ -179,7 +194,7 @@ func (s *Service) List(ctx context.Context, workspaceID uuid.UUID, q ListQuery) 
 	if err != nil {
 		return nil, 0, err
 	}
-	total, err := s.repo.Count(ctx, workspaceID, q.Status)
+	total, err := s.repo.Count(ctx, workspaceID, q)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -208,7 +223,11 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		"management_url": in.ManagementURL,
 	} {
 		if u != nil {
-			if err := validateURL(*u); err != nil {
+			validate := validateURL
+			if field == "logo_url" {
+				validate = validateLogoURL
+			}
+			if err := validate(*u); err != nil {
 				return Subscription{}, webutil.Field(field, err.Error())
 			}
 			switch field {
@@ -221,6 +240,22 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 			}
 		}
 	}
+	logoProvider, logoSlug, err := normalizeLogoMeta(in.LogoProvider, in.LogoSlug)
+	if err != nil {
+		return Subscription{}, err
+	}
+	if logoProvider != nil {
+		if merged.LogoURL == nil || strings.TrimSpace(*merged.LogoURL) == "" {
+			return Subscription{}, webutil.Field("logo_provider", "requires logo_url")
+		}
+		merged.LogoProvider, merged.LogoSlug = logoProvider, logoSlug
+	}
+	// Clearing the logo clears its provenance too, so a stale provider
+	// slug never outlives the image it described.
+	if in.LogoURL != nil && strings.TrimSpace(*in.LogoURL) == "" {
+		merged.LogoProvider, merged.LogoSlug = nil, nil
+	}
+
 	if in.Description != nil {
 		merged.Description = *in.Description
 	}
@@ -233,13 +268,6 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 			return Subscription{}, webutil.Field("category_id", "must be a UUID or empty")
 		}
 		merged.CategoryID = cid
-	}
-	if in.PaymentMethodID != nil {
-		pid, err := parseOptionalUUID(*in.PaymentMethodID)
-		if err != nil {
-			return Subscription{}, webutil.Field("payment_method_id", "must be a UUID or empty")
-		}
-		merged.PaymentMethodID = pid
 	}
 	if in.Amount != nil || in.Currency != nil {
 		amountStr, currency := merged.Amount.String(), merged.Currency
@@ -269,7 +297,7 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 			if err != nil {
 				return Subscription{}, webutil.Field("trial_end", "must be an ISO 8601 date")
 			}
-			merged.TrialEnd = datePtr(t)
+			merged.TrialEnd = new(t)
 		}
 	}
 	if in.StartDate != nil {
@@ -299,15 +327,33 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 
 	recomputePeriods := in.StartDate != nil || in.BillingInterval != nil || in.BillingUnit != nil
 	if in.NextBillingDate != nil {
-		// Manual adjustment: the chosen day becomes the new period start
-		// AND the new anchor (v1.1 decision).
+		// "Next renewal is on this date": the chosen date closes the current
+		// period and becomes the anchor, so later cycles land on the same
+		// day-of-month. This is how a non-calendar renewal (e.g. the 23rd
+		// instead of the 20th) is expressed.
 		t, err := parseDate(*in.NextBillingDate)
 		if err != nil {
 			return Subscription{}, webutil.Field("next_billing_date", "must be an ISO 8601 date")
 		}
+		if !t.After(merged.CurrentPeriodStart) {
+			return Subscription{}, webutil.Field("next_billing_date", fmt.Sprintf(
+				"must be after the current period start (%s)",
+				merged.CurrentPeriodStart.Format(time.DateOnly)))
+		}
 		merged.AnchorDate = t
-		merged.CurrentPeriodStart = t
-		recomputePeriods = true
+		merged.CurrentPeriodEnd = &t
+		if merged.AutoRenew &&
+			(merged.Status == string(StatusActive) || merged.Status == string(StatusTrial)) {
+			merged.NextBillingDate = &t
+		} else {
+			merged.NextBillingDate = nil
+		}
+		// The period is explicit now: don't let computePeriods overwrite it.
+		recomputePeriods = false
+		if err := s.repo.UpdateWithPeriod(ctx, merged); err != nil {
+			return Subscription{}, err
+		}
+		return s.repo.Get(ctx, workspaceID, id)
 	}
 
 	if recomputePeriods {
@@ -397,6 +443,30 @@ func (s *Service) Cancel(ctx context.Context, workspaceID, id uuid.UUID) (Subscr
 	return s.repo.Get(ctx, workspaceID, id)
 }
 
+// UndoCancel clears a scheduled cancellation while the paid period is
+// still running, returning the subscription to normal auto-renewal.
+func (s *Service) UndoCancel(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
+	existing, err := s.repo.Get(ctx, workspaceID, id)
+	if err != nil {
+		return Subscription{}, err
+	}
+	switch existing.Status {
+	case string(StatusActive), string(StatusTrial):
+	default:
+		return Subscription{}, pkgerrors.ErrConflict.WithDetails(
+			pkgerrors.Field("status", "only live subscriptions can undo cancellation"))
+	}
+	if !existing.CancelAtPeriodEnd {
+		return Subscription{}, pkgerrors.ErrConflict.WithDetails(
+			pkgerrors.Field("status", "subscription is not scheduled for cancellation"))
+	}
+	existing.CancelAtPeriodEnd = false
+	if err := s.repo.SetPeriod(ctx, existing); err != nil {
+		return Subscription{}, err
+	}
+	return s.repo.Get(ctx, workspaceID, id)
+}
+
 // Renew advances the subscription by one billing cycle. Clears
 // cancel_at_period_end because the user explicitly resubscribed.
 func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
@@ -409,7 +479,11 @@ func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscri
 	if existing.CurrentPeriodEnd != nil {
 		periodStart = *existing.CurrentPeriodEnd
 	}
-	periodEnd, nextBilling := computePeriods(existing.AnchorDate, existing.Cycle(), periodStart, true)
+	// A manual-renew subscription must stay manual after renewal: it gets a
+	// new period but no next_billing_date, otherwise the worker would start
+	// auto-advancing it and it would never need/expire for a decision.
+	periodEnd, nextBilling := computePeriods(
+		existing.AnchorDate, existing.Cycle(), periodStart, existing.AutoRenew)
 
 	renewed := existing
 	renewed.CurrentPeriodStart = periodStart
@@ -423,9 +497,36 @@ func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscri
 	return s.repo.Get(ctx, workspaceID, id)
 }
 
-// Archive soft-deletes the subscription (plan §12.8).
-func (s *Service) Archive(ctx context.Context, workspaceID, id uuid.UUID) error {
-	n, err := s.repo.Archive(ctx, workspaceID, id)
+// Restore un-archives a subscription and returns it to active.
+func (s *Service) Restore(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
+	n, err := s.repo.Restore(ctx, workspaceID, id)
+	if err != nil {
+		return Subscription{}, err
+	}
+	if n == 0 {
+		return Subscription{}, pkgerrors.ErrNotFound
+	}
+	return s.repo.Get(ctx, workspaceID, id)
+}
+
+// Archive moves a live subscription into the business archive: it
+// leaves the default list but stays visible under the archive filter.
+func (s *Service) Archive(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
+	n, err := s.repo.SetArchived(ctx, workspaceID, id)
+	if err != nil {
+		return Subscription{}, err
+	}
+	if n == 0 {
+		return Subscription{}, pkgerrors.ErrConflict.WithDetails(
+			pkgerrors.Field("status", "subscription is already archived or deleted"))
+	}
+	return s.repo.Get(ctx, workspaceID, id)
+}
+
+// Delete soft-deletes the subscription: it disappears from every list,
+// including the archive view.
+func (s *Service) Delete(ctx context.Context, workspaceID, id uuid.UUID) error {
+	n, err := s.repo.SoftDelete(ctx, workspaceID, id)
 	if err != nil {
 		return err
 	}
@@ -433,6 +534,35 @@ func (s *Service) Archive(ctx context.Context, workspaceID, id uuid.UUID) error 
 		return pkgerrors.ErrNotFound
 	}
 	return nil
+}
+
+// normalizeLogoMeta validates the optional icon provenance: provider
+// and slug are a pair, stored lowercase, and only meaningful with a
+// logo_url. Empty strings mean "not provided".
+func normalizeLogoMeta(provider, slug *string) (normalizedProvider, normalizedSlug *string, err error) {
+	if provider == nil && slug == nil {
+		return nil, nil, nil
+	}
+	var p, s string
+	if provider != nil {
+		p = strings.ToLower(strings.TrimSpace(*provider))
+	}
+	if slug != nil {
+		s = strings.TrimSpace(*slug)
+	}
+	if p == "" && s == "" {
+		return nil, nil, nil
+	}
+	if p == "" || s == "" {
+		return nil, nil, webutil.Field("logo_provider", "logo_provider and logo_slug must be set together")
+	}
+	if len(p) > 64 {
+		return nil, nil, webutil.Field("logo_provider", "must be at most 64 characters")
+	}
+	if len(s) > 200 {
+		return nil, nil, webutil.Field("logo_slug", "must be at most 200 characters")
+	}
+	return &p, &s, nil
 }
 
 func derefString(s *string) string {

@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/testsupport"
+	"cadence/internal/testsupport"
 )
 
 func createSubscription(t *testing.T, c *testsupport.Client, s *testsupport.Server) string {
@@ -99,7 +99,9 @@ func TestPaymentRefundRules(t *testing.T) {
 	// Refund inherits the charge's exchange snapshot.
 	require.Equal(t, "1", refund["exchange_rate"])
 	require.Equal(t, "100", refund["base_amount"])
-	require.Nil(t, refund["subscription_id"])
+	// …and its subscription, so the UI shows the service instead of
+	// "not linked" and the category breakdown stays correct.
+	require.Equal(t, subID, refund["subscription_id"])
 
 	// Over-refunding the remainder is rejected: 289 - 100 = 189 left.
 	status, resp = c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
@@ -112,6 +114,11 @@ func TestPaymentRefundRules(t *testing.T) {
 		"parent_payment_id": chargeID, "amount": "189.00", "paid_at": "2025-02-25",
 	}, nil)
 	require.Equal(t, 201, status, "body: %v", resp)
+
+	// Filtering by subscription returns the charge and both refunds.
+	status, resp = c.Do("GET", s.URL+"/api/v1/payments?subscription_id="+subID, nil, nil)
+	require.Equal(t, 200, status, "list by subscription: %v", resp)
+	require.Equal(t, 3, int(resp["total"].(float64)), "charge + 2 refunds")
 
 	// Now nothing is left.
 	status, resp = c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{

@@ -2,16 +2,12 @@ package workspace
 
 import (
 	"context"
-	"errors"
-	"fmt"
+	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
-	"subtrack/internal/db/generated"
-	"subtrack/internal/platform/database"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/platform/webutil"
 )
 
 // Repository resolves workspaces and membership.
@@ -22,79 +18,70 @@ type Repository interface {
 	Update(ctx context.Context, w Workspace) error
 }
 
-// SQLCRepository is the PostgreSQL implementation.
-type SQLCRepository struct {
-	pool *pgxpool.Pool
+// GORMRepository is the PostgreSQL implementation.
+type GORMRepository struct {
+	db *gorm.DB
 }
 
-// NewRepository wraps a pool.
-func NewRepository(pool *pgxpool.Pool) *SQLCRepository {
-	return &SQLCRepository{pool: pool}
+// NewRepository wraps a GORM handle.
+func NewRepository(db *gorm.DB) *GORMRepository {
+	return &GORMRepository{db: db}
 }
 
-func mapNoRows(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return pkgerrors.ErrNotFound
-	}
-	return err
-}
-
-func fromGenerated(g generated.Workspace) (Workspace, error) {
-	id, err := database.UUIDFromPg(g.ID)
+func (r *GORMRepository) PersonalForUser(ctx context.Context, userID uuid.UUID) (Workspace, error) {
+	var w Workspace
+	err := r.db.WithContext(ctx).
+		Table("workspace AS w").
+		Select("w.*").
+		Joins("JOIN workspace_member AS m ON m.workspace_id = w.id").
+		Where("m.user_id = ? AND w.type = 'personal'", userID).
+		Order("m.created_at").
+		First(&w).Error
 	if err != nil {
-		return Workspace{}, err
+		return Workspace{}, webutil.MapDBError(err)
 	}
-	return Workspace{
-		ID:               id,
-		Name:             g.Name,
-		Type:             g.Type,
-		BaseCurrency:     g.BaseCurrency,
-		Timezone:         g.Timezone,
-		DisplayConverted: g.DisplayConverted,
-		CreatedAt:        g.CreatedAt.Time,
-		UpdatedAt:        g.UpdatedAt.Time,
-	}, nil
+	return w, nil
 }
 
-func (r *SQLCRepository) PersonalForUser(ctx context.Context, userID uuid.UUID) (Workspace, error) {
-	row, err := generated.New(r.pool).GetPersonalWorkspaceForUser(ctx, database.PgUUID(userID))
+func (r *GORMRepository) GetByID(ctx context.Context, id uuid.UUID) (Workspace, error) {
+	var w Workspace
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&w).Error
 	if err != nil {
-		return Workspace{}, mapNoRows(err)
+		return Workspace{}, webutil.MapDBError(err)
 	}
-	return fromGenerated(row)
+	return w, nil
 }
 
-func (r *SQLCRepository) GetByID(ctx context.Context, id uuid.UUID) (Workspace, error) {
-	row, err := generated.New(r.pool).GetWorkspaceByID(ctx, database.PgUUID(id))
-	if err != nil {
-		return Workspace{}, mapNoRows(err)
+func (r *GORMRepository) RoleFor(ctx context.Context, workspaceID, userID uuid.UUID) (string, error) {
+	var row struct {
+		Role string `gorm:"column:role"`
 	}
-	return fromGenerated(row)
+	err := r.db.WithContext(ctx).
+		Table("workspace_member").
+		Select("role").
+		Where("workspace_id = ? AND user_id = ?", workspaceID, userID).
+		Take(&row).Error
+	if err != nil {
+		return "", webutil.MapDBError(err)
+	}
+	return row.Role, nil
 }
 
-func (r *SQLCRepository) RoleFor(ctx context.Context, workspaceID, userID uuid.UUID) (string, error) {
-	role, err := generated.New(r.pool).GetUserRole(ctx, generated.GetUserRoleParams{
-		WorkspaceID: database.PgUUID(workspaceID),
-		UserID:      database.PgUUID(userID),
-	})
+func (r *GORMRepository) Update(ctx context.Context, w Workspace) error {
+	err := r.db.WithContext(ctx).
+		Model(&Workspace{}).
+		Where("id = ?", w.ID).
+		Updates(map[string]any{
+			"name":              w.Name,
+			"base_currency":     w.BaseCurrency,
+			"timezone":          w.Timezone,
+			"display_converted": w.DisplayConverted,
+			"updated_at":        time.Now().UTC(),
+		}).Error
 	if err != nil {
-		return "", mapNoRows(err)
-	}
-	return role, nil
-}
-
-func (r *SQLCRepository) Update(ctx context.Context, w Workspace) error {
-	err := generated.New(r.pool).UpdateWorkspace(ctx, generated.UpdateWorkspaceParams{
-		ID:               database.PgUUID(w.ID),
-		Name:             w.Name,
-		BaseCurrency:     w.BaseCurrency,
-		Timezone:         w.Timezone,
-		DisplayConverted: w.DisplayConverted,
-	})
-	if err != nil {
-		return fmt.Errorf("update workspace: %w", err)
+		return webutil.MapDBError(err)
 	}
 	return nil
 }
 
-var _ Repository = (*SQLCRepository)(nil)
+var _ Repository = (*GORMRepository)(nil)

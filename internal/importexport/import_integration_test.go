@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/testsupport"
+	"cadence/internal/testsupport"
 )
 
 // buildWorkspace populates a workspace with one subscription, one
@@ -53,8 +53,8 @@ func TestExportImportRoundTrip(t *testing.T) {
 	payload, err := json.Marshal(exported)
 	require.NoError(t, err)
 
-	// Preview into B: matched categories/methods (B has the same
-	// seeded defaults), one new subscription, one charge one refund.
+	// Preview into B: matched categories (B has the same seeded defaults),
+	// one new subscription, one charge one refund.
 	status, body := dst.Do("POST", s.URL+"/api/v1/import-export/import?preview=true", json.RawMessage(payload), nil)
 	require.Equal(t, 200, status, "body: %v", body)
 	require.Equal(t, true, body["preview"])
@@ -72,7 +72,6 @@ func TestExportImportRoundTrip(t *testing.T) {
 	require.Equal(t, 200, status, "body: %v", body)
 	counts = body["counts"].(map[string]any)
 	require.EqualValues(t, 9, counts["categories_matched"], "B already has the 9 seeded categories")
-	require.EqualValues(t, 7, counts["methods_matched"], "B already has the 7 seeded methods")
 	require.EqualValues(t, 1, counts["subscriptions"])
 	require.EqualValues(t, 1, counts["charges"])
 	require.EqualValues(t, 1, counts["refunds"])

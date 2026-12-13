@@ -9,8 +9,8 @@ import (
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/subscription"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/subscription"
+	pkgerrors "cadence/pkg/errors"
 )
 
 // stubRepo implements subscription.Repository against in-memory state;
@@ -75,8 +75,6 @@ func base() subscription.Subscription {
 	}
 }
 
-func strPtr(s string) *string { return &s }
-
 // TestUpdateValidationRejectsBadPatches: each invalid patch must fail
 // with a field-level validation error naming the offending field.
 func TestUpdateValidationRejectsBadPatches(t *testing.T) {
@@ -85,16 +83,16 @@ func TestUpdateValidationRejectsBadPatches(t *testing.T) {
 		patch subscription.Input
 		field string
 	}{
-		{"empty name", subscription.Input{Name: strPtr("  ")}, "name"},
-		{"long name", subscription.Input{Name: strPtr(string(make([]byte, 201)))}, "name"},
-		{"bad amount", subscription.Input{Amount: strPtr("12,34")}, "amount"},
-		{"unknown currency", subscription.Input{Currency: strPtr("CYN")}, "currency"},
-		{"bad start date", subscription.Input{StartDate: strPtr("31-01-2025")}, "start_date"},
-		{"bad trial end", subscription.Input{TrialEnd: strPtr("not-a-date")}, "trial_end"},
-		{"bad cycle unit", subscription.Input{BillingUnit: strPtr("decade")}, "billing_interval"},
-		{"bad cycle interval", subscription.Input{BillingInterval: intPtr(0)}, "billing_interval"},
-		{"bad category uuid", subscription.Input{CategoryID: strPtr("nope")}, "category_id"},
-		{"bad next billing date", subscription.Input{NextBillingDate: strPtr("x")}, "next_billing_date"},
+		{"empty name", subscription.Input{Name: new("  ")}, "name"},
+		{"long name", subscription.Input{Name: new(string(make([]byte, 201)))}, "name"},
+		{"bad amount", subscription.Input{Amount: new("12,34")}, "amount"},
+		{"unknown currency", subscription.Input{Currency: new("CYN")}, "currency"},
+		{"bad start date", subscription.Input{StartDate: new("31-01-2025")}, "start_date"},
+		{"bad trial end", subscription.Input{TrialEnd: new("not-a-date")}, "trial_end"},
+		{"bad cycle unit", subscription.Input{BillingUnit: new("decade")}, "billing_interval"},
+		{"bad cycle interval", subscription.Input{BillingInterval: new(0)}, "billing_interval"},
+		{"bad category uuid", subscription.Input{CategoryID: new("nope")}, "category_id"},
+		{"bad next billing date", subscription.Input{NextBillingDate: new("x")}, "next_billing_date"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -107,8 +105,6 @@ func TestUpdateValidationRejectsBadPatches(t *testing.T) {
 		})
 	}
 }
-
-func intPtr(n int) *int { return &n }
 
 func firstField(e *pkgerrors.Error) string {
 	for f := range e.Details {
@@ -125,7 +121,7 @@ func TestUpdateCycleChangeRecomputesPeriods(t *testing.T) {
 	svc := subscription.NewService(repo)
 
 	out, err := svc.Update(context.Background(), wsID, subID, subscription.Input{
-		BillingInterval: intPtr(2),
+		BillingInterval: new(2),
 	})
 	require.NoError(t, err)
 
@@ -147,15 +143,17 @@ func TestUpdateManualNextBillingResetsAnchor(t *testing.T) {
 	svc := subscription.NewService(repo)
 
 	_, err := svc.Update(context.Background(), wsID, subID, subscription.Input{
-		NextBillingDate: strPtr("2025-03-15"),
+		NextBillingDate: new("2025-03-15"),
 	})
 	require.NoError(t, err)
 
 	merged := repo.updatesWithPrio[0]
+	// The chosen day becomes the anchor, so later cycles follow it…
 	require.Equal(t, "2025-03-15 00:00:00 +0000 UTC", merged.AnchorDate.String())
-	require.Equal(t, "2025-03-15 00:00:00 +0000 UTC", merged.CurrentPeriodStart.String())
-	// New anchor + monthly: end = 2025-04-15.
-	require.Equal(t, "2025-04-15 00:00:00 +0000 UTC", merged.CurrentPeriodEnd.String())
+	// …but the running period keeps its start; only its end moves.
+	require.Equal(t, "2025-01-31 00:00:00 +0000 UTC", merged.CurrentPeriodStart.String())
+	require.Equal(t, "2025-03-15 00:00:00 +0000 UTC", merged.CurrentPeriodEnd.String())
+	require.Equal(t, "2025-03-15 00:00:00 +0000 UTC", merged.NextBillingDate.String())
 }
 
 // TestUpdatePlainPatchSkipsPeriodWrite: a metadata-only patch uses the
@@ -165,7 +163,7 @@ func TestUpdatePlainPatchSkipsPeriodWrite(t *testing.T) {
 	svc := subscription.NewService(repo)
 
 	_, err := svc.Update(context.Background(), wsID, subID, subscription.Input{
-		Notes: strPtr("family plan"),
+		Notes: new("family plan"),
 	})
 	require.NoError(t, err)
 
@@ -185,10 +183,82 @@ func TestUpdateTrialWithoutEndBecomesActive(t *testing.T) {
 	svc := subscription.NewService(repo)
 
 	_, err := svc.Update(context.Background(), wsID, subID, subscription.Input{
-		TrialEnd: strPtr(""),
+		TrialEnd: new(""),
 	})
 	require.NoError(t, err)
 	require.Equal(t, string(subscription.StatusActive), repo.updates[0].Status)
+}
+
+// TestUpdateLogoProvenance: a logo patch stores the provider/slug pair
+// (provider lowercased); clearing the logo clears its provenance.
+func TestUpdateLogoProvenance(t *testing.T) {
+	repo := &stubRepo{stored: base()}
+	svc := subscription.NewService(repo)
+
+	_, err := svc.Update(context.Background(), wsID, subID, subscription.Input{
+		LogoURL:      new("https://cdn.simpleicons.org/jetbrains"),
+		LogoProvider: new(" SimpleIcons "),
+		LogoSlug:     new("jetbrains"),
+	})
+	require.NoError(t, err)
+	merged := repo.updates[0]
+	require.Equal(t, "https://cdn.simpleicons.org/jetbrains", *merged.LogoURL)
+	require.Equal(t, "simpleicons", *merged.LogoProvider)
+	require.Equal(t, "jetbrains", *merged.LogoSlug)
+
+	repo = &stubRepo{stored: merged}
+	svc = subscription.NewService(repo)
+	_, err = svc.Update(context.Background(), wsID, subID, subscription.Input{
+		LogoURL: new(""),
+	})
+	require.NoError(t, err)
+	cleared := repo.updates[0]
+	require.Nil(t, cleared.LogoProvider)
+	require.Nil(t, cleared.LogoSlug)
+}
+
+// TestUpdateLogoValidation: provider/slug are a pair and need a logo_url.
+func TestUpdateLogoValidation(t *testing.T) {
+	tests := []struct {
+		name  string
+		patch subscription.Input
+		field string
+	}{
+		{
+			"provider without slug",
+			subscription.Input{LogoURL: new("https://x.test/a.svg"), LogoProvider: new("iconify")},
+			"logo_provider",
+		},
+		{
+			"slug without provider",
+			subscription.Input{LogoURL: new("https://x.test/a.svg"), LogoSlug: new("github")},
+			"logo_provider",
+		},
+		{
+			"provenance without logo",
+			subscription.Input{LogoProvider: new("iconify"), LogoSlug: new("github")},
+			"logo_provider",
+		},
+		{
+			"slug too long",
+			subscription.Input{
+				LogoURL:      new("https://x.test/a.svg"),
+				LogoProvider: new("iconify"),
+				LogoSlug:     new(string(make([]byte, 201))),
+			},
+			"logo_slug",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := subscription.NewService(&stubRepo{stored: base()})
+			_, err := svc.Update(context.Background(), wsID, subID, tt.patch)
+			require.Error(t, err)
+			e := pkgerrors.AsError(err)
+			require.NotNil(t, e)
+			require.Equal(t, tt.field, firstField(e))
+		})
+	}
 }
 
 // TestStatusTransitionGuards: pause/cancel accept only live states,

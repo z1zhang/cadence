@@ -1,3 +1,5 @@
+import { HandIcon, RepeatIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -54,5 +56,54 @@ export function SubscriptionStatusBadge({ status }: { status: string }) {
       tone={statusTones[status] ?? "info"}
       label={t(`status.${status}`, status)}
     />
+  );
+}
+
+/**
+ * Renewal-mode pill. Both modes are labelled: "auto" (recurring charge the
+ * provider makes) and "manual" (you decide each period).
+ */
+function RenewBadge({
+  tone,
+  icon: Icon,
+  label,
+  className,
+}: {
+  tone: "auto" | "manual";
+  icon: LucideIcon;
+  label: string;
+  className?: string;
+}) {
+  const palette =
+    tone === "auto"
+      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+      : "bg-sky-500/10 text-sky-700 dark:text-sky-400";
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap",
+        palette,
+        className,
+      )}
+    >
+      <Icon className="size-3 shrink-0" aria-hidden />
+      {label}
+    </span>
+  );
+}
+
+/** Auto-renewal: the provider charges again on each period end. */
+export function AutoRenewBadge({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <RenewBadge tone="auto" icon={RepeatIcon} label={t("subscriptions.auto")} className={className} />
+  );
+}
+
+/** Manual renewal: no auto-charge, the user decides each period. */
+export function ManualRenewBadge({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <RenewBadge tone="manual" icon={HandIcon} label={t("subscriptions.manual")} className={className} />
   );
 }

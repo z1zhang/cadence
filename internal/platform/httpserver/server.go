@@ -12,8 +12,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"subtrack/internal/platform/config"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/platform/config"
+	pkgerrors "cadence/pkg/errors"
 )
 
 // HealthChecker reports downstream dependency health.
@@ -142,8 +142,7 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		var syntax *json.SyntaxError
-		if errors.As(err, &syntax) {
+		if _, ok := errors.AsType[*json.SyntaxError](err); ok {
 			return pkgerrors.ErrValidation.WithDetails(pkgerrors.Field("body", "invalid JSON"))
 		}
 		return pkgerrors.ErrValidation.WithDetails(pkgerrors.Field("body", "unreadable request body"))

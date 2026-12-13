@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/testsupport"
+	"cadence/internal/testsupport"
 )
 
 func setup(t *testing.T) (*testsupport.Server, *testsupport.Client) {
@@ -63,7 +63,7 @@ func TestAnalyticsOverviewSeparation(t *testing.T) {
 	forecast := body["forecast"].(map[string]any)
 
 	// ACTUAL: 289 + 100 - 100 = 289 exactly (refund deducted).
-	require.Equal(t, "289", actual["total_spent"])
+	require.Equal(t, "289.00", actual["total_spent"])
 
 	// The voided/modified subscription PRICE (10, 120) must NOT leak
 	// into actual, and payments must NOT leak into forecast.
@@ -71,13 +71,13 @@ func TestAnalyticsOverviewSeparation(t *testing.T) {
 	require.NotEmpty(t, byMonth)
 	feb := byMonth[0].(map[string]any)
 	require.Equal(t, "2026-10", feb["month"])
-	require.Equal(t, "289", feb["total"])
+	require.Equal(t, "289.00", feb["total"])
 
 	// FORECAST monthly cost: 10 (monthly sub) + 10 (120/yr) = 20.
 	monthly := forecast["monthly_cost_by_currency"].(map[string]any)
-	require.Equal(t, "20", monthly["USD"])
+	require.Equal(t, "20.00", monthly["USD"])
 	yearly := forecast["yearly_cost_by_currency"].(map[string]any)
-	require.Equal(t, "240", yearly["USD"])
+	require.Equal(t, "240.00", yearly["USD"])
 
 	// Counts.
 	require.Equal(t, 2, int(body["live_subscriptions"].(float64)))
@@ -87,7 +87,7 @@ func TestAnalyticsOverviewSeparation(t *testing.T) {
 	require.NotEmpty(t, fMonths)
 	for _, raw := range fMonths {
 		bucket := raw.(map[string]any)["by_currency"].(map[string]any)
-		require.Equal(t, "10", bucket["USD"], "forecast months must only contain the auto-renewing subscription")
+		require.Equal(t, "10.00", bucket["USD"], "forecast months must only contain the auto-renewing subscription")
 	}
 }
 
@@ -98,7 +98,7 @@ func TestAnalyticsEmptyWorkspace(t *testing.T) {
 	status, body := c.Do("GET", s.URL+"/api/v1/analytics/overview", nil, nil)
 	require.Equal(t, 200, status, "body: %v", body)
 
-	require.Equal(t, "0", body["actual"].(map[string]any)["total_spent"])
+	require.Equal(t, "0.00", body["actual"].(map[string]any)["total_spent"])
 	require.Equal(t, 0, int(body["live_subscriptions"].(float64)))
 	require.Empty(t, body["forecast"].(map[string]any)["monthly_cost_by_currency"].(map[string]any))
 }
@@ -112,6 +112,6 @@ func TestAnalyticsWorkspaceIsolation(t *testing.T) {
 	bob, _ := testsupport.RegisterUser(t, s)
 	status, body := bob.Do("GET", s.URL+"/api/v1/analytics/overview", nil, nil)
 	require.Equal(t, 200, status, "body: %v", body)
-	require.Equal(t, "0", body["actual"].(map[string]any)["total_spent"])
+	require.Equal(t, "0.00", body["actual"].(map[string]any)["total_spent"])
 	require.Equal(t, 0, int(body["live_subscriptions"].(float64)))
 }

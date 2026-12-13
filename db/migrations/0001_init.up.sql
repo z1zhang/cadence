@@ -1,4 +1,4 @@
--- SubTrack initial schema: users, sessions, workspaces, workspace_members,
+-- Cadence initial schema: users, sessions, workspaces, workspace_members,
 -- categories, payment_methods, subscriptions.
 --
 -- Conventions (development plan §5.3 + v1.1 supplement):

@@ -7,8 +7,8 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 
-	pkgerrors "subtrack/pkg/errors"
-	"subtrack/pkg/money"
+	pkgerrors "cadence/pkg/errors"
+	"cadence/pkg/money"
 )
 
 // Service holds workspace business rules.

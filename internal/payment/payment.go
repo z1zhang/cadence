@@ -8,22 +8,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
-	"subtrack/internal/db/generated"
-	"subtrack/internal/platform/database"
-	"subtrack/internal/platform/webutil"
-	"subtrack/internal/subscription"
-	"subtrack/internal/workspace"
-	pkgerrors "subtrack/pkg/errors"
-	"subtrack/pkg/money"
+	"cadence/internal/platform/webutil"
+	"cadence/internal/subscription"
+	"cadence/internal/workspace"
+	pkgerrors "cadence/pkg/errors"
+	"cadence/pkg/money"
 )
 
 // RecordType distinguishes charges from refunds.
@@ -34,29 +31,33 @@ const (
 	TypeRefund RecordType = "refund"
 )
 
-// Payment is one real-world money movement.
+// Payment is one real-world money movement. GORM tags map it to the
+// singular "payment_record" table; the immutable financial core is
+// enforced by having no update path for those columns.
 type Payment struct {
-	ID                 uuid.UUID
-	WorkspaceID        uuid.UUID
-	SubscriptionID     *uuid.UUID
-	RecordType         string
-	ParentPaymentID    *uuid.UUID
-	Amount             decimal.Decimal
-	Currency           string
-	PaidAt             time.Time
-	PaymentMethodID    *uuid.UUID
-	TransactionID      *string
-	BillingPeriodStart *time.Time
-	BillingPeriodEnd   *time.Time
-	Status             string
-	Notes              string
-	BaseAmount         *decimal.Decimal
-	BaseCurrency       *string
-	ExchangeRate       *decimal.Decimal
-	VoidedAt           *time.Time
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	ID                 uuid.UUID        `gorm:"column:id;type:uuid;primaryKey"`
+	WorkspaceID        uuid.UUID        `gorm:"column:workspace_id;type:uuid"`
+	SubscriptionID     *uuid.UUID       `gorm:"column:subscription_id;type:uuid"`
+	RecordType         string           `gorm:"column:record_type"`
+	ParentPaymentID    *uuid.UUID       `gorm:"column:parent_payment_id;type:uuid"`
+	Amount             decimal.Decimal  `gorm:"column:amount;type:numeric(20,6)"`
+	Currency           string           `gorm:"column:currency"`
+	PaidAt             time.Time        `gorm:"column:paid_at;type:timestamptz"`
+	TransactionID      *string          `gorm:"column:transaction_id"`
+	BillingPeriodStart *time.Time       `gorm:"column:billing_period_start;type:timestamptz"`
+	BillingPeriodEnd   *time.Time       `gorm:"column:billing_period_end;type:timestamptz"`
+	Status             string           `gorm:"column:status"`
+	Notes              string           `gorm:"column:notes"`
+	BaseAmount         *decimal.Decimal `gorm:"column:base_amount;type:numeric"`
+	BaseCurrency       *string          `gorm:"column:base_currency"`
+	ExchangeRate       *decimal.Decimal `gorm:"column:exchange_rate;type:numeric"`
+	VoidedAt           *time.Time       `gorm:"column:voided_at;type:timestamptz"`
+	CreatedAt          time.Time        `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt          time.Time        `gorm:"column:updated_at;type:timestamptz"`
 }
+
+// TableName pins the singular table name (migration 0007).
+func (Payment) TableName() string { return "payment_record" }
 
 // ChargeInput creates a charge (an actually-paid amount).
 type ChargeInput struct {
@@ -64,7 +65,6 @@ type ChargeInput struct {
 	Amount             string  `json:"amount"`
 	Currency           string  `json:"currency"`
 	PaidAt             string  `json:"paid_at"`
-	PaymentMethodID    *string `json:"payment_method_id"`
 	TransactionID      *string `json:"transaction_id"`
 	BillingPeriodStart *string `json:"billing_period_start"`
 	BillingPeriodEnd   *string `json:"billing_period_end"`
@@ -89,7 +89,6 @@ type RefundInput struct {
 type MetadataInput struct {
 	Notes              *string `json:"notes"`
 	TransactionID      *string `json:"transaction_id"`
-	PaymentMethodID    *string `json:"payment_method_id"`
 	BillingPeriodStart *string `json:"billing_period_start"`
 	BillingPeriodEnd   *string `json:"billing_period_end"`
 }
@@ -110,10 +109,7 @@ func (q ListQuery) clamp() (limit, offset int32) {
 	if size > 100 {
 		size = 100
 	}
-	page := q.Page
-	if page < 1 {
-		page = 1
-	}
+	page := max(q.Page, 1)
 	return int32(size), int32((page - 1) * size)
 }
 
@@ -137,108 +133,44 @@ type WorkspaceReader interface {
 // rate a snapshot taken at "on" would freeze.
 type RatesReader interface {
 	LatestRateOnOrBefore(ctx context.Context, wsID uuid.UUID, base, quote string, on time.Time) (decimal.Decimal, bool, error)
+	// RememberRate records an explicit rate for a date that has none, so a
+	// backfilled history becomes reusable (insert-if-absent).
+	RememberRate(ctx context.Context, wsID uuid.UUID, base, quote string, on time.Time, rate decimal.Decimal) error
 }
 
 // Service implements the payment business rules. Cross-domain readers
 // are injected (never constructed here) so it shares the composition
 // root's instances and stays testable against fakes.
 type Service struct {
-	pool  *pgxpool.Pool
+	db    *gorm.DB
 	subs  SubscriptionReader
 	ws    WorkspaceReader
 	rates RatesReader
 }
 
 // NewService builds the service.
-func NewService(pool *pgxpool.Pool, subs SubscriptionReader, ws WorkspaceReader, rates RatesReader) *Service {
-	return &Service{pool: pool, subs: subs, ws: ws, rates: rates}
+func NewService(db *gorm.DB, subs SubscriptionReader, ws WorkspaceReader, rates RatesReader) *Service {
+	return &Service{db: db, subs: subs, ws: ws, rates: rates}
 }
 
 func field(name, msg string) error {
 	return pkgerrors.ErrValidation.WithDetails(pkgerrors.Field(name, msg))
 }
 
-func fromGenerated(g generated.PaymentRecord) (Payment, error) {
-	id, err := database.UUIDFromPg(g.ID)
-	if err != nil {
-		return Payment{}, err
-	}
-	wsID, err := database.UUIDFromPg(g.WorkspaceID)
-	if err != nil {
-		return Payment{}, err
-	}
-	p := Payment{
-		ID:            id,
-		WorkspaceID:   wsID,
-		RecordType:    g.RecordType,
-		Amount:        g.Amount,
-		Currency:      g.Currency,
-		PaidAt:        g.PaidAt.Time,
-		TransactionID: g.TransactionID,
-		Status:        g.Status,
-		Notes:         g.Notes,
-		CreatedAt:     g.CreatedAt.Time,
-		UpdatedAt:     g.UpdatedAt.Time,
-	}
-	if g.SubscriptionID.Valid {
-		sid, err := database.UUIDFromPg(g.SubscriptionID)
-		if err != nil {
-			return Payment{}, err
-		}
-		p.SubscriptionID = &sid
-	}
-	if g.ParentPaymentID.Valid {
-		pid, err := database.UUIDFromPg(g.ParentPaymentID)
-		if err != nil {
-			return Payment{}, err
-		}
-		p.ParentPaymentID = &pid
-	}
-	if g.PaymentMethodID.Valid {
-		mid, err := database.UUIDFromPg(g.PaymentMethodID)
-		if err != nil {
-			return Payment{}, err
-		}
-		p.PaymentMethodID = &mid
-	}
-	if g.BillingPeriodStart.Valid {
-		p.BillingPeriodStart = &g.BillingPeriodStart.Time
-	}
-	if g.BillingPeriodEnd.Valid {
-		p.BillingPeriodEnd = &g.BillingPeriodEnd.Time
-	}
-	if g.BaseAmount.Valid {
-		ba := database.PgNumToDec(g.BaseAmount)
-		p.BaseAmount = &ba
-	}
-	if g.BaseCurrency != nil {
-		p.BaseCurrency = g.BaseCurrency
-	}
-	if g.ExchangeRate.Valid {
-		r := database.PgNumToDec(g.ExchangeRate)
-		p.ExchangeRate = &r
-	}
-	if g.VoidedAt.Valid {
-		p.VoidedAt = &g.VoidedAt.Time
-	}
-	return p, nil
-}
-
-// chargeDraft is the validated charge in domain terms — the repository
-// translation into sqlc params happens in CreateCharge.
+// chargeDraft is the validated charge in domain terms — it is turned
+// into a Payment row in CreateCharge.
 type chargeDraft struct {
-	subscriptionID  *uuid.UUID
-	paymentMethodID *uuid.UUID
-	amount          decimal.Decimal
-	currency        string
-	paidAt          time.Time
-	transactionID   *string
-	periodStart     *time.Time
-	periodEnd       *time.Time
-	notes           string
-	baseAmount      decimal.Decimal
-	baseCurrency    string
-	exchangeRate    decimal.Decimal
+	subscriptionID *uuid.UUID
+	amount         decimal.Decimal
+	currency       string
+	paidAt         time.Time
+	transactionID  *string
+	periodStart    *time.Time
+	periodEnd      *time.Time
+	notes          string
+	baseAmount     decimal.Decimal
+	baseCurrency   string
+	exchangeRate   decimal.Decimal
 }
 
 // parseCharge validates the input shared by CreateCharge.
@@ -266,21 +198,6 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 			return chargeDraft{}, field("subscription_id", "references an unknown subscription in this workspace")
 		}
 		subscriptionID = &sid
-	}
-
-	var paymentMethodID *uuid.UUID
-	if in.PaymentMethodID != nil && *in.PaymentMethodID != "" {
-		mid, err := uuid.Parse(*in.PaymentMethodID)
-		if err != nil {
-			return chargeDraft{}, field("payment_method_id", "must be a UUID")
-		}
-		if _, err := generated.New(s.pool).GetPaymentMethod(ctx, generated.GetPaymentMethodParams{
-			ID:          database.PgUUID(mid),
-			WorkspaceID: database.PgUUID(wsID),
-		}); err != nil {
-			return chargeDraft{}, field("payment_method_id", "references an unknown payment method in this workspace")
-		}
-		paymentMethodID = &mid
 	}
 
 	var periodStart, periodEnd *time.Time
@@ -324,18 +241,17 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 	}
 
 	return chargeDraft{
-		subscriptionID:  subscriptionID,
-		paymentMethodID: paymentMethodID,
-		amount:          m.Amount,
-		currency:        m.Currency,
-		paidAt:          paidAt,
-		transactionID:   in.TransactionID,
-		periodStart:     periodStart,
-		periodEnd:       periodEnd,
-		notes:           notes,
-		baseAmount:      baseAmount,
-		baseCurrency:    baseCurrency,
-		exchangeRate:    exchangeRate,
+		subscriptionID: subscriptionID,
+		amount:         m.Amount,
+		currency:       m.Currency,
+		paidAt:         paidAt,
+		transactionID:  in.TransactionID,
+		periodStart:    periodStart,
+		periodEnd:      periodEnd,
+		notes:          notes,
+		baseAmount:     baseAmount,
+		baseCurrency:   baseCurrency,
+		exchangeRate:   exchangeRate,
 	}, nil
 }
 
@@ -375,27 +291,37 @@ func (s *Service) CreateCharge(ctx context.Context, wsID uuid.UUID, in ChargeInp
 	if err != nil {
 		return Payment{}, err
 	}
-	row, err := generated.New(s.pool).CreatePayment(ctx, generated.CreatePaymentParams{
-		WorkspaceID:        database.PgUUID(wsID),
-		SubscriptionID:     database.UUIDToPgPtr(d.subscriptionID),
+	p := Payment{
+		ID:                 uuid.New(),
+		WorkspaceID:        wsID,
+		SubscriptionID:     d.subscriptionID,
 		RecordType:         string(TypeCharge),
 		Amount:             d.amount,
 		Currency:           d.currency,
-		PaidAt:             pgtype.Timestamptz{Time: d.paidAt, Valid: true},
-		PaymentMethodID:    database.UUIDToPgPtr(d.paymentMethodID),
+		PaidAt:             d.paidAt,
 		TransactionID:      d.transactionID,
-		BillingPeriodStart: database.TimeToPgPtr(d.periodStart),
-		BillingPeriodEnd:   database.TimeToPgPtr(d.periodEnd),
+		BillingPeriodStart: d.periodStart,
+		BillingPeriodEnd:   d.periodEnd,
 		Status:             "confirmed",
 		Notes:              d.notes,
-		BaseAmount:         database.NumToPg(d.baseAmount),
+		BaseAmount:         &d.baseAmount,
 		BaseCurrency:       &d.baseCurrency,
-		ExchangeRate:       database.NumToPg(d.exchangeRate),
-	})
-	if err != nil {
+		ExchangeRate:       &d.exchangeRate,
+	}
+	if err := s.db.WithContext(ctx).Create(&p).Error; err != nil {
 		return Payment{}, webutil.MapDBError(err)
 	}
-	return fromGenerated(row)
+	// Backfilling history: when the user typed the rate for a backdated
+	// charge, remember it for that date so later lookups (and other charges
+	// from the same period) find it. Best effort — the payment is already
+	// recorded and its snapshot is authoritative.
+	if d.currency != d.baseCurrency && s.rates != nil && in.ExchangeRate != nil {
+		if err := s.rates.RememberRate(ctx, wsID, d.baseCurrency, d.currency, d.paidAt, d.exchangeRate); err != nil {
+			slog.Warn("could not remember backfilled exchange rate",
+				"workspace_id", wsID, "pair", d.baseCurrency+"/"+d.currency, "err", err)
+		}
+	}
+	return p, nil
 }
 
 // CreateRefund records money returned for a confirmed charge. The
@@ -423,101 +349,106 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 		notes = *in.Notes
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Payment{}, fmt.Errorf("begin refund tx: %w", err)
-	}
-	defer rollback(ctx, tx)
-	q := generated.New(tx)
-
-	parent, err := q.GetPaymentForUpdate(ctx, generated.GetPaymentForUpdateParams{
-		ID:          database.PgUUID(parentID),
-		WorkspaceID: database.PgUUID(wsID),
-	})
-	if err != nil {
-		// A missing or foreign parent reads as "not found" — no
-		// existence leak across workspaces.
-		return Payment{}, webutil.MapDBError(err)
-	}
-	if parent.RecordType != string(TypeCharge) {
-		return Payment{}, field("parent_payment_id", "refunds must reference a charge, not another refund")
-	}
-
-	m, err := money.FromString(in.Amount, parent.Currency)
-	if err != nil {
-		return Payment{}, field("amount", "must be a decimal amount")
-	}
-	if m.Amount.Sign() <= 0 {
-		return Payment{}, field("amount", "must be greater than zero")
-	}
-
-	// Remaining refundable amount (v1.1: never refund more than was
-	// charged, net of confirmed refunds) — evaluated under the lock.
-	refunded, err := q.SumConfirmedRefundsForParent(ctx, generated.SumConfirmedRefundsForParentParams{
-		ParentPaymentID: database.PgUUID(parentID),
-		WorkspaceID:     database.PgUUID(wsID),
-	})
-	if err != nil {
-		return Payment{}, webutil.MapDBError(err)
-	}
-	if m.Amount.GreaterThan(parent.Amount.Sub(refunded)) {
-		return Payment{}, pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
-			"amount", "exceeds the refundable remainder of the original charge"))
-	}
-
-	// The refund carries the parent's snapshot: same base currency and
-	// rate; base_amount scaled by the refund amount.
-	params := generated.CreatePaymentParams{
-		WorkspaceID:     database.PgUUID(wsID),
-		RecordType:      string(TypeRefund),
-		ParentPaymentID: database.PgUUID(parentID),
-		Amount:          m.Amount,
-		Currency:        parent.Currency,
-		PaidAt:          pgtype.Timestamptz{Time: paidAt, Valid: true},
-		Status:          "confirmed",
-		Notes:           notes,
-	}
-	if parent.BaseAmount.Valid {
-		rate := decimal.NewFromInt(1)
-		if parent.ExchangeRate.Valid && !database.PgNumToDec(parent.ExchangeRate).IsZero() {
-			rate = database.PgNumToDec(parent.ExchangeRate)
+	var created Payment
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var parent Payment
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND workspace_id = ? AND status <> 'voided'", parentID, wsID).
+			First(&parent).Error
+		if err != nil {
+			// A missing or foreign parent reads as "not found" — no
+			// existence leak across workspaces.
+			return webutil.MapDBError(err)
 		}
-		params.BaseAmount = database.NumToPg(m.Amount.Mul(rate))
-		params.BaseCurrency = parent.BaseCurrency
-		params.ExchangeRate = database.NumToPg(rate)
-	}
+		if parent.RecordType != string(TypeCharge) {
+			return field("parent_payment_id", "refunds must reference a charge, not another refund")
+		}
 
-	row, err := q.CreatePayment(ctx, params)
+		m, err := money.FromString(in.Amount, parent.Currency)
+		if err != nil {
+			return field("amount", "must be a decimal amount")
+		}
+		if m.Amount.Sign() <= 0 {
+			return field("amount", "must be greater than zero")
+		}
+
+		// Remaining refundable amount (v1.1: never refund more than was
+		// charged, net of confirmed refunds) — evaluated under the lock.
+		var sum struct {
+			Total decimal.Decimal `gorm:"column:total"`
+		}
+		err = tx.Table("payment_record").
+			Select("COALESCE(SUM(amount), 0)::numeric AS total").
+			Where(`parent_payment_id = ? AND workspace_id = ?
+				AND status = 'confirmed' AND record_type = 'refund'`, parentID, wsID).
+			Scan(&sum).Error
+		if err != nil {
+			return webutil.MapDBError(err)
+		}
+		if m.Amount.GreaterThan(parent.Amount.Sub(sum.Total)) {
+			return pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
+				"amount", "exceeds the refundable remainder of the original charge"))
+		}
+
+		// The refund carries the parent's snapshot: same base currency
+		// and rate; base_amount scaled by the refund amount. It also
+		// inherits the subscription and payment method, so the UI and the
+		// category breakdown attribute it to the same service.
+		created = Payment{
+			ID:              uuid.New(),
+			WorkspaceID:     wsID,
+			SubscriptionID:  parent.SubscriptionID,
+			RecordType:      string(TypeRefund),
+			ParentPaymentID: &parentID,
+			Amount:          m.Amount,
+			Currency:        parent.Currency,
+			PaidAt:          paidAt,
+			Status:          "confirmed",
+			Notes:           notes,
+		}
+		if parent.BaseAmount != nil {
+			rate := decimal.NewFromInt(1)
+			if parent.ExchangeRate != nil && !parent.ExchangeRate.IsZero() {
+				rate = *parent.ExchangeRate
+			}
+			base := m.Amount.Mul(rate)
+			created.BaseAmount = &base
+			created.BaseCurrency = parent.BaseCurrency
+			created.ExchangeRate = &rate
+		}
+
+		if err := tx.Create(&created).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
+		return nil
+	})
 	if err != nil {
-		return Payment{}, webutil.MapDBError(err)
+		return Payment{}, err
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return Payment{}, fmt.Errorf("commit refund tx: %w", err)
-	}
-	return fromGenerated(row)
+	return created, nil
 }
 
 // Get fetches one non-voided payment.
 func (s *Service) Get(ctx context.Context, wsID, id uuid.UUID) (Payment, error) {
-	row, err := generated.New(s.pool).GetPayment(ctx, generated.GetPaymentParams{
-		ID:          database.PgUUID(id),
-		WorkspaceID: database.PgUUID(wsID),
-	})
+	var p Payment
+	err := s.db.WithContext(ctx).
+		Where("id = ? AND workspace_id = ? AND status <> 'voided'", id, wsID).
+		First(&p).Error
 	if err != nil {
 		return Payment{}, webutil.MapDBError(err)
 	}
-	return fromGenerated(row)
+	return p, nil
 }
 
 // List returns a page of payments plus the total count.
 func (s *Service) List(ctx context.Context, wsID uuid.UUID, q ListQuery) ([]Payment, int64, error) {
-	var subscriptionID pgtype.UUID
+	var subscriptionID *uuid.UUID
 	if q.SubscriptionID != nil && *q.SubscriptionID != "" {
 		sid, err := uuid.Parse(*q.SubscriptionID)
 		if err != nil {
 			return nil, 0, field("subscription_id", "must be a UUID")
 		}
-		subscriptionID = database.PgUUID(sid)
+		subscriptionID = &sid
 	}
 	var recordType *string
 	if q.RecordType != nil && *q.RecordType != "" {
@@ -529,31 +460,31 @@ func (s *Service) List(ctx context.Context, wsID uuid.UUID, q ListQuery) ([]Paym
 		}
 	}
 
+	filter := func() *gorm.DB {
+		tx := s.db.WithContext(ctx).
+			Model(&Payment{}).
+			Where("workspace_id = ? AND status <> 'voided'", wsID)
+		if subscriptionID != nil {
+			tx = tx.Where("subscription_id = ?", *subscriptionID)
+		}
+		if recordType != nil {
+			tx = tx.Where("record_type = ?", *recordType)
+		}
+		return tx
+	}
+
 	limit, offset := q.clamp()
-	rows, err := generated.New(s.pool).ListPayments(ctx, generated.ListPaymentsParams{
-		WorkspaceID:    database.PgUUID(wsID),
-		SubscriptionID: subscriptionID,
-		RecordType:     recordType,
-		Limit:          limit,
-		Offset:         offset,
-	})
-	if err != nil {
+	var out []Payment
+	if err := filter().
+		Order("paid_at DESC, created_at DESC").
+		Limit(int(limit)).
+		Offset(int(offset)).
+		Find(&out).Error; err != nil {
 		return nil, 0, webutil.MapDBError(err)
 	}
-	out := make([]Payment, 0, len(rows))
-	for i := range rows {
-		p, err := fromGenerated(rows[i])
-		if err != nil {
-			return nil, 0, err
-		}
-		out = append(out, p)
-	}
-	total, err := generated.New(s.pool).CountPayments(ctx, generated.CountPaymentsParams{
-		WorkspaceID:    database.PgUUID(wsID),
-		SubscriptionID: subscriptionID,
-		RecordType:     recordType,
-	})
-	if err != nil {
+
+	var total int64
+	if err := filter().Count(&total).Error; err != nil {
 		return nil, 0, webutil.MapDBError(err)
 	}
 	return out, total, nil
@@ -574,24 +505,6 @@ func (s *Service) UpdateMetadata(ctx context.Context, wsID, id uuid.UUID, in Met
 	if in.TransactionID != nil {
 		transactionID = in.TransactionID
 	}
-	paymentMethodID := existing.PaymentMethodID
-	if in.PaymentMethodID != nil {
-		if *in.PaymentMethodID == "" {
-			paymentMethodID = nil
-		} else {
-			mid, err := uuid.Parse(*in.PaymentMethodID)
-			if err != nil {
-				return Payment{}, field("payment_method_id", "must be a UUID or empty")
-			}
-			if _, err := generated.New(s.pool).GetPaymentMethod(ctx, generated.GetPaymentMethodParams{
-				ID:          database.PgUUID(mid),
-				WorkspaceID: database.PgUUID(wsID),
-			}); err != nil {
-				return Payment{}, field("payment_method_id", "references an unknown payment method in this workspace")
-			}
-			paymentMethodID = &mid
-		}
-	}
 	periodStart, periodEnd := existing.BillingPeriodStart, existing.BillingPeriodEnd
 	if in.BillingPeriodStart != nil && *in.BillingPeriodStart != "" {
 		t, err := webutil.ParseDate(*in.BillingPeriodStart)
@@ -608,15 +521,16 @@ func (s *Service) UpdateMetadata(ctx context.Context, wsID, id uuid.UUID, in Met
 		periodEnd = &t
 	}
 
-	if err := generated.New(s.pool).UpdatePaymentMetadata(ctx, generated.UpdatePaymentMetadataParams{
-		Notes:              notes,
-		TransactionID:      transactionID,
-		PaymentMethodID:    database.UUIDToPgPtr(paymentMethodID),
-		BillingPeriodStart: database.TimeToPgPtr(periodStart),
-		BillingPeriodEnd:   database.TimeToPgPtr(periodEnd),
-		ID:                 database.PgUUID(id),
-		WorkspaceID:        database.PgUUID(wsID),
-	}); err != nil {
+	if err := s.db.WithContext(ctx).
+		Model(&Payment{}).
+		Where("id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
+		Updates(map[string]any{
+			"notes":                notes,
+			"transaction_id":       transactionID,
+			"billing_period_start": periodStart,
+			"billing_period_end":   periodEnd,
+			"updated_at":           time.Now().UTC(),
+		}).Error; err != nil {
 		return Payment{}, webutil.MapDBError(err)
 	}
 	return s.Get(ctx, wsID, id)
@@ -628,53 +542,45 @@ func (s *Service) UpdateMetadata(ctx context.Context, wsID, id uuid.UUID, in Met
 // locked, so a refund racing the void cannot leave a confirmed refund
 // pointing at a voided charge.
 func (s *Service) Void(ctx context.Context, wsID, id uuid.UUID) error {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin void tx: %w", err)
-	}
-	defer rollback(ctx, tx)
-	q := generated.New(tx)
-
-	existing, err := q.GetPaymentForUpdate(ctx, generated.GetPaymentForUpdateParams{
-		ID:          database.PgUUID(id),
-		WorkspaceID: database.PgUUID(wsID),
-	})
-	if err != nil {
-		return webutil.MapDBError(err)
-	}
-	if existing.RecordType == string(TypeCharge) {
-		n, err := q.CountConfirmedRefundsForParent(ctx, generated.CountConfirmedRefundsForParentParams{
-			ParentPaymentID: database.PgUUID(id),
-			WorkspaceID:     database.PgUUID(wsID),
-		})
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var existing Payment
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND workspace_id = ? AND status <> 'voided'", id, wsID).
+			First(&existing).Error
 		if err != nil {
 			return webutil.MapDBError(err)
 		}
-		if n > 0 {
-			return pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
-				"status", "void the confirmed refunds of this charge first"))
+		if existing.RecordType == string(TypeCharge) {
+			var n int64
+			if err := tx.Table("payment_record").
+				Where("parent_payment_id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
+				Count(&n).Error; err != nil {
+				return webutil.MapDBError(err)
+			}
+			if n > 0 {
+				return pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
+					"status", "void the confirmed refunds of this charge first"))
+			}
 		}
-	}
-	rows, err := q.VoidPayment(ctx, generated.VoidPaymentParams{
-		ID:          database.PgUUID(id),
-		WorkspaceID: database.PgUUID(wsID),
-	})
-	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
-			return pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
-				"status", "another record still references this payment"))
-		}
-		return webutil.MapDBError(err)
-	}
-	if rows == 0 {
-		return pkgerrors.ErrNotFound
-	}
-	return tx.Commit(ctx)
-}
 
-// rollback aborts a transaction; after a successful commit it is a
-// no-op and errors are not actionable.
-func rollback(ctx context.Context, tx pgx.Tx) {
-	_ = tx.Rollback(ctx)
+		now := time.Now().UTC()
+		res := tx.Model(&Payment{}).
+			Where("id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
+			Updates(map[string]any{
+				"status":     "voided",
+				"voided_at":  now,
+				"updated_at": now,
+			})
+		if res.Error != nil {
+			if errors.Is(res.Error, gorm.ErrForeignKeyViolated) {
+				return pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
+					"status", "another record still references this payment"))
+			}
+			return webutil.MapDBError(res.Error)
+		}
+		if res.RowsAffected == 0 {
+			return pkgerrors.ErrNotFound
+		}
+		return nil
+	})
 }

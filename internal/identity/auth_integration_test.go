@@ -2,7 +2,7 @@
 
 // Auth integration tests run against a REAL PostgreSQL instance.
 //
-//	SUBTRACK_DATABASE_URL=postgres://subtrack:<pw>@192.168.1.202:5432/subtrack?sslmode=disable
+//	SUBTRACK_DATABASE_URL=postgres://cadence:<pw>@192.168.1.202:5432/cadence?sslmode=disable
 //	go test -tags=integration ./internal/identity/
 //
 // They cover the registration -> login -> session -> logout flow,
@@ -13,7 +13,6 @@ package identity
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,7 +20,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
@@ -30,23 +28,26 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	"subtrack/internal/platform/config"
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/platform/security"
+	"cadence/internal/platform/config"
+	"cadence/internal/platform/database"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/platform/security"
 )
 
 func setupServer(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	t.Helper()
 
-	dbURL := os.Getenv("SUBTRACK_DATABASE_URL")
+	dbURL := config.Env("DATABASE_URL")
 	if dbURL == "" {
-		t.Skip("SUBTRACK_DATABASE_URL not set; skipping integration test")
+		t.Skip("CADENCE_DATABASE_URL not set; skipping integration test")
 	}
-	pool, err := pgxpool.New(context.Background(), dbURL)
+	pool, err := pgxpool.New(t.Context(), dbURL)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
-	repo := NewRepository(pool)
+	gdb, err := database.NewGORM(pool)
+	require.NoError(t, err)
+	repo := NewRepository(gdb)
 	svc := NewService(repo, SessionTTL)
 	auth := NewMiddleware(svc, "test_session", testLogger())
 	h := NewHandler(svc, HandlerConfig{
@@ -110,7 +111,7 @@ func testLogger() *slog.Logger {
 }
 
 func uniqueEmail() string {
-	return fmt.Sprintf("it-%s@test.subtrack.dev", uuid.NewString()[:12])
+	return fmt.Sprintf("it-%s@test.cadence.dev", uuid.NewString()[:12])
 }
 
 func TestRegisterCreatesUserWorkspaceAndDefaults(t *testing.T) {
@@ -129,20 +130,23 @@ func TestRegisterCreatesUserWorkspaceAndDefaults(t *testing.T) {
 	status, body = c.do("GET", srv.URL+"/api/v1/auth/session", nil)
 	require.Equal(t, 200, status, "body: %v", body)
 	require.Equal(t, email, body["user"].(map[string]any)["email"])
+	// The profile carries a real created_at, not Go's zero time: the
+	// session lookup must project the column.
+	createdAt, _ := body["user"].(map[string]any)["created_at"].(string)
+	require.NotEmpty(t, createdAt)
+	require.NotContains(t, createdAt, "0001-01-01",
+		"created_at must come from the user row, got %q", createdAt)
 
 	// The workspace got the default categories and payment methods.
 	var userID uuid.UUID
-	require.NoError(t, pool.QueryRow(context.Background(),
+	require.NoError(t, pool.QueryRow(t.Context(),
 		`SELECT id FROM "user" WHERE email = $1`, email).Scan(&userID))
 	wsID := personalWorkspaceID(t, pool, userID)
 
-	var nCat, nPM int
-	require.NoError(t, pool.QueryRow(context.Background(),
+	var nCat int
+	require.NoError(t, pool.QueryRow(t.Context(),
 		`SELECT count(*) FROM category WHERE workspace_id = $1`, wsID).Scan(&nCat))
-	require.NoError(t, pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM payment_method WHERE workspace_id = $1`, wsID).Scan(&nPM))
 	require.Equal(t, 9, nCat, "default categories (plan §4.5)")
-	require.Equal(t, 7, nPM, "default payment methods (plan §4.6)")
 }
 
 func TestRegisterDuplicateEmail(t *testing.T) {
@@ -276,7 +280,7 @@ func TestRegisterValidationErrors(t *testing.T) {
 func personalWorkspaceID(t *testing.T, pool *pgxpool.Pool, userID uuid.UUID) uuid.UUID {
 	t.Helper()
 	var wsID uuid.UUID
-	require.NoError(t, pool.QueryRow(context.Background(),
+	require.NoError(t, pool.QueryRow(t.Context(),
 		`SELECT w.id FROM workspace w
 		 JOIN workspace_member m ON m.workspace_id = w.id
 		 WHERE m.user_id = $1 AND w.type = 'personal'`, userID).Scan(&wsID))

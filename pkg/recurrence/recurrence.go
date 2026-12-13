@@ -1,4 +1,4 @@
-// Package recurrence implements SubTrack's billing cycle math.
+// Package recurrence implements Cadence's billing cycle math.
 //
 // It is the single source of truth for period arithmetic: subscriptions,
 // payment periods, forecasts and reminders all derive dates from here —

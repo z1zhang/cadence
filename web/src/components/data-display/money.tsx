@@ -2,7 +2,8 @@ import { format } from "date-fns";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
-import { useCurrencyDisplay } from "@/lib/currency";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { minorUnits, useCurrencyDisplay } from "@/lib/currency";
 
 /**
  * Renders an amount string + currency without going through Number.
@@ -26,17 +27,26 @@ export function MoneyDisplay({
 
   const negative = shownAmount.startsWith("-");
   const raw = negative ? shownAmount.slice(1) : shownAmount;
-  const [int, dec] = raw.split(".");
+  const [int, dec = ""] = raw.split(".");
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const shown = dec ? `${grouped}.${dec}` : grouped;
-  return (
-    <span
-      className={className}
-      title={converted ? `${currency} ${amount}` : undefined}
-    >
+  // Pad to the currency's minor units so "5" renders as "5.00" (USD) and
+  // JPY stays whole; extra precision is kept as-is rather than rounded.
+  const decimals = minorUnits(shownCurrency);
+  const frac = dec.length >= decimals ? dec : dec.padEnd(decimals, "0");
+  const shown = decimals > 0 ? `${grouped}.${frac}` : grouped;
+  const value = (
+    <span className={className}>
       {negative ? "−" : ""}
       {shownCurrency} {shown}
     </span>
+  );
+
+  if (!converted) return value;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{value}</TooltipTrigger>
+      <TooltipContent>{`${currency} ${amount}`}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -49,7 +59,7 @@ export function BillingCycleBadge({ interval, unit }: { interval: number; unit: 
   const label =
     interval === 1
       ? t(`cycle.${unit}`)
-      : t("cycle.every", { interval, unit: t(`cycle.${unit}`) });
+      : t("cycle.every", { interval, unit: t(`unit.${unit}`, { count: interval }) });
   return <Badge variant="muted">{label}</Badge>;
 }
 

@@ -8,11 +8,14 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/platform/webutil"
-	"subtrack/internal/workspace"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/platform/webutil"
+	"cadence/internal/workspace"
+	pkgerrors "cadence/pkg/errors"
+	"cadence/pkg/money"
+	"cadence/pkg/recurrence"
 )
 
 // Handler exposes the subscription endpoints (plan §8.3).
@@ -32,10 +35,13 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Post("/subscriptions", h.create)
 	r.Get("/subscriptions/{id}", h.get)
 	r.Patch("/subscriptions/{id}", h.update)
-	r.Delete("/subscriptions/{id}", h.archive)
+	r.Delete("/subscriptions/{id}", h.delete)
+	r.Post("/subscriptions/{id}/archive", h.archive)
+	r.Post("/subscriptions/{id}/restore", h.restore)
 	r.Post("/subscriptions/{id}/pause", h.pause)
 	r.Post("/subscriptions/{id}/resume", h.resume)
 	r.Post("/subscriptions/{id}/cancel", h.cancel)
+	r.Post("/subscriptions/{id}/uncancel", h.uncancel)
 	r.Post("/subscriptions/{id}/renew", h.renew)
 }
 
@@ -51,19 +57,24 @@ func (h *Handler) scope(r *http.Request) (uuid.UUID, error) {
 
 // SubscriptionDTO is the wire representation of a subscription.
 type SubscriptionDTO struct {
-	ID                 string  `json:"id"`
-	WorkspaceID        string  `json:"workspace_id"`
-	Name               string  `json:"name"`
-	LogoURL            *string `json:"logo_url"`
-	WebsiteURL         *string `json:"website_url"`
-	ManagementURL      *string `json:"management_url"`
-	Description        string  `json:"description"`
-	CategoryID         *string `json:"category_id"`
-	PaymentMethodID    *string `json:"payment_method_id"`
-	Amount             string  `json:"amount"`
-	Currency           string  `json:"currency"`
-	BillingInterval    int     `json:"billing_interval"`
-	BillingUnit        string  `json:"billing_unit"`
+	ID              string  `json:"id"`
+	WorkspaceID     string  `json:"workspace_id"`
+	Name            string  `json:"name"`
+	LogoURL         *string `json:"logo_url"`
+	LogoProvider    *string `json:"logo_provider"`
+	LogoSlug        *string `json:"logo_slug"`
+	WebsiteURL      *string `json:"website_url"`
+	ManagementURL   *string `json:"management_url"`
+	Description     string  `json:"description"`
+	CategoryID      *string `json:"category_id"`
+	Amount          string  `json:"amount"`
+	Currency        string  `json:"currency"`
+	BillingInterval int     `json:"billing_interval"`
+	BillingUnit     string  `json:"billing_unit"`
+	// MonthlyAmount / YearlyAmount normalize Amount by the billing cycle
+	// (same math as the dashboard forecast), rounded for display.
+	MonthlyAmount      string  `json:"monthly_amount"`
+	YearlyAmount       string  `json:"yearly_amount"`
 	StartDate          string  `json:"start_date"`
 	AnchorDate         string  `json:"anchor_date"`
 	CurrentPeriodStart string  `json:"current_period_start"`
@@ -84,6 +95,8 @@ func toDTO(s Subscription) SubscriptionDTO {
 		WorkspaceID:        s.WorkspaceID.String(),
 		Name:               s.Name,
 		LogoURL:            s.LogoURL,
+		LogoProvider:       s.LogoProvider,
+		LogoSlug:           s.LogoSlug,
 		WebsiteURL:         s.WebsiteURL,
 		ManagementURL:      s.ManagementURL,
 		Description:        s.Description,
@@ -91,6 +104,8 @@ func toDTO(s Subscription) SubscriptionDTO {
 		Currency:           s.Currency,
 		BillingInterval:    s.BillingInterval,
 		BillingUnit:        s.BillingUnit,
+		MonthlyAmount:      displayRound(recurrence.NormalizeMonthly(s.Amount, s.Cycle()), s.Currency),
+		YearlyAmount:       displayRound(recurrence.NormalizeYearly(s.Amount, s.Cycle()), s.Currency),
 		StartDate:          utc(s.StartDate),
 		AnchorDate:         utc(s.AnchorDate),
 		CurrentPeriodStart: utc(s.CurrentPeriodStart),
@@ -105,15 +120,18 @@ func toDTO(s Subscription) SubscriptionDTO {
 		UpdatedAt:          utc(s.UpdatedAt),
 	}
 	if s.CategoryID != nil {
-		dto.CategoryID = strPtr(s.CategoryID.String())
-	}
-	if s.PaymentMethodID != nil {
-		dto.PaymentMethodID = strPtr(s.PaymentMethodID.String())
+		dto.CategoryID = new(s.CategoryID.String())
 	}
 	return dto
 }
 
-func strPtr(s string) *string { return &s }
+// displayRound rounds a normalized amount to the currency's minor units so
+// the wire value never carries 20 decimal places. StringFixed keeps the
+// trailing zeros ("8.00", not "8").
+func displayRound(d decimal.Decimal, currency string) string {
+	exp := money.Exponent(currency)
+	return d.Round(exp).StringFixed(exp)
+}
 
 // utc formats a time in RFC 3339 UTC.
 func utc(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -146,11 +164,14 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := ListQuery{
-		Status:     webutil.QueryValue(r, "status"),
-		CategoryID: webutil.QueryValue(r, "category_id"),
-		SortBy:     r.URL.Query().Get("sort_by"),
-		Page:       webutil.QueryInt(r, "page", 1),
-		PageSize:   webutil.QueryInt(r, "page_size", 50),
+		Status:        webutil.QueryValue(r, "status"),
+		CategoryID:    webutil.QueryValue(r, "category_id"),
+		ExactCategory: r.URL.Query().Get("exact") == "true",
+		Search:        webutil.QueryValue(r, "q"),
+		Archived:      r.URL.Query().Get("archived") == "true",
+		SortBy:        r.URL.Query().Get("sort_by"),
+		Page:          webutil.QueryInt(r, "page", 1),
+		PageSize:      webutil.QueryInt(r, "page_size", 50),
 	}
 	subs, total, err := h.svc.List(r.Context(), wsID, q)
 	if err != nil {
@@ -161,11 +182,13 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	for i := range subs {
 		out[i] = toDTO(subs[i])
 	}
+	// Echo the values actually used, not the raw query string: asking for
+	// page_size=100000 returns 100 rows and must say so.
 	httpserver.WriteJSON(w, http.StatusOK, ListResponse{
 		Subscriptions: out,
 		Total:         total,
-		Page:          q.Page,
-		PageSize:      q.PageSize,
+		Page:          max(q.Page, 1),
+		PageSize:      q.PageSizeClamped(),
 	})
 }
 
@@ -199,7 +222,11 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	sub, err := h.svc.Get(r.Context(), wsID, id)
+	get := h.svc.Get
+	if r.URL.Query().Get("archived") == "true" {
+		get = h.svc.GetArchived
+	}
+	sub, err := get(r.Context(), wsID, id)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
@@ -232,6 +259,10 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) archive(w http.ResponseWriter, r *http.Request) {
+	h.transition(h.svc.Archive)(w, r)
+}
+
+func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	wsID, err := h.scope(r)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
@@ -242,11 +273,11 @@ func (h *Handler) archive(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	if err := h.svc.Archive(r.Context(), wsID, id); err != nil {
+	if err := h.svc.Delete(r.Context(), wsID, id); err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "archived"})
+	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "deleted"})
 }
 
 func (h *Handler) transition(fn func(ctx context.Context, wsID, id uuid.UUID) (Subscription, error)) http.HandlerFunc {
@@ -270,6 +301,10 @@ func (h *Handler) transition(fn func(ctx context.Context, wsID, id uuid.UUID) (S
 	}
 }
 
+func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
+	h.transition(h.svc.Restore)(w, r)
+}
+
 func (h *Handler) pause(w http.ResponseWriter, r *http.Request) {
 	h.transition(h.svc.Pause)(w, r)
 }
@@ -280,6 +315,10 @@ func (h *Handler) resume(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
 	h.transition(h.svc.Cancel)(w, r)
+}
+
+func (h *Handler) uncancel(w http.ResponseWriter, r *http.Request) {
+	h.transition(h.svc.UndoCancel)(w, r)
 }
 
 func (h *Handler) renew(w http.ResponseWriter, r *http.Request) {

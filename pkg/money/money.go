@@ -1,6 +1,6 @@
 // Package money provides currency-validated decimal money values.
 //
-// All SubTrack amounts flow through this package: construction validates
+// All Cadence amounts flow through this package: construction validates
 // the ISO 4217 currency code, arithmetic refuses to mix currencies, and
 // display rounding uses the currency's minor-unit exponent. Amounts are
 // never stored pre-rounded — see the development plan §4.7.
@@ -34,7 +34,7 @@ func Validate(code string) bool {
 	if len(code) != 3 {
 		return false
 	}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if code[i] < 'A' || code[i] > 'Z' {
 			return false
 		}

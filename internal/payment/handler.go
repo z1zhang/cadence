@@ -8,10 +8,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/platform/webutil"
-	"subtrack/internal/workspace"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/platform/webutil"
+	"cadence/internal/workspace"
+	pkgerrors "cadence/pkg/errors"
 )
 
 // Handler exposes the payment endpoints (plan §8.4).
@@ -59,7 +59,6 @@ type PaymentDTO struct {
 	Amount             string  `json:"amount"`
 	Currency           string  `json:"currency"`
 	PaidAt             string  `json:"paid_at"`
-	PaymentMethodID    *string `json:"payment_method_id"`
 	TransactionID      *string `json:"transaction_id"`
 	BillingPeriodStart *string `json:"billing_period_start"`
 	BillingPeriodEnd   *string `json:"billing_period_end"`
@@ -88,36 +87,31 @@ func toDTO(p Payment) PaymentDTO {
 		UpdatedAt:     p.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 	if p.SubscriptionID != nil {
-		dto.SubscriptionID = strPtr(p.SubscriptionID.String())
+		dto.SubscriptionID = new(p.SubscriptionID.String())
 	}
 	if p.ParentPaymentID != nil {
-		dto.ParentPaymentID = strPtr(p.ParentPaymentID.String())
-	}
-	if p.PaymentMethodID != nil {
-		dto.PaymentMethodID = strPtr(p.PaymentMethodID.String())
+		dto.ParentPaymentID = new(p.ParentPaymentID.String())
 	}
 	if p.BillingPeriodStart != nil {
-		dto.BillingPeriodStart = strPtr(p.BillingPeriodStart.UTC().Format(time.RFC3339))
+		dto.BillingPeriodStart = new(p.BillingPeriodStart.UTC().Format(time.RFC3339))
 	}
 	if p.BillingPeriodEnd != nil {
-		dto.BillingPeriodEnd = strPtr(p.BillingPeriodEnd.UTC().Format(time.RFC3339))
+		dto.BillingPeriodEnd = new(p.BillingPeriodEnd.UTC().Format(time.RFC3339))
 	}
 	if p.BaseAmount != nil {
-		dto.BaseAmount = strPtr(p.BaseAmount.String())
+		dto.BaseAmount = new(p.BaseAmount.String())
 	}
 	if p.BaseCurrency != nil {
 		dto.BaseCurrency = p.BaseCurrency
 	}
 	if p.ExchangeRate != nil {
-		dto.ExchangeRate = strPtr(p.ExchangeRate.String())
+		dto.ExchangeRate = new(p.ExchangeRate.String())
 	}
 	if p.VoidedAt != nil {
-		dto.VoidedAt = strPtr(p.VoidedAt.UTC().Format(time.RFC3339))
+		dto.VoidedAt = new(p.VoidedAt.UTC().Format(time.RFC3339))
 	}
 	return dto
 }
-
-func strPtr(s string) *string { return &s }
 
 type oneResponse struct {
 	Payment PaymentDTO `json:"payment"`

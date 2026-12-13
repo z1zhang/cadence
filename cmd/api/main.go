@@ -1,4 +1,4 @@
-// Package main is the SubTrack API server entrypoint.
+// Package main is the Cadence API server entrypoint.
 package main
 
 import (
@@ -14,12 +14,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"subtrack/internal/app"
-	"subtrack/internal/platform/config"
-	"subtrack/internal/platform/database"
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/platform/logger"
-	"subtrack/internal/platform/security"
+	"cadence/internal/app"
+	"cadence/internal/platform/config"
+	"cadence/internal/platform/database"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/platform/logger"
+	"cadence/internal/platform/security"
+	"cadence/internal/scheduler"
 )
 
 // spaHandler serves static files from dist with index.html fallback
@@ -63,29 +64,51 @@ func run() error {
 	}
 	defer pool.Close()
 
+	db, err := database.NewGORM(pool)
+	if err != nil {
+		return err
+	}
+
 	// Login brute-force protection (in-process; single-replica Personal
 	// Edition limitation, plan §12.4).
-	loginRate := security.NewRateLimiter(10, 5*time.Minute)
+	loginLimit, loginWindow, err := cfg.Login.Parse()
+	if err != nil {
+		return err
+	}
+	loginRate := security.NewRateLimiter(loginLimit, loginWindow)
 
+	var jobs *scheduler.Scheduler
 	srv := httpserver.New(cfg.HTTP, log, database.Health(pool), func(r chi.Router) {
-		app.Mount(r, pool, app.Config{
-			CookieName: cfg.Session.CookieName,
-			Secure:     cfg.Session.Secure,
-			SessionTTL: cfg.Session.TTL,
-			LoginRate:  loginRate,
+		jobs = app.Mount(r, pool, db, app.Config{
+			CookieName:      cfg.Session.CookieName,
+			Secure:          cfg.Session.Secure,
+			SessionTTL:      cfg.Session.TTL,
+			LoginRate:       loginRate,
+			SecretKey:       cfg.Secret.Key,
+			ExchangeSyncAt:  cfg.Exchange.SyncAt,
+			IconCacheTTL:    cfg.Icon.CacheTTL,
+			IconSearchLimit: cfg.Icon.SearchLimit,
 		}, log)
 
 		// Serve the built SPA when present (single-container deploys);
 		// API routes are matched first. Dev uses the Vite proxy instead.
-		if dist := os.Getenv("SUBTRACK_WEB_DIST"); dist != "" {
+		if dist := config.Env("WEB_DIST"); dist != "" {
 			if st, err := os.Stat(dist); err == nil && st.IsDir() {
 				r.Handle("/*", spaHandler(dist))
 				log.Info("serving frontend", "dist", dist)
 			} else {
-				log.Warn("SUBTRACK_WEB_DIST set but not a directory; serving API only", "dist", dist)
+				log.Warn("CADENCE_WEB_DIST set but not a directory; serving API only", "dist", dist)
 			}
 		}
 	})
+
+	// Periodic jobs (billing reminders, exchange sync). The advisory lock
+	// elects one runner, so running this next to cmd/worker is safe.
+	if jobs != nil {
+		jobs.Start(ctx, pool, cfg.Worker.Embedded)
+		defer jobs.Stop(context.Background())
+		log.Info("background jobs", "embedded", cfg.Worker.Embedded, "state", jobs.State())
+	}
 
 	errCh := make(chan error, 1)
 	go func() {

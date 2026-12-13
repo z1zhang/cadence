@@ -1,4 +1,4 @@
-// Command bootstrap creates the dedicated subtrack role and database on
+// Command bootstrap creates the dedicated cadence role and database on
 // the development PostgreSQL server. Run once:
 //
 //	ADMIN_DATABASE_URL=postgres://postgres:<pw>@192.168.1.202:5432/postgres \
@@ -16,13 +16,15 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"cadence/internal/platform/config"
 )
 
 func main() {
 	adminURL := os.Getenv("ADMIN_DATABASE_URL")
-	dbPassword := os.Getenv("SUBTRACK_DB_PASSWORD")
+	dbPassword := config.Env("DB_PASSWORD")
 	if adminURL == "" || dbPassword == "" {
-		fmt.Fprintln(os.Stderr, "ADMIN_DATABASE_URL and SUBTRACK_DB_PASSWORD are required")
+		fmt.Fprintln(os.Stderr, "ADMIN_DATABASE_URL and CADENCE_DB_PASSWORD are required")
 		os.Exit(1)
 	}
 
@@ -37,37 +39,37 @@ func main() {
 		_ = conn.Close(ctx)
 	}()
 
-	roleExists, err := queryBool(ctx, conn, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'subtrack')`)
+	roleExists, err := queryBool(ctx, conn, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cadence')`)
 	if err != nil {
 		fail(fmt.Errorf("check role: %w", err))
 	}
 	if !roleExists {
-		if err := run(ctx, conn, "create role", "CREATE ROLE subtrack LOGIN PASSWORD "+quoteLiteral(dbPassword)); err != nil {
+		if err := run(ctx, conn, "create role", "CREATE ROLE cadence LOGIN PASSWORD "+quoteLiteral(dbPassword)); err != nil {
 			fail(err)
 		}
 	} else {
 		// Keep .env authoritative on repeated runs.
 		// ALTER ROLE cannot take bind parameters for the password.
-		if err := run(ctx, conn, "reset role password", "ALTER ROLE subtrack LOGIN PASSWORD "+quoteLiteral(dbPassword)); err != nil {
+		if err := run(ctx, conn, "reset role password", "ALTER ROLE cadence LOGIN PASSWORD "+quoteLiteral(dbPassword)); err != nil {
 			fail(err)
 		}
 	}
 
-	dbExists, err := queryBool(ctx, conn, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'subtrack')`)
+	dbExists, err := queryBool(ctx, conn, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'cadence')`)
 	if err != nil {
 		fail(fmt.Errorf("check database: %w", err))
 	}
 	if !dbExists {
-		if err := run(ctx, conn, "create database", "CREATE DATABASE subtrack OWNER subtrack"); err != nil {
+		if err := run(ctx, conn, "create database", "CREATE DATABASE cadence OWNER subtrack"); err != nil {
 			fail(err)
 		}
 	}
-	if err := run(ctx, conn, "grant privileges", "GRANT ALL PRIVILEGES ON DATABASE subtrack TO subtrack"); err != nil {
+	if err := run(ctx, conn, "grant privileges", "GRANT ALL PRIVILEGES ON DATABASE cadence TO subtrack"); err != nil {
 		fail(err)
 	}
 	// CREATEDB lets the integration tests create ephemeral scratch
 	// databases next to the dev database.
-	if err := run(ctx, conn, "allow test databases", "ALTER ROLE subtrack CREATEDB"); err != nil {
+	if err := run(ctx, conn, "allow test databases", "ALTER ROLE cadence CREATEDB"); err != nil {
 		fail(err)
 	}
 }

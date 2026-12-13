@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
-	pkgerrors "subtrack/pkg/errors"
+	pkgerrors "cadence/pkg/errors"
 )
 
 // SessionTTL is the default session lifetime; the composition root can

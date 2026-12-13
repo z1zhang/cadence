@@ -18,21 +18,30 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
-	"subtrack/internal/db/generated"
-	"subtrack/internal/platform/database"
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/workspace"
-	pkgerrors "subtrack/pkg/errors"
-	"subtrack/pkg/money"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/workspace"
+	pkgerrors "cadence/pkg/errors"
+	"cadence/pkg/money"
 )
 
 // Currency is one configured workspace currency.
 type Currency struct {
-	Code      string
-	UpdatedAt time.Time
+	Code      string    `gorm:"column:code"`
+	UpdatedAt time.Time `gorm:"column:updated_at"`
 }
+
+// workspaceCurrency is the persistence row for the configured set.
+type workspaceCurrency struct {
+	WorkspaceID uuid.UUID `gorm:"column:workspace_id;type:uuid;primaryKey"`
+	Code        string    `gorm:"column:code;primaryKey"`
+	CreatedAt   time.Time `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt   time.Time `gorm:"column:updated_at;type:timestamptz"`
+}
+
+func (workspaceCurrency) TableName() string { return "workspace_currency" }
 
 // normalizeCode upper-cases and validates a currency code against the
 // built-in ISO 4217 table (not just syntax: typos must not enter the
@@ -48,23 +57,26 @@ func normalizeCode(raw string) (string, error) {
 
 // Service implements the business rules.
 type Service struct {
-	pool *pgxpool.Pool
+	db *gorm.DB
 }
 
 // NewService builds the service.
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+func NewService(db *gorm.DB) *Service {
+	return &Service{db: db}
 }
 
 // List returns the workspace's configured currencies, ordered by code.
 func (s *Service) List(ctx context.Context, workspaceID uuid.UUID) ([]Currency, error) {
-	rows, err := generated.New(s.pool).ListWorkspaceCurrencies(ctx, database.PgUUID(workspaceID))
-	if err != nil {
+	var rows []workspaceCurrency
+	if err := s.db.WithContext(ctx).
+		Where("workspace_id = ?", workspaceID).
+		Order("code").
+		Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("list workspace currencies: %w", err)
 	}
-	out := make([]Currency, 0, len(rows))
+	out := make([]Currency, len(rows))
 	for i := range rows {
-		out = append(out, Currency{Code: rows[i].Code, UpdatedAt: rows[i].UpdatedAt.Time})
+		out[i] = Currency{Code: rows[i].Code, UpdatedAt: rows[i].UpdatedAt}
 	}
 	return out, nil
 }
@@ -81,14 +93,13 @@ func (s *Service) Add(ctx context.Context, ws workspace.Workspace, rawCode strin
 		return false, pkgerrors.ErrValidation.WithDetails(
 			pkgerrors.Field("code", "is the workspace base currency and needs no configuration"))
 	}
-	n, err := generated.New(s.pool).AddWorkspaceCurrency(ctx, generated.AddWorkspaceCurrencyParams{
-		WorkspaceID: database.PgUUID(ws.ID),
-		Code:        code,
-	})
-	if err != nil {
-		return false, fmt.Errorf("add workspace currency: %w", err)
+	res := s.db.WithContext(ctx).
+		Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&workspaceCurrency{WorkspaceID: ws.ID, Code: code})
+	if res.Error != nil {
+		return false, fmt.Errorf("add workspace currency: %w", res.Error)
 	}
-	return n > 0, nil
+	return res.RowsAffected > 0, nil
 }
 
 // Delete removes a configured currency. Amounts already recorded in the
@@ -99,14 +110,13 @@ func (s *Service) Delete(ctx context.Context, workspaceID uuid.UUID, rawCode str
 	if err != nil {
 		return err
 	}
-	n, err := generated.New(s.pool).DeleteWorkspaceCurrency(ctx, generated.DeleteWorkspaceCurrencyParams{
-		WorkspaceID: database.PgUUID(workspaceID),
-		Code:        code,
-	})
-	if err != nil {
-		return fmt.Errorf("delete workspace currency: %w", err)
+	res := s.db.WithContext(ctx).
+		Where("workspace_id = ? AND code = ?", workspaceID, code).
+		Delete(&workspaceCurrency{})
+	if res.Error != nil {
+		return fmt.Errorf("delete workspace currency: %w", res.Error)
 	}
-	if n == 0 {
+	if res.RowsAffected == 0 {
 		return pkgerrors.ErrNotFound
 	}
 	return nil
@@ -129,6 +139,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Post("/currencies", h.create)
 	r.Delete("/currencies/{code}", h.delete)
 	r.Get("/exchange-rates", h.listRates)
+	r.Get("/exchange-rates/rate", h.getRate)
 	r.Post("/exchange-rates", h.createRate)
 }
 
@@ -145,7 +156,7 @@ type AvailableDTO struct {
 }
 
 func toDTO(c Currency) CurrencyDTO {
-	return CurrencyDTO{Code: c.Code, UpdatedAt: c.UpdatedAt.Format(time.RFC3339)}
+	return CurrencyDTO{Code: c.Code, UpdatedAt: c.UpdatedAt.UTC().Format(time.RFC3339)}
 }
 
 type listResponse struct {

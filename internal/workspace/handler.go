@@ -7,8 +7,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"subtrack/internal/platform/httpserver"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/platform/httpserver"
+	pkgerrors "cadence/pkg/errors"
 )
 
 // Handler exposes /workspaces/current (plan §8.2).
@@ -57,8 +57,8 @@ func toDTO(ws Workspace) WorkspaceDTO {
 		BaseCurrency:     ws.BaseCurrency,
 		Timezone:         ws.Timezone,
 		DisplayConverted: ws.DisplayConverted,
-		CreatedAt:        ws.CreatedAt.Format(time.RFC3339),
-		UpdatedAt:        ws.UpdatedAt.Format(time.RFC3339),
+		CreatedAt:        ws.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt:        ws.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }
 

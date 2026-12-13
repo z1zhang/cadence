@@ -10,11 +10,14 @@ import {
 } from "lucide-react";
 
 import { api } from "@/lib/api-client";
+import { useCategories } from "@/hooks/use-categories";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { MoneyDisplay, DateFormat } from "@/components/data-display/money";
+import { CategoryIcon } from "@/components/data-display/CategoryIcon";
 import { MonthChart } from "@/components/data-display/MonthChart";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard } from "@/components/data-display/StatCard";
+import { AutoRenewBadge, ManualRenewBadge } from "@/components/data-display/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,7 +26,13 @@ type Overview = {
   actual: {
     total_spent: string;
     by_month: { month: string; total: string }[];
-    by_category: Record<string, string>;
+    by_category: {
+      id?: string;
+      name: string;
+      parent_id?: string | null;
+      parent_name?: string | null;
+      total: string;
+    }[];
     by_currency: Record<string, string>;
     base_currency: string;
   };
@@ -51,6 +60,9 @@ function MultiCurrencyAmount({ entries }: { entries: [string, string][] }) {
 
 export function DashboardPage() {
   const { t } = useTranslation();
+  const { data: categories = [] } = useCategories();
+  // Analytics returns category ids; the icon lives on the category itself.
+  const iconById = new Map(categories.map((c) => [c.id, c.icon]));
 
   const { data, isLoading } = useQuery({
     queryKey: ["analytics", "overview"],
@@ -72,7 +84,14 @@ export function DashboardPage() {
     },
   });
 
-  const upcomingItems = (upcoming.data?.subscriptions ?? []).filter((s) => s.next_billing_date);
+  // Manual-renew subscriptions have no next_billing_date, but their period
+  // end is exactly the date the user must decide on — use it as the
+  // "renew by" date so they show up here too.
+  const upcomingItems = (upcoming.data?.subscriptions ?? [])
+    .map((s) => ({ sub: s, at: s.next_billing_date ?? s.current_period_end }))
+    .filter((x): x is { sub: (typeof x)["sub"]; at: string } => !!x.at)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .slice(0, 5);
   const monthlyEntries = Object.entries(data?.forecast.monthly_cost_by_currency ?? {});
   const actualBars = (data?.actual.by_month ?? []).map((m) => ({
     month: m.month,
@@ -175,16 +194,17 @@ export function DashboardPage() {
               />
             ) : (
               <div className="flex flex-col">
-                {upcomingItems.map((s) => (
+                {upcomingItems.map(({ sub: s, at }) => (
                   <Link
                     key={s.id}
-                    to={`/subscriptions/${s.id}`}
+                    to={`/subscriptions?view=${s.id}`}
                     className="hover:bg-accent flex items-center justify-between border-b px-6 py-2.5 text-sm last:border-0"
                   >
                     <span className="font-medium">{s.name}</span>
                     <span className="text-muted-foreground flex items-center gap-3 tabular-nums">
                       <MoneyDisplay amount={s.amount} currency={s.currency} />
-                      <DateFormat date={s.next_billing_date!} />
+                      {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
+                      <DateFormat date={at} />
                       <ArrowRightIcon className="size-3.5" aria-hidden />
                     </span>
                   </Link>
@@ -203,23 +223,47 @@ export function DashboardPage() {
               <div className="flex flex-col gap-2 px-6">
                 {[0, 1, 2].map((i) => <Skeleton key={i} className="h-9 w-full" />)}
               </div>
-            ) : Object.keys(data?.actual.by_category ?? {}).length === 0 ? (
+            ) : (data?.actual.by_category ?? []).length === 0 ? (
               <EmptyState title="—" className="py-10" />
             ) : (
               <div className="flex flex-col">
-                {Object.entries(data?.actual.by_category ?? {}).map(([cat, total]) => (
-                  <div
-                    key={cat}
-                    className="flex items-center justify-between border-b px-6 py-2.5 text-sm last:border-0"
-                  >
-                    <Badge variant="muted">{cat}</Badge>
-                    <MoneyDisplay
-                      amount={total}
-                      currency={data!.actual.base_currency}
-                      className="tabular-nums"
-                    />
-                  </div>
-                ))}
+                {(data?.actual.by_category ?? []).map((row) => {
+                  const content = (
+                    <>
+                      <Badge variant="muted">
+                        {row.id ? (
+                          <CategoryIcon name={iconById.get(row.id)} className="size-3.5" />
+                        ) : null}
+                        {row.id
+                          ? row.parent_name
+                            ? `${row.parent_name} · ${row.name}`
+                            : row.name
+                          : t("dashboard.uncategorized")}
+                      </Badge>
+                      <MoneyDisplay
+                        amount={row.total}
+                        currency={data!.actual.base_currency}
+                        className="tabular-nums"
+                      />
+                    </>
+                  );
+                  return row.id ? (
+                    <Link
+                      key={row.id}
+                      to={`/subscriptions?category=${row.id}`}
+                      className="hover:bg-accent flex items-center justify-between border-b px-6 py-2.5 text-sm last:border-0"
+                    >
+                      {content}
+                    </Link>
+                  ) : (
+                    <div
+                      key="uncategorized"
+                      className="flex items-center justify-between border-b px-6 py-2.5 text-sm last:border-0"
+                    >
+                      {content}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </CardContent>

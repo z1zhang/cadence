@@ -7,6 +7,7 @@ linters:
   enable:
     - unconvert
     - gocritic
+    - modernize
   settings:
     gocritic:
       enabled-tags:

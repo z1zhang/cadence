@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { useCurrencies, useWorkspace } from "@/lib/currency";
+import { useCurrencies, useCurrencyName, useWorkspace } from "@/lib/currency";
 import {
   Select,
   SelectContent,
@@ -28,9 +28,9 @@ export function CurrencySelect({
   const { t } = useTranslation();
   const ws = useWorkspace();
   const { data, isLoading } = useCurrencies();
+  const nameOf = useCurrencyName();
 
   const base = ws.data?.workspace.base_currency;
-  const names = new Map((data?.available ?? []).map((a) => [a.code, a.name]));
   const configured = (data?.currencies ?? []).map((c) => c.code);
   const codes = new Set<string>([value, ...(base ? [base] : []), ...configured]);
   const ordered = base ? [base, ...[...codes].filter((c) => c !== base).sort()] : [...codes].sort();
@@ -44,7 +44,7 @@ export function CurrencySelect({
         {ordered.map((code) => (
           <SelectItem key={code} value={code}>
             {code}
-            {names.get(code) ? ` — ${names.get(code)}` : ""}
+            {nameOf(code) !== code ? ` — ${nameOf(code)}` : ""}
           </SelectItem>
         ))}
         {ordered.length === 0 && (

@@ -11,5 +11,9 @@
       "Bash(golangci-lint run *)",
       "Bash(powershell -Command \"Get-Process | Where-Object {\\\\$_.ProcessName -match 'api|go-build'} | Select-Object ProcessName,Id,StartTime | Format-Table -AutoSize\" 2>/dev/null; netstat -ano | grep ':8080.*LISTENING')"
     ]
-  }
+  },
+  "enabledMcpjsonServers": [
+    "goland"
+  ],
+  "enableAllProjectMcpServers": true
 }

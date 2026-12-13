@@ -7,9 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"subtrack/internal/identity"
-	"subtrack/internal/platform/httpserver"
-	pkgerrors "subtrack/pkg/errors"
+	"cadence/internal/identity"
+	"cadence/internal/platform/httpserver"
+	pkgerrors "cadence/pkg/errors"
 )
 
 // HeaderWorkspaceID optionally pins the workspace for a request. The

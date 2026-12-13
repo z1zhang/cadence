@@ -13,10 +13,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
@@ -24,18 +24,22 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
-	"subtrack/internal/app"
-	"subtrack/internal/identity"
-	"subtrack/internal/platform/config"
-	"subtrack/internal/platform/httpserver"
-	"subtrack/internal/platform/security"
+	"cadence/internal/app"
+	"cadence/internal/identity"
+	"cadence/internal/platform/config"
+	"cadence/internal/platform/database"
+	"cadence/internal/platform/httpserver"
+	"cadence/internal/platform/security"
+	"cadence/internal/scheduler"
 )
 
 // Server is a fully-wired test instance.
 type Server struct {
 	URL     string
 	Pool    *pgxpool.Pool
+	DB      *gorm.DB
 	Cleanup func()
 }
 
@@ -43,28 +47,43 @@ type Server struct {
 func NewServer(t *testing.T) *Server {
 	t.Helper()
 
-	dbURL := os.Getenv("SUBTRACK_DATABASE_URL")
+	dbURL := config.Env("DATABASE_URL")
 	if dbURL == "" {
-		t.Skip("SUBTRACK_DATABASE_URL not set; skipping integration test")
+		t.Skip("CADENCE_DATABASE_URL not set; skipping integration test")
 	}
 	pool, err := pgxpool.New(context.Background(), dbURL)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
+	db, err := database.NewGORM(pool)
+	require.NoError(t, err)
+
 	log := slog.New(slog.DiscardHandler)
 
+	// Fixed test key: 32 bytes of 'a'. Integration tests that exercise
+	// encrypted provider secrets rely on this being stable.
+	const testSecretKey = "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="
+
+	var sched *scheduler.Scheduler
 	srv := httptest.NewServer(httpserver.Router(config.HTTP{}, log, nil, func(r chi.Router) {
-		app.Mount(r, pool, app.Config{
+		sched = app.Mount(r, pool, db, app.Config{
 			CookieName: "test_session",
 			Secure:     false,
 			SessionTTL: identity.SessionTTL,
 			// Generous: tests register/login many users rapidly.
-			LoginRate: security.NewRateLimiter(1000, time.Minute),
+			LoginRate:      security.NewRateLimiter(1000, time.Minute),
+			SecretKey:      testSecretKey,
+			ExchangeSyncAt: "00:00",
 		}, log)
 	}))
+	// Jobs stay disabled: a running tick would expire fixtures owned by
+	// other packages. /jobs still lists the definitions.
+	if sched != nil {
+		sched.Start(context.Background(), nil, false)
+	}
 	t.Cleanup(srv.Close)
 
-	return &Server{URL: srv.URL, Pool: pool}
+	return &Server{URL: srv.URL, Pool: pool, DB: db}
 }
 
 // Client is a browser-ish HTTP client with a cookie jar and the
@@ -149,12 +168,47 @@ func (c *Client) DoUnchecked(method, url string, body any, headers map[string]st
 	return resp.StatusCode, raw, err
 }
 
+// RawDo performs a request with the client's cookie jar and returns the
+// raw response (binary bodies, headers). The caller closes the body.
+func (c *Client) RawDo(req *http.Request) (*http.Response, error) {
+	return c.hc.Do(req)
+}
+
+// DoMultipart uploads one file field (used by the asset tests). Returns
+// the status and the decoded JSON body.
+func (c *Client) DoMultipart(method, url, field, filename string, data []byte) (int, map[string]any) {
+	c.t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	part, err := mw.CreateFormFile(field, filename)
+	require.NoError(c.t, err)
+	_, err = part.Write(data)
+	require.NoError(c.t, err)
+	require.NoError(c.t, mw.Close())
+
+	req, err := http.NewRequest(method, url, &buf)
+	require.NoError(c.t, err)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+
+	resp, err := c.hc.Do(req)
+	require.NoError(c.t, err)
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	require.NoError(c.t, err)
+	var out map[string]any
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return resp.StatusCode, out
+}
+
 // RegisterUser registers a unique user and returns the client with its
 // session cookie set plus the user's email.
 func RegisterUser(t *testing.T, s *Server) (*Client, string) {
 	t.Helper()
 	c := NewClient(t)
-	email := fmt.Sprintf("it-%s@test.subtrack.dev", uuid.NewString()[:12])
+	email := fmt.Sprintf("it-%s@test.cadence.dev", uuid.NewString()[:12])
 	status, body := c.Do("POST", s.URL+"/api/v1/auth/register", map[string]string{
 		"email":        email,
 		"password":     "password1",

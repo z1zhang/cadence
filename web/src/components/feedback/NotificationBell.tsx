@@ -107,7 +107,7 @@ export function NotificationBell() {
               className="flex flex-col items-start gap-0.5 py-2"
               onClick={() => {
                 if (!n.read_at) markRead.mutate(n.id);
-                void navigate(`/subscriptions/${n.subscription_id}`);
+                void navigate(`/subscriptions?view=${n.subscription_id}`);
               }}
             >
               <span

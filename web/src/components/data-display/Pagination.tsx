@@ -41,7 +41,7 @@ export function Pagination({
           value={String(pageSize)}
           onValueChange={(v) => onPageSize(Number(v))}
         >
-          <SelectTrigger className="h-8 w-20" aria-label={t("pagination.size")}>
+          <SelectTrigger className="h-8 w-28" aria-label={t("pagination.size")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
