@@ -76,15 +76,15 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	defer conn.Close(ctx)
 
 	wantTables := []string{
-		"user", "session", "workspace", "workspace_member",
-		"category", "subscription", "schema_migrations",
+		"cadence_user", "cadence_session", "cadence_workspace", "cadence_workspace_member",
+		"cadence_category", "cadence_subscription", "schema_migrations",
 	}
 	assertTablesExist(t, conn, wantTables)
 
 	// 5. Assert the key v1.1 constraints are really in the database —
 	// not just in our SQL text.
-	assertConstraintExists(t, conn, "subscription", "subscriptions_billing_unit_check")
-	assertConstraintExists(t, conn, "subscription", "subscriptions_status_check")
+	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_billing_unit_check")
+	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_status_check")
 	assertIndexExists(t, conn, "users_email_unique")
 	assertIndexExists(t, conn, "categories_workspace_name_unique")
 

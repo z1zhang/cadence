@@ -57,7 +57,7 @@ type Payment struct {
 }
 
 // TableName pins the singular table name (migration 0007).
-func (Payment) TableName() string { return "payment_record" }
+func (Payment) TableName() string { return "cadence_payment_record" }
 
 // ChargeInput creates a charge (an actually-paid amount).
 type ChargeInput struct {
@@ -377,7 +377,7 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 		var sum struct {
 			Total decimal.Decimal `gorm:"column:total"`
 		}
-		err = tx.Table("payment_record").
+		err = tx.Table("cadence_payment_record").
 			Select("COALESCE(SUM(amount), 0)::numeric AS total").
 			Where(`parent_payment_id = ? AND workspace_id = ?
 				AND status = 'confirmed' AND record_type = 'refund'`, parentID, wsID).
@@ -552,7 +552,7 @@ func (s *Service) Void(ctx context.Context, wsID, id uuid.UUID) error {
 		}
 		if existing.RecordType == string(TypeCharge) {
 			var n int64
-			if err := tx.Table("payment_record").
+			if err := tx.Table("cadence_payment_record").
 				Where("parent_payment_id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
 				Count(&n).Error; err != nil {
 				return webutil.MapDBError(err)

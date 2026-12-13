@@ -140,12 +140,12 @@ func TestRegisterCreatesUserWorkspaceAndDefaults(t *testing.T) {
 	// The workspace got the default categories and payment methods.
 	var userID uuid.UUID
 	require.NoError(t, pool.QueryRow(t.Context(),
-		`SELECT id FROM "user" WHERE email = $1`, email).Scan(&userID))
+		`SELECT id FROM "cadence_user" WHERE email = $1`, email).Scan(&userID))
 	wsID := personalWorkspaceID(t, pool, userID)
 
 	var nCat int
 	require.NoError(t, pool.QueryRow(t.Context(),
-		`SELECT count(*) FROM category WHERE workspace_id = $1`, wsID).Scan(&nCat))
+		`SELECT count(*) FROM cadence_category WHERE workspace_id = $1`, wsID).Scan(&nCat))
 	require.Equal(t, 9, nCat, "default categories (plan §4.5)")
 }
 
@@ -281,8 +281,8 @@ func personalWorkspaceID(t *testing.T, pool *pgxpool.Pool, userID uuid.UUID) uui
 	t.Helper()
 	var wsID uuid.UUID
 	require.NoError(t, pool.QueryRow(t.Context(),
-		`SELECT w.id FROM workspace w
-		 JOIN workspace_member m ON m.workspace_id = w.id
+		`SELECT w.id FROM cadence_workspace w
+		 JOIN cadence_workspace_member m ON m.workspace_id = w.id
 		 WHERE m.user_id = $1 AND w.type = 'personal'`, userID).Scan(&wsID))
 	return wsID
 }

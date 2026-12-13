@@ -70,7 +70,7 @@ type Subscription struct {
 }
 
 // TableName pins the singular table name (migration 0007).
-func (Subscription) TableName() string { return "subscription" }
+func (Subscription) TableName() string { return "cadence_subscription" }
 
 // Cycle returns the billing cycle of this subscription.
 func (s Subscription) Cycle() recurrence.Cycle {

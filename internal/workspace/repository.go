@@ -31,9 +31,9 @@ func NewRepository(db *gorm.DB) *GORMRepository {
 func (r *GORMRepository) PersonalForUser(ctx context.Context, userID uuid.UUID) (Workspace, error) {
 	var w Workspace
 	err := r.db.WithContext(ctx).
-		Table("workspace AS w").
+		Table("cadence_workspace AS w").
 		Select("w.*").
-		Joins("JOIN workspace_member AS m ON m.workspace_id = w.id").
+		Joins("JOIN cadence_workspace_member AS m ON m.workspace_id = w.id").
 		Where("m.user_id = ? AND w.type = 'personal'", userID).
 		Order("m.created_at").
 		First(&w).Error
@@ -57,7 +57,7 @@ func (r *GORMRepository) RoleFor(ctx context.Context, workspaceID, userID uuid.U
 		Role string `gorm:"column:role"`
 	}
 	err := r.db.WithContext(ctx).
-		Table("workspace_member").
+		Table("cadence_workspace_member").
 		Select("role").
 		Where("workspace_id = ? AND user_id = ?", workspaceID, userID).
 		Take(&row).Error

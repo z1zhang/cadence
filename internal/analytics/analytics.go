@@ -98,7 +98,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 
 	var live int64
 	if err := s.db.WithContext(ctx).
-		Table("subscription").
+		Table("cadence_subscription").
 		Where("workspace_id = ? AND deleted_at IS NULL AND status IN ('trial', 'active')", wsID).
 		Count(&live).Error; err != nil {
 		return out, err
@@ -108,7 +108,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 	// Expiring within 30 days.
 	var expiring int64
 	if err := s.db.WithContext(ctx).
-		Table("subscription").
+		Table("cadence_subscription").
 		Where(`workspace_id = ? AND deleted_at IS NULL
 			AND status IN ('trial', 'active')
 			AND current_period_end IS NOT NULL
@@ -128,7 +128,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		         THEN COALESCE(base_amount, amount)
 		         ELSE -COALESCE(base_amount, amount) END
 		), 0)::numeric AS total
-		FROM payment_record
+		FROM cadence_payment_record
 		WHERE workspace_id = ? AND status = 'confirmed'`, wsID).
 		Scan(&totalRow).Error; err != nil {
 		return out, err
@@ -147,7 +147,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		                THEN COALESCE(base_amount, amount)
 		                ELSE -COALESCE(base_amount, amount) END
 		       ), 0)::numeric AS total
-		FROM payment_record
+		FROM cadence_payment_record
 		WHERE workspace_id = ? AND status = 'confirmed' AND paid_at >= ?
 		GROUP BY 1
 		ORDER BY 1`, wsID, now.AddDate(0, -windowMonths, 0)).
@@ -183,10 +183,10 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		                THEN COALESCE(pr.base_amount, pr.amount)
 		                ELSE -COALESCE(pr.base_amount, pr.amount) END
 		       ), 0)::numeric AS total
-		FROM payment_record pr
-		LEFT JOIN subscription s ON s.id = pr.subscription_id
-		LEFT JOIN category c ON c.id = s.category_id
-		LEFT JOIN category p ON p.id = c.parent_id
+		FROM cadence_payment_record pr
+		LEFT JOIN cadence_subscription s ON s.id = pr.subscription_id
+		LEFT JOIN cadence_category c ON c.id = s.category_id
+		LEFT JOIN cadence_category p ON p.id = c.parent_id
 		WHERE pr.workspace_id = ? AND pr.status = 'confirmed'
 		GROUP BY c.id, c.name, c.parent_id, p.name
 		ORDER BY 5 DESC`, wsID).Scan(&byCategory).Error; err != nil {
@@ -216,7 +216,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		       COALESCE(SUM(
 		           CASE WHEN pr.record_type = 'charge' THEN pr.amount ELSE -pr.amount END
 		       ), 0)::numeric AS total
-		FROM payment_record pr
+		FROM cadence_payment_record pr
 		WHERE pr.workspace_id = ? AND pr.status = 'confirmed'
 		GROUP BY 1
 		ORDER BY 2 DESC`, wsID).Scan(&byCurrency).Error; err != nil {
@@ -240,7 +240,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 	if err := s.db.WithContext(ctx).Raw(`
 		SELECT amount, currency, billing_interval, billing_unit,
 		       anchor_date, auto_renew, cancel_at_period_end
-		FROM subscription
+		FROM cadence_subscription
 		WHERE workspace_id = ? AND deleted_at IS NULL AND status IN ('trial', 'active')`,
 		wsID).Scan(&costs).Error; err != nil {
 		return out, err

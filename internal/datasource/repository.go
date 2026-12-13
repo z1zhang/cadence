@@ -247,7 +247,7 @@ func (r *GORMRepository) GetIconCache(
 	var rows []iconCacheRow
 	err = r.db.WithContext(ctx).Raw(`
 		SELECT results
-		FROM icon_search_cache
+		FROM cadence_icon_search_cache
 		WHERE workspace_id = ? AND driver = ? AND query = ? AND expires_at > now()`,
 		workspaceID, driver, query).Scan(&rows).Error
 	if err != nil {
@@ -269,12 +269,12 @@ func (r *GORMRepository) PutIconCache(
 	// Keep the table bounded: expired rows are worthless and cheap to
 	// drop while the expiry index is hot.
 	if err := r.db.WithContext(ctx).Exec(
-		`DELETE FROM icon_search_cache WHERE workspace_id = ? AND expires_at <= now()`,
+		`DELETE FROM cadence_icon_search_cache WHERE workspace_id = ? AND expires_at <= now()`,
 		workspaceID).Error; err != nil {
 		return webutil.MapDBError(err)
 	}
 	err := r.db.WithContext(ctx).Exec(`
-		INSERT INTO icon_search_cache (workspace_id, driver, query, results, expires_at, created_at)
+		INSERT INTO cadence_icon_search_cache (workspace_id, driver, query, results, expires_at, created_at)
 		VALUES (?, ?, ?, ?, ?, now())
 		ON CONFLICT (workspace_id, driver, query)
 		DO UPDATE SET results = EXCLUDED.results, expires_at = EXCLUDED.expires_at, created_at = now()`,
@@ -287,7 +287,7 @@ func (r *GORMRepository) PutIconCache(
 
 func (r *GORMRepository) ClearIconCache(ctx context.Context, workspaceID uuid.UUID, driver string) error {
 	if err := r.db.WithContext(ctx).Exec(
-		`DELETE FROM icon_search_cache WHERE workspace_id = ? AND driver = ?`,
+		`DELETE FROM cadence_icon_search_cache WHERE workspace_id = ? AND driver = ?`,
 		workspaceID, driver).Error; err != nil {
 		return webutil.MapDBError(err)
 	}

@@ -52,7 +52,7 @@ type Source struct {
 }
 
 // TableName pins the singular table name.
-func (Source) TableName() string { return "data_source" }
+func (Source) TableName() string { return "cadence_data_source" }
 
 // Input is the create payload.
 type Input struct {

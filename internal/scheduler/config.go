@@ -25,7 +25,7 @@ type Config struct {
 }
 
 // TableName pins the singular table name.
-func (Config) TableName() string { return "job_config" }
+func (Config) TableName() string { return "cadence_job_config" }
 
 // Duration is the loop interval.
 func (c Config) Duration() time.Duration {
@@ -72,7 +72,7 @@ func (s *Store) Get(ctx context.Context, name string, fallback time.Duration) (C
 func (s *Store) Save(ctx context.Context, cfg Config) error {
 	cfg.Updated = time.Now().UTC()
 	err := s.db.WithContext(ctx).Exec(`
-		INSERT INTO job_config (name, interval_seconds, daily_at, updated_at)
+		INSERT INTO cadence_job_config (name, interval_seconds, daily_at, updated_at)
 		VALUES (?, ?, ?, ?)
 		ON CONFLICT (name) DO UPDATE
 		SET interval_seconds = EXCLUDED.interval_seconds,

@@ -83,10 +83,10 @@ func TestManualJobRunForcesSync(t *testing.T) {
 	// currency per day, with the newest value.
 	var rows int64
 	err := s.DB.Raw(`
-		SELECT count(*) FROM exchange_rate r
-		JOIN workspace w ON w.id = r.workspace_id
-		JOIN workspace_member m ON m.workspace_id = w.id
-		JOIN "user" u ON u.id = m.user_id
+		SELECT count(*) FROM cadence_exchange_rate r
+		JOIN cadence_workspace w ON w.id = r.workspace_id
+		JOIN cadence_workspace_member m ON m.workspace_id = w.id
+		JOIN "cadence_user" u ON u.id = m.user_id
 		WHERE u.email = ?`, email).Scan(&rows).Error
 	require.NoError(t, err)
 	require.Equal(t, int64(1), rows, "same-day import overwrites the row")

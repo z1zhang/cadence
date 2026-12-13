@@ -52,7 +52,7 @@ func TickAdvance(ctx context.Context, db *gorm.DB) (advanced, expired int, err e
 	}
 
 	res := db.WithContext(ctx).
-		Table("subscription").
+		Table("cadence_subscription").
 		Where(`deleted_at IS NULL
 			AND status IN ('trial', 'active')
 			AND current_period_end IS NOT NULL
@@ -75,11 +75,11 @@ func TickAdvance(ctx context.Context, db *gorm.DB) (advanced, expired int, err e
 // never duplicates a reminder.
 func TickNotify(ctx context.Context, db *gorm.DB) (notified int, err error) {
 	res := db.WithContext(ctx).Exec(`
-		INSERT INTO notification_log (workspace_id, subscription_id, period_end,
+		INSERT INTO cadence_notification_log (workspace_id, subscription_id, period_end,
 		                               rule_offset_days, amount, currency)
 		SELECT s.workspace_id, s.id, s.current_period_end, r.offset_days, s.amount, s.currency
-		FROM subscription s
-		JOIN reminder_rule r
+		FROM cadence_subscription s
+		JOIN cadence_reminder_rule r
 		  ON r.workspace_id = s.workspace_id AND r.enabled
 		WHERE s.deleted_at IS NULL
 		  AND s.status IN ('trial', 'active')
@@ -116,7 +116,7 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 	now := time.Now().UTC()
 	var rows []dueSubscription
 	err := db.WithContext(ctx).
-		Table("subscription").
+		Table("cadence_subscription").
 		Select(`id, workspace_id, next_billing_date, current_period_start,
 		        current_period_end, anchor_date, billing_interval, billing_unit,
 		        status, auto_renew, cancel_at_period_end`).
@@ -163,7 +163,7 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 		}
 
 		res := db.WithContext(ctx).
-			Table("subscription").
+			Table("cadence_subscription").
 			Where("id = ? AND workspace_id = ?", row.ID, row.WorkspaceID).
 			Updates(map[string]any{
 				"anchor_date":          anchor,

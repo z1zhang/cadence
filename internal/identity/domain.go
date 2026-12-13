@@ -20,7 +20,7 @@ type User struct {
 }
 
 // TableName pins the singular table name.
-func (User) TableName() string { return "user" }
+func (User) TableName() string { return "cadence_user" }
 
 // Session is a server-side login session. The raw token exists only in
 // the user's cookie; the repository stores its SHA-256 hash.
@@ -32,7 +32,7 @@ type Session struct {
 }
 
 // TableName pins the singular table name.
-func (Session) TableName() string { return "session" }
+func (Session) TableName() string { return "cadence_session" }
 
 // Login identifies the authenticated principal inside a request context.
 type Login struct {

@@ -35,7 +35,7 @@ type Workspace struct {
 }
 
 // TableName pins the singular table name (migration 0007).
-func (Workspace) TableName() string { return "workspace" }
+func (Workspace) TableName() string { return "cadence_workspace" }
 
 // Authorized is the resolved request scope handed to services.
 type Authorized struct {

@@ -70,7 +70,7 @@ type reminderRule struct {
 	UpdatedAt   time.Time `gorm:"column:updated_at;type:timestamptz"`
 }
 
-func (reminderRule) TableName() string { return "reminder_rule" }
+func (reminderRule) TableName() string { return "cadence_reminder_rule" }
 
 // ---------- service ----------
 
@@ -90,11 +90,11 @@ const listLimit = 50
 func (s *Service) List(ctx context.Context, wsID uuid.UUID) ([]Notification, error) {
 	var rows []notificationRow
 	err := s.db.WithContext(ctx).
-		Table("notification_log AS n").
+		Table("cadence_notification_log AS n").
 		Select(`n.id, n.workspace_id, n.subscription_id, n.period_end,
 		        n.rule_offset_days, n.amount, n.currency, n.created_at, n.read_at,
 		        s.name AS subscription_name`).
-		Joins("JOIN subscription AS s ON s.id = n.subscription_id AND s.deleted_at IS NULL").
+		Joins("JOIN cadence_subscription AS s ON s.id = n.subscription_id AND s.deleted_at IS NULL").
 		Where("n.workspace_id = ?", wsID).
 		Order("n.created_at DESC").
 		Limit(listLimit).
@@ -123,8 +123,8 @@ func (s *Service) List(ctx context.Context, wsID uuid.UUID) ([]Notification, err
 func (s *Service) CountUnread(ctx context.Context, wsID uuid.UUID) (int64, error) {
 	var n int64
 	err := s.db.WithContext(ctx).
-		Table("notification_log AS n").
-		Joins("JOIN subscription AS s ON s.id = n.subscription_id AND s.deleted_at IS NULL").
+		Table("cadence_notification_log AS n").
+		Joins("JOIN cadence_subscription AS s ON s.id = n.subscription_id AND s.deleted_at IS NULL").
 		Where("n.workspace_id = ? AND n.read_at IS NULL", wsID).
 		Count(&n).Error
 	if err != nil {
@@ -136,7 +136,7 @@ func (s *Service) CountUnread(ctx context.Context, wsID uuid.UUID) (int64, error
 // MarkRead marks one notification read; foreign IDs read as not found.
 func (s *Service) MarkRead(ctx context.Context, wsID, id uuid.UUID) error {
 	res := s.db.WithContext(ctx).
-		Table("notification_log").
+		Table("cadence_notification_log").
 		Where("id = ? AND workspace_id = ? AND read_at IS NULL", id, wsID).
 		Update("read_at", time.Now().UTC())
 	if res.Error != nil {
@@ -151,7 +151,7 @@ func (s *Service) MarkRead(ctx context.Context, wsID, id uuid.UUID) error {
 // MarkAllRead marks every unread notification of the workspace read.
 func (s *Service) MarkAllRead(ctx context.Context, wsID uuid.UUID) error {
 	if err := s.db.WithContext(ctx).
-		Table("notification_log").
+		Table("cadence_notification_log").
 		Where("workspace_id = ? AND read_at IS NULL", wsID).
 		Update("read_at", time.Now().UTC()).Error; err != nil {
 		return fmt.Errorf("marking all notifications read: %w", err)

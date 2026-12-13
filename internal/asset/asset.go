@@ -55,7 +55,7 @@ type Asset struct {
 }
 
 // TableName pins the singular table name (migration 0007).
-func (Asset) TableName() string { return "asset" }
+func (Asset) TableName() string { return "cadence_asset" }
 
 // Service stores and loads assets.
 type Service struct{ db *gorm.DB }

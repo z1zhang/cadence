@@ -41,7 +41,7 @@ type workspaceCurrency struct {
 	UpdatedAt   time.Time `gorm:"column:updated_at;type:timestamptz"`
 }
 
-func (workspaceCurrency) TableName() string { return "workspace_currency" }
+func (workspaceCurrency) TableName() string { return "cadence_workspace_currency" }
 
 // normalizeCode upper-cases and validates a currency code against the
 // built-in ISO 4217 table (not just syntax: typos must not enter the

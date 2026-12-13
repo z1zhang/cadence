@@ -121,7 +121,7 @@ func (r *GORMRepository) scoped(ctx context.Context, workspaceID uuid.UUID, q Li
 			// (基础设施 → 域名 / ECS / OSS). One level only, matching the
 			// category model.
 			tx = tx.Where(
-				"category_id = ? OR category_id IN (SELECT id FROM category WHERE workspace_id = ? AND parent_id = ?)",
+				"category_id = ? OR category_id IN (SELECT id FROM cadence_category WHERE workspace_id = ? AND parent_id = ?)",
 				id, workspaceID, id)
 		}
 	}

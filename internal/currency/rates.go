@@ -44,7 +44,7 @@ type exchangeRate struct {
 	UpdatedAt     time.Time       `gorm:"column:updated_at;type:timestamptz"`
 }
 
-func (exchangeRate) TableName() string { return "exchange_rate" }
+func (exchangeRate) TableName() string { return "cadence_exchange_rate" }
 
 // dateOnly truncates a timestamp to its UTC calendar date.
 func dateOnly(t time.Time) time.Time {
@@ -59,7 +59,7 @@ func (s *Service) LatestRates(ctx context.Context, wsID uuid.UUID, base string) 
 		SELECT DISTINCT ON (quote_currency)
 		       workspace_id, base_currency, quote_currency, rate, rate_date, source,
 		       created_at, updated_at
-		FROM exchange_rate
+		FROM cadence_exchange_rate
 		WHERE workspace_id = ? AND base_currency = ?
 		ORDER BY quote_currency, rate_date DESC, created_at DESC`, wsID, base).Scan(&rows).Error
 	if err != nil {
@@ -85,7 +85,7 @@ func (s *Service) FindRateOnOrBefore(ctx context.Context, wsID uuid.UUID, base, 
 	tx := s.db.WithContext(ctx).Raw(`
 		SELECT workspace_id, base_currency, quote_currency, rate, rate_date, source,
 		       created_at, updated_at
-		FROM exchange_rate
+		FROM cadence_exchange_rate
 		WHERE workspace_id = ? AND base_currency = ? AND quote_currency = ? AND rate_date <= ?
 		ORDER BY rate_date DESC, created_at DESC
 		LIMIT 1`, wsID, base, quote, dateOnly(on)).Scan(&row)
@@ -170,7 +170,7 @@ func (s *Service) RememberRate(
 		return err
 	}
 	return s.db.WithContext(ctx).Exec(`
-		INSERT INTO exchange_rate
+		INSERT INTO cadence_exchange_rate
 		    (id, workspace_id, base_currency, quote_currency, rate, rate_date, source,
 		     created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, 'manual', now(), now())
@@ -207,7 +207,7 @@ func (s *Service) UpsertSyncedRates(
 			// boundary so both sides agree.
 			stored := decimal.NewFromInt(1).Div(r.Rate)
 			if err := tx.Exec(`
-				INSERT INTO exchange_rate
+				INSERT INTO cadence_exchange_rate
 				    (id, workspace_id, base_currency, quote_currency, rate, rate_date, source,
 				     created_at, updated_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, now(), now())
@@ -245,7 +245,7 @@ func (s *Service) LastUpdated(ctx context.Context, wsID uuid.UUID) (*time.Time, 
 		At *time.Time `gorm:"column:at"`
 	}
 	if err := s.db.WithContext(ctx).Raw(
-		`SELECT MAX(updated_at) AS at FROM exchange_rate WHERE workspace_id = ?`, wsID).
+		`SELECT MAX(updated_at) AS at FROM cadence_exchange_rate WHERE workspace_id = ?`, wsID).
 		Scan(&row).Error; err != nil {
 		return nil, fmt.Errorf("querying last rate update: %w", err)
 	}

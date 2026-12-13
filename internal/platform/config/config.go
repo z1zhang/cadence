@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/knadh/koanf/providers/env"
@@ -101,9 +102,13 @@ func (l Login) Parse() (int, time.Duration, error) {
 	return n, d, nil
 }
 
+var dotEnvOnce sync.Once
+
 // Env reads one prefixed variable, accepting the pre-rename SUBTRACK_
-// prefix as a fallback so existing .env files keep working.
+// prefix as a fallback so existing .env files keep working. The .env file
+// is applied first (once), so standalone commands like cmd/migrate see it.
 func Env(name string) string {
+	dotEnvOnce.Do(loadDotEnv)
 	if v := os.Getenv("CADENCE_" + name); v != "" {
 		return v
 	}

@@ -41,7 +41,7 @@ type Category struct {
 }
 
 // TableName pins the singular table name (migration 0007).
-func (Category) TableName() string { return "category" }
+func (Category) TableName() string { return "cadence_category" }
 
 // Input is the create/update payload shape. PATCH semantics: nil
 // fields are left unchanged; Name is required on create. ParentID ""
@@ -90,11 +90,11 @@ func (s *Service) List(ctx context.Context, workspaceID uuid.UUID) ([]Category, 
 	const q = `
 SELECT c.id, c.workspace_id, c.parent_id, c.name, c.icon, c.color, c.sort_order,
        c.is_system, c.created_at, c.updated_at,
-       (SELECT COUNT(*) FROM subscription s
+       (SELECT COUNT(*) FROM cadence_subscription s
          WHERE s.category_id = c.id
            AND s.workspace_id = c.workspace_id
            AND s.deleted_at IS NULL) AS subscription_count
-FROM category c
+FROM cadence_category c
 WHERE c.workspace_id = ?
 ORDER BY c.sort_order, c.name`
 	if err := s.db.WithContext(ctx).Raw(q, workspaceID).Scan(&out).Error; err != nil {
@@ -248,10 +248,10 @@ func (s *Service) resolveParent(ctx context.Context, workspaceID uuid.UUID, raw 
 func (s *Service) Get(ctx context.Context, workspaceID, id uuid.UUID) (Category, error) {
 	var c Category
 	err := s.db.WithContext(ctx).
-		Select(`category.*,
-			(SELECT COUNT(*) FROM subscription s
-			  WHERE s.category_id = category.id
-			    AND s.workspace_id = category.workspace_id
+		Select(`cadence_category.*,
+			(SELECT COUNT(*) FROM cadence_subscription s
+			  WHERE s.category_id = cadence_category.id
+			    AND s.workspace_id = cadence_category.workspace_id
 			    AND s.deleted_at IS NULL) AS subscription_count`).
 		Where("id = ? AND workspace_id = ?", id, workspaceID).
 		First(&c).Error

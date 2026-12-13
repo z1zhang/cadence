@@ -169,9 +169,9 @@ type sessionUserRow struct {
 func (r *GORMRepository) SessionByTokenHash(ctx context.Context, tokenHash string) (User, uuid.UUID, error) {
 	var row sessionUserRow
 	err := r.db.WithContext(ctx).
-		Table("session AS s").
+		Table("cadence_session AS s").
 		Select("s.id AS session_id, s.user_id, u.email, u.display_name, u.created_at").
-		Joins(`JOIN "user" AS u ON u.id = s.user_id`).
+		Joins(`JOIN "cadence_user" AS u ON u.id = s.user_id`).
 		Where("s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > now()", tokenHash).
 		Take(&row).Error
 	if err != nil {
@@ -219,7 +219,7 @@ type seedWorkspace struct {
 	Timezone     string    `gorm:"column:timezone"`
 }
 
-func (seedWorkspace) TableName() string { return "workspace" }
+func (seedWorkspace) TableName() string { return "cadence_workspace" }
 
 type seedWorkspaceMember struct {
 	WorkspaceID uuid.UUID `gorm:"column:workspace_id;type:uuid;primaryKey"`
@@ -227,7 +227,7 @@ type seedWorkspaceMember struct {
 	Role        string    `gorm:"column:role"`
 }
 
-func (seedWorkspaceMember) TableName() string { return "workspace_member" }
+func (seedWorkspaceMember) TableName() string { return "cadence_workspace_member" }
 
 type seedCategory struct {
 	ID          uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
@@ -238,7 +238,7 @@ type seedCategory struct {
 	IsSystem    bool      `gorm:"column:is_system"`
 }
 
-func (seedCategory) TableName() string { return "category" }
+func (seedCategory) TableName() string { return "cadence_category" }
 
 type seedReminderRule struct {
 	ID          uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
@@ -247,7 +247,7 @@ type seedReminderRule struct {
 	Enabled     bool      `gorm:"column:enabled"`
 }
 
-func (seedReminderRule) TableName() string { return "reminder_rule" }
+func (seedReminderRule) TableName() string { return "cadence_reminder_rule" }
 
 // compile-time interface check.
 var _ Repository = (*GORMRepository)(nil)
