@@ -229,7 +229,6 @@ export function EquipmentPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={t("equipment.title")}
-        description={t("equipment.subtitle")}
         actions={
           <>
             <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
@@ -424,7 +423,6 @@ export function EquipmentPage() {
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t("equipment.createTitle")}</DialogTitle>
-            <DialogDescription>{t("equipment.dialogDesc")}</DialogDescription>
           </DialogHeader>
           <EquipmentForm
             submitting={create.isPending}
@@ -440,7 +438,6 @@ export function EquipmentPage() {
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t("equipment.editTitle")}</DialogTitle>
-            <DialogDescription>{t("equipment.dialogDesc")}</DialogDescription>
           </DialogHeader>
           {editTarget ? (
             <EquipmentForm

@@ -194,14 +194,23 @@ export function EquipmentForm({
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="eq-life">{t("equipment.lifespan")}</Label>
-          <Input
-            id="eq-life"
-            inputMode="numeric"
-            placeholder="24"
-            aria-invalid={!!errors.expected_lifespan_months}
-            {...register("expected_lifespan_months")}
-          />
-          <p className="text-muted-foreground text-xs">{t("equipment.lifespanHint")}</p>
+          <div className="relative">
+            <Input
+              id="eq-life"
+              type="number"
+              min={0}
+              step={1}
+              inputMode="numeric"
+              placeholder="24"
+              className="pr-12"
+              aria-invalid={!!errors.expected_lifespan_months}
+              {...register("expected_lifespan_months")}
+            />
+            {/* Unit sits after the field instead of inside the label. */}
+            <span className="text-muted-foreground pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm">
+              {t("equipment.monthsUnit")}
+            </span>
+          </div>
         </div>
       </div>
 

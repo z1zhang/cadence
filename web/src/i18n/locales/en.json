@@ -557,11 +557,9 @@
   },
   "equipment": {
     "title": "Equipment",
-    "subtitle": "What your big purchases really cost per day, while you own them",
     "new": "Add equipment",
     "createTitle": "Add equipment",
     "editTitle": "Edit equipment",
-    "dialogDesc": "Price and expected lifespan drive the daily cost",
     "name": "Name",
     "namePlaceholder": "iPhone 15 Pro",
     "brand": "Brand",
@@ -570,8 +568,7 @@
     "purchaseDate": "Purchased on",
     "price": "Price",
     "currency": "Currency",
-    "lifespan": "Expected use (months)",
-    "lifespanHint": "Leave empty for no estimate",
+    "lifespan": "Expected use",
     "warrantyEnd": "Warranty ends",
     "vendor": "Vendor",
     "notes": "Notes",
@@ -630,6 +627,7 @@
     "lifespanProgress": "Lifespan",
     "category": "Category",
     "noCategory": "Uncategorised",
-    "allCategories": "All categories"
+    "allCategories": "All categories",
+    "monthsUnit": "months"
   }
 }

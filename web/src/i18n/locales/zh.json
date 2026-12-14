@@ -553,11 +553,9 @@
   },
   "equipment": {
     "title": "装备",
-    "subtitle": "记录大件的购入价与使用时长，看它每天到底花多少钱",
     "new": "添加装备",
     "createTitle": "添加装备",
     "editTitle": "编辑装备",
-    "dialogDesc": "购入价与预计寿命决定日均成本",
     "name": "名称",
     "namePlaceholder": "iPhone 15 Pro",
     "brand": "品牌",
@@ -566,8 +564,7 @@
     "purchaseDate": "购入日期",
     "price": "购入价",
     "currency": "币种",
-    "lifespan": "预计使用（月）",
-    "lifespanHint": "留空 = 不设预期",
+    "lifespan": "预计使用",
     "warrantyEnd": "保修到期",
     "vendor": "购买渠道",
     "notes": "备注",
@@ -626,6 +623,7 @@
     "lifespanProgress": "寿命进度",
     "category": "分类",
     "noCategory": "未分类",
-    "allCategories": "全部分类"
+    "allCategories": "全部分类",
+    "monthsUnit": "月"
   }
 }
