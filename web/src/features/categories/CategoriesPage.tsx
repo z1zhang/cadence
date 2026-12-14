@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { PencilIcon, PlusIcon, TagsIcon, TrashIcon } from "lucide-react";
+import { PencilIcon, PlusIcon, TagsIcon, Trash2Icon } from "lucide-react";
 
 import { api, errorText, type Category } from "@/lib/api-client";
 import { useCategories, categoryTree } from "@/hooks/use-categories";
@@ -414,7 +414,7 @@ export function CategoriesPage() {
                             aria-label={t("common.delete")}
                             onClick={() => setDeleteTarget(row.cat)}
                           >
-                            <TrashIcon />
+                            <Trash2Icon />
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent>{t("common.delete")}</TooltipContent>

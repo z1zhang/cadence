@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useSearchParams } from "react-router";
-import { PencilIcon, PlusIcon, ReceiptTextIcon, RotateCcwIcon, TrashIcon, XIcon } from "lucide-react";
+import { PencilIcon, PlusIcon, ReceiptTextIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -766,7 +766,7 @@ export function PaymentsPage() {
                               disabled={voidPayment.isPending}
                               onClick={() => setVoidTarget(p)}
                             >
-                              <TrashIcon />
+                              <Trash2Icon />
                             </Button>
                           </TooltipTrigger>
                           <TooltipContent>{t("payments.void")}</TooltipContent>

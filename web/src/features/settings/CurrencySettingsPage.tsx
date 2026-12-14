@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { PlusIcon, TrashIcon } from "lucide-react";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 
 import { api, errorText, type CurrencyRow, type ExchangeRate } from "@/lib/api-client";
 import { useCurrencies, useCurrencyName, useExchangeRates, useWorkspace } from "@/lib/currency";
@@ -310,7 +310,7 @@ function CurrencyTable({
                           aria-label={t("currencySettings.remove")}
                           onClick={() => onRemove(row.code)}
                         >
-                          <TrashIcon />
+                          <Trash2Icon />
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>{t("currencySettings.remove")}</TooltipContent>

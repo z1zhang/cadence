@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { PlayIcon, PlusIcon, TrashIcon } from "lucide-react";
+import { PlayIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import { api, errorText, type ReminderRule } from "@/lib/api-client";
@@ -323,7 +323,7 @@ function ReminderCard() {
                       disabled={remove.isPending}
                       onClick={() => remove.mutate(rule.id)}
                     >
-                      <TrashIcon />
+                      <Trash2Icon />
                     </Button>
                   </div>
                 </div>

@@ -10,7 +10,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
   SearchIcon,
-  TrashIcon,
+  Trash2Icon,
 } from "lucide-react";
 
 import { api, errorText, type Subscription } from "@/lib/api-client";
@@ -494,7 +494,7 @@ export function SubscriptionsPage() {
                               setDeleteTarget(s);
                             }}
                           >
-                            <TrashIcon />
+                            <Trash2Icon />
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent>{t("subscriptions.delete")}</TooltipContent>

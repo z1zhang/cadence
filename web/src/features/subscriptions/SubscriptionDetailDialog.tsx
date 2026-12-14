@@ -3,7 +3,14 @@ import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ArchiveIcon, ChevronDownIcon, ExternalLinkIcon, PencilIcon, RotateCcwIcon, TrashIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ChevronDownIcon,
+  ExternalLinkIcon,
+  PencilIcon,
+  RotateCcwIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { Link } from "react-router";
 
 import { api, errorText } from "@/lib/api-client";
@@ -470,7 +477,7 @@ function SubscriptionDetailBody({
           disabled={remove.isPending}
           onClick={() => setConfirmDelete(true)}
         >
-          <TrashIcon aria-hidden />
+          <Trash2Icon aria-hidden />
           {t("subscriptionDetail.actions.delete")}
         </Button>
       </div>
