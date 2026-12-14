@@ -91,6 +91,14 @@
 }
 
 @layer base {
+  /* Tactile press for clickables that are not the Button component:
+     Radix triggers are plain <button>, the sidebar uses <a>. */
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active,
+  nav a:active {
+    scale: 0.96;
+  }
+
   * {
     @apply border-border outline-ring/50;
   }
@@ -117,6 +125,24 @@
     background: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
   }
 
+  /* Tactile press for clickables that are not the Button component
+     (Radix triggers are plain <button>, the sidebar uses <a>): instant on
+     press, eased back over 200ms so even a quick click is visible.
+     !important outranks the component-level transition utilities. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  nav a {
+    transition-property: color, background-color, border-color, box-shadow, scale !important;
+    transition-duration: 200ms !important;
+    transition-timing-function: ease-out !important;
+  }
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active,
+  nav a:active {
+    scale: 0.96;
+    transition-duration: 0ms !important;
+  }
+
   /* Respect reduced motion (blueprint §4). */
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -128,3 +154,4 @@
     }
   }
 }
+
