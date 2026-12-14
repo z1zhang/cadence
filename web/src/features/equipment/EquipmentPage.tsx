@@ -369,7 +369,7 @@ export function EquipmentPage() {
                 >
                   <TableStickyCell corner="bl">
                     <div className="flex flex-col">
-                      <span className="font-medium">{e.name}</span>
+                      <span>{e.name}</span>
                       <span className="text-muted-foreground text-xs">
                         {[e.brand, e.model].filter(Boolean).join(" · ") || kindLabel(e.kind)}
                       </span>
@@ -381,7 +381,7 @@ export function EquipmentPage() {
                     <MoneyDisplay amount={e.purchase_price} currency={e.currency} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{e.days_held}</TableCell>
-                  <TableCell className="text-right font-medium tabular-nums">
+                  <TableCell className="text-right tabular-nums">
                     <MoneyDisplay amount={e.daily_cost} currency={e.currency} />
                   </TableCell>
                   <TableCell>{statusPill(e.status)}</TableCell>
