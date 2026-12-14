@@ -3038,6 +3038,247 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/equipment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List equipment with per-item and aggregate cost */
+        get: {
+            parameters: {
+                query?: {
+                    status?: string;
+                    kind?: string;
+                    q?: string;
+                    sort?: "purchase_desc" | "daily_asc" | "daily_desc" | "price_desc" | "name";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            equipment?: components["schemas"]["Equipment"][];
+                            summary?: components["schemas"]["EquipmentSummary"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add one piece of equipment */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        kind?: string;
+                        brand?: string;
+                        model?: string;
+                        image_url?: string;
+                        serial_number?: string;
+                        purchase_date: string;
+                        purchase_price: string;
+                        currency: string;
+                        expected_lifespan_months?: number;
+                        warranty_end?: string;
+                        vendor?: string;
+                        notes?: string;
+                        status?: string;
+                        resale_amount?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            equipment?: components["schemas"]["Equipment"];
+                        };
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/equipment/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch one piece of equipment */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            equipment?: components["schemas"]["Equipment"];
+                        };
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete one piece of equipment */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Patch one piece of equipment (partial)
+         * @description Setting a terminal status (retired/sold/lost) without retired_at
+         *     stamps today and stops the cost accrual; switching back to in_use
+         *     clears the retirement fields.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        kind?: string;
+                        brand?: string;
+                        model?: string;
+                        image_url?: string;
+                        serial_number?: string;
+                        purchase_date?: string;
+                        purchase_price?: string;
+                        currency?: string;
+                        expected_lifespan_months?: number;
+                        warranty_end?: string;
+                        vendor?: string;
+                        notes?: string;
+                        status?: string;
+                        retired_at?: string;
+                        resale_amount?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            equipment?: components["schemas"]["Equipment"];
+                        };
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3233,6 +3474,62 @@ export interface components {
             is_system: boolean;
             /** @description Live subscriptions assigned to this category */
             subscription_count: number;
+        };
+        /**
+         * @description One owned item. The cost fields (days_held, net_cost, daily_cost,
+         *     monthly_cost, residual_value) are derived on read, never stored.
+         */
+        Equipment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspace_id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "phone" | "laptop" | "tablet" | "watch" | "camera" | "audio" | "appliance" | "furniture" | "other";
+            brand: string;
+            model: string;
+            image_url?: string | null;
+            serial_number: string;
+            /** @description RFC3339 date of purchase */
+            purchase_date: string;
+            /** @description Decimal amount as a string */
+            purchase_price: string;
+            currency: string;
+            /** @description Price in the workspace base currency */
+            base_amount?: string | null;
+            base_currency?: string | null;
+            expected_lifespan_months?: number | null;
+            warranty_end?: string | null;
+            vendor: string;
+            notes: string;
+            /** @enum {string} */
+            status: "in_use" | "idle" | "retired" | "sold" | "lost";
+            retired_at?: string | null;
+            resale_amount?: string | null;
+            created_at: string;
+            updated_at: string;
+            days_held: number;
+            /** @description Price minus resale */
+            net_cost: string;
+            daily_cost: string;
+            monthly_cost: string;
+            /** @description Estimated remaining value from the expected lifespan */
+            residual_value?: string | null;
+        };
+        EquipmentSummary: {
+            total: number;
+            active: number;
+            retired: number;
+            sold: number;
+            lost: number;
+            /** @description Sum of base_amount */
+            invested: string;
+            /** @description Combined daily cost */
+            daily: string;
+            base_currency: string;
+            /** @description True when some rows had no usable exchange rate */
+            partial: boolean;
         };
         Subscription: {
             /** Format: uuid */

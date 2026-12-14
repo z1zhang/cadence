@@ -1,7 +1,8 @@
 # Cadence · 月律
 
-Personal subscription management: track digital services and recurring
-spending — what you subscribe to, what it really costs, what renews next.
+Personal lifecycle ledger: track digital subscriptions and physical
+equipment — what you pay, what renews next, and what a phone or laptop
+really costs you per day.
 
 - **Stack**: Go 1.26 (Chi, pgx, GORM, golang-migrate) · PostgreSQL · React 19 + TypeScript
 - **Architecture**: modular monolith, workspace-first, API-first

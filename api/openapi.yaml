@@ -12,6 +12,7 @@ tags:
   - name: subscriptions
   - name: analytics
   - name: payments
+  - name: equipment
   - name: currencies
   - name: data-sources
   - name: icons
@@ -212,6 +213,63 @@ components:
         sort_order: { type: integer }
         is_system: { type: boolean }
         subscription_count: { type: integer, description: Live subscriptions assigned to this category }
+
+    Equipment:
+      type: object
+      required: [
+        id, workspace_id, name, kind, brand, model, serial_number, purchase_date,
+        purchase_price, currency, vendor, notes, status, created_at, updated_at,
+        days_held, net_cost, daily_cost, monthly_cost,
+      ]
+      description: |
+        One owned item. The cost fields (days_held, net_cost, daily_cost,
+        monthly_cost, residual_value) are derived on read, never stored.
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name: { type: string }
+        kind:
+          type: string
+          enum: [phone, laptop, tablet, watch, camera, audio, appliance, furniture, other]
+        brand: { type: string }
+        model: { type: string }
+        image_url: { type: [string, "null"] }
+        serial_number: { type: string }
+        purchase_date: { type: string, description: RFC3339 date of purchase }
+        purchase_price: { type: string, description: Decimal amount as a string }
+        currency: { type: string }
+        base_amount: { type: [string, "null"], description: Price in the workspace base currency, frozen at the purchase-date rate }
+        base_currency: { type: [string, "null"] }
+        expected_lifespan_months: { type: [integer, "null"] }
+        warranty_end: { type: [string, "null"] }
+        vendor: { type: string }
+        notes: { type: string }
+        status:
+          type: string
+          enum: [in_use, idle, retired, sold, lost]
+        retired_at: { type: [string, "null"] }
+        resale_amount: { type: [string, "null"] }
+        created_at: { type: string }
+        updated_at: { type: string }
+        days_held: { type: integer }
+        net_cost: { type: string, description: Price minus resale, in the item currency }
+        daily_cost: { type: string }
+        monthly_cost: { type: string }
+        residual_value: { type: [string, "null"], description: Estimated remaining value from the expected lifespan }
+
+    EquipmentSummary:
+      type: object
+      required: [total, active, retired, sold, lost, invested, daily, base_currency, partial]
+      properties:
+        total: { type: integer }
+        active: { type: integer }
+        retired: { type: integer }
+        sold: { type: integer }
+        lost: { type: integer }
+        invested: { type: string, description: Sum of base_amount, in the base currency }
+        daily: { type: string, description: Combined daily cost, in the base currency }
+        base_currency: { type: string }
+        partial: { type: boolean, description: True when some rows had no usable exchange rate }
 
     Subscription:
       type: object
@@ -1421,3 +1479,110 @@ paths:
                               additionalProperties: { type: string }
                   live_subscriptions: { type: integer }
                   expiring_soon: { type: integer }
+
+  /equipment:
+    get:
+      tags: [equipment]
+      summary: List equipment with per-item and aggregate cost
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: kind, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [purchase_desc, daily_asc, daily_desc, price_desc, name] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment:
+                    type: array
+                    items: { $ref: "#/components/schemas/Equipment" }
+                  summary: { $ref: "#/components/schemas/EquipmentSummary" }
+    post:
+      tags: [equipment]
+      summary: Add one piece of equipment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, purchase_date, purchase_price, currency]
+              properties:
+                name: { type: string, maxLength: 200 }
+                kind: { type: string }
+                brand: { type: string }
+                model: { type: string }
+                image_url: { type: string }
+                serial_number: { type: string }
+                purchase_date: { type: string }
+                purchase_price: { type: string }
+                currency: { type: string }
+                expected_lifespan_months: { type: integer }
+                warranty_end: { type: string }
+                vendor: { type: string }
+                notes: { type: string }
+                status: { type: string }
+                resale_amount: { type: string }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { equipment: { $ref: "#/components/schemas/Equipment" } } } } } }
+        "400": { description: Validation failed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /equipment/{id}:
+    get:
+      tags: [equipment]
+      summary: Fetch one piece of equipment
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { equipment: { $ref: "#/components/schemas/Equipment" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    patch:
+      tags: [equipment]
+      summary: Patch one piece of equipment (partial)
+      description: |
+        Setting a terminal status (retired/sold/lost) without retired_at
+        stamps today and stops the cost accrual; switching back to in_use
+        clears the retirement fields.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                kind: { type: string }
+                brand: { type: string }
+                model: { type: string }
+                image_url: { type: string }
+                serial_number: { type: string }
+                purchase_date: { type: string }
+                purchase_price: { type: string }
+                currency: { type: string }
+                expected_lifespan_months: { type: integer }
+                warranty_end: { type: string }
+                vendor: { type: string }
+                notes: { type: string }
+                status: { type: string }
+                retired_at: { type: string }
+                resale_amount: { type: string }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { equipment: { $ref: "#/components/schemas/Equipment" } } } } } }
+        "400": { description: Validation failed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [equipment]
+      summary: Delete one piece of equipment
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

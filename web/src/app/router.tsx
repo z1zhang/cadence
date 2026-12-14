@@ -60,6 +60,10 @@ export function AppRouter() {
                   element: <Navigate to="/subscriptions" replace />,
                 },
                 {
+                  path: "/equipment",
+                  lazy: () => import("@/features/equipment/EquipmentPage"),
+                },
+                {
                   path: "/payments",
                   lazy: () => import("@/features/payments/PaymentsPage"),
                 },

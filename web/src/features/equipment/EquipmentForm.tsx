@@ -1,0 +1,255 @@
+import { useMemo } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useForm } from "react-hook-form";
+import { useTranslation } from "react-i18next";
+import { z } from "zod";
+
+import type { Equipment } from "@/lib/api-client";
+import { useWorkspace } from "@/lib/currency";
+import { CurrencySelect } from "@/components/data-display/CurrencySelect";
+import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { format } from "date-fns";
+
+const KINDS = [
+  "phone",
+  "laptop",
+  "tablet",
+  "watch",
+  "camera",
+  "audio",
+  "appliance",
+  "furniture",
+  "other",
+] as const;
+
+function buildSchema(t: (k: string, o?: Record<string, unknown>) => string) {
+  return z.object({
+    name: z.string().min(1, t("errors.required")),
+    kind: z.enum(KINDS),
+    brand: z.string().optional(),
+    model: z.string().optional(),
+    serial_number: z.string().optional(),
+    purchase_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t("errors.dateFormat")),
+    purchase_price: z.string().regex(/^\d+(\.\d+)?$/, t("errors.amountFormat")),
+    currency: z.string().length(3, t("errors.currencyInvalid")),
+    expected_lifespan_months: z
+      .string()
+      .optional()
+      .refine((v) => !v || /^\d+$/.test(v), t("errors.intervalInvalid")),
+    warranty_end: z.string().optional(),
+    vendor: z.string().optional(),
+    notes: z.string().optional(),
+  });
+}
+
+export type EquipmentFormValues = z.infer<ReturnType<typeof buildSchema>>;
+
+/** Create/edit form for one piece of equipment. */
+export function EquipmentForm({
+  initial,
+  submitting,
+  submitLabel,
+  cancelLabel,
+  onSubmit,
+  onCancel,
+}: {
+  initial?: Equipment;
+  submitting?: boolean;
+  submitLabel: string;
+  cancelLabel: string;
+  onSubmit: (values: EquipmentFormValues) => void;
+  onCancel?: () => void;
+}) {
+  const { t } = useTranslation();
+  const { data: ws } = useWorkspace();
+  const schema = useMemo(() => buildSchema(t), [t]);
+
+  const {
+    register,
+    handleSubmit,
+    control,
+    formState: { errors },
+  } = useForm<EquipmentFormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: initial
+      ? {
+          name: initial.name,
+          kind: initial.kind as (typeof KINDS)[number],
+          brand: initial.brand || undefined,
+          model: initial.model || undefined,
+          serial_number: initial.serial_number || undefined,
+          purchase_date: initial.purchase_date.slice(0, 10),
+          purchase_price: initial.purchase_price,
+          currency: initial.currency,
+          expected_lifespan_months: initial.expected_lifespan_months
+            ? String(initial.expected_lifespan_months)
+            : undefined,
+          warranty_end: initial.warranty_end?.slice(0, 10),
+          vendor: initial.vendor || undefined,
+          notes: initial.notes || undefined,
+        }
+      : {
+          kind: "phone",
+          purchase_date: format(new Date(), "yyyy-MM-dd"),
+          currency: ws?.workspace.base_currency ?? "",
+          expected_lifespan_months: "24",
+        },
+  });
+
+  const err = (msg?: string) => (msg ? <p className="text-destructive text-sm">{msg}</p> : null);
+
+  return (
+    <form className="flex flex-col gap-5" onSubmit={(e) => void handleSubmit(onSubmit)(e)}>
+      <div className="grid grid-cols-[1fr_10rem] gap-4">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="eq-name">{t("equipment.name")}</Label>
+          <Input
+            id="eq-name"
+            placeholder={t("equipment.namePlaceholder")}
+            aria-invalid={!!errors.name}
+            {...register("name")}
+          />
+          {err(errors.name?.message)}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label>{t("equipment.kind")}</Label>
+          <Controller
+            control={control}
+            name="kind"
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger aria-label={t("equipment.kind")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {KINDS.map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {t(`equipment.kinds.${k}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="eq-brand">{t("equipment.brand")}</Label>
+          <Input id="eq-brand" {...register("brand")} />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="eq-model">{t("equipment.model")}</Label>
+          <Input id="eq-model" {...register("model")} />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="flex flex-col gap-2">
+          <Label>{t("equipment.purchaseDate")}</Label>
+          <Controller
+            control={control}
+            name="purchase_date"
+            render={({ field }) => (
+              <DatePicker
+                value={field.value}
+                onChange={(next) => field.onChange(next ?? "")}
+                placeholder={t("equipment.purchaseDate")}
+                clearable={false}
+                aria-invalid={!!errors.purchase_date}
+              />
+            )}
+          />
+          {err(errors.purchase_date?.message)}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="eq-price">{t("equipment.price")}</Label>
+          <Input
+            id="eq-price"
+            inputMode="decimal"
+            aria-invalid={!!errors.purchase_price}
+            {...register("purchase_price")}
+          />
+          {err(errors.purchase_price?.message)}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label>{t("equipment.currency")}</Label>
+          <Controller
+            control={control}
+            name="currency"
+            render={({ field }) => (
+              <CurrencySelect value={field.value} onValueChange={field.onChange} />
+            )}
+          />
+          {err(errors.currency?.message)}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="eq-life">{t("equipment.lifespan")}</Label>
+          <Input
+            id="eq-life"
+            inputMode="numeric"
+            placeholder="24"
+            aria-invalid={!!errors.expected_lifespan_months}
+            {...register("expected_lifespan_months")}
+          />
+          <p className="text-muted-foreground text-xs">{t("equipment.lifespanHint")}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className="flex flex-col gap-2">
+          <Label>{t("equipment.warrantyEnd")}</Label>
+          <Controller
+            control={control}
+            name="warranty_end"
+            render={({ field }) => (
+              <DatePicker
+                value={field.value}
+                onChange={(next) => field.onChange(next ?? "")}
+                placeholder={t("equipment.warrantyEnd")}
+                clearable
+              />
+            )}
+          />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="eq-vendor">{t("equipment.vendor")}</Label>
+          <Input id="eq-vendor" {...register("vendor")} />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="eq-serial">{t("equipment.serial")}</Label>
+        <Input id="eq-serial" {...register("serial_number")} />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="eq-notes">{t("equipment.notes")}</Label>
+        <Textarea id="eq-notes" rows={2} {...register("notes")} />
+      </div>
+
+      <div className="flex justify-end gap-2 border-t pt-4">
+        {onCancel && (
+          <Button type="button" variant="outline" onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+        )}
+        <Button type="submit" disabled={submitting}>
+          {submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}

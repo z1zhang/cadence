@@ -1,0 +1,135 @@
+package equipment
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"cadence/internal/platform/webutil"
+)
+
+// Filter narrows a list query. Empty fields mean "no filter".
+type Filter struct {
+	// Status filters by life-cycle state ("in_use", "retired", …).
+	Status string
+	// Kind filters by equipment kind ("phone", "laptop", …).
+	Kind string
+	// Q is a case-insensitive substring match on name/brand/model.
+	Q string
+	// Sort is one of purchase_desc, daily_asc, daily_desc, price_desc, name.
+	// Daily sorts happen in the service (they depend on today's date).
+	Sort string
+}
+
+// Repository is the persistence boundary for equipment.
+type Repository interface {
+	// List returns the workspace's equipment, newest purchase first.
+	List(ctx context.Context, workspaceID uuid.UUID, f Filter) ([]Equipment, error)
+	// Get returns one item or a mapped not-found error.
+	Get(ctx context.Context, workspaceID, id uuid.UUID) (Equipment, error)
+	// Create inserts one row.
+	Create(ctx context.Context, e Equipment) (Equipment, error)
+	// Update writes the editable columns of one row.
+	Update(ctx context.Context, e Equipment) (Equipment, error)
+	// Delete removes one row.
+	Delete(ctx context.Context, workspaceID, id uuid.UUID) error
+}
+
+// GORMRepository is the *gorm.DB-backed implementation.
+type GORMRepository struct {
+	db *gorm.DB
+}
+
+// NewRepository builds the repository.
+func NewRepository(db *gorm.DB) *GORMRepository { return &GORMRepository{db: db} }
+
+// List implements Repository.
+func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, f Filter) ([]Equipment, error) {
+	q := r.db.WithContext(ctx).
+		Where("workspace_id = ?", workspaceID)
+	if f.Status != "" {
+		q = q.Where("status = ?", f.Status)
+	}
+	if f.Kind != "" {
+		q = q.Where("kind = ?", f.Kind)
+	}
+	if f.Q != "" {
+		like := "%" + f.Q + "%"
+		q = q.Where("name ILIKE ? OR brand ILIKE ? OR model ILIKE ?", like, like, like)
+	}
+	// Deterministic base order; cost sorts are applied by the service.
+	q = q.Order("purchase_date DESC, created_at DESC")
+
+	var out []Equipment
+	if err := q.Find(&out).Error; err != nil {
+		return nil, webutil.MapDBError(err)
+	}
+	return out, nil
+}
+
+// Get implements Repository.
+func (r *GORMRepository) Get(ctx context.Context, workspaceID, id uuid.UUID) (Equipment, error) {
+	var e Equipment
+	err := r.db.WithContext(ctx).
+		Where("id = ? AND workspace_id = ?", id, workspaceID).
+		First(&e).Error
+	if err != nil {
+		return Equipment{}, webutil.MapDBError(err)
+	}
+	return e, nil
+}
+
+// Create implements Repository.
+func (r *GORMRepository) Create(ctx context.Context, e Equipment) (Equipment, error) {
+	if err := r.db.WithContext(ctx).Create(&e).Error; err != nil {
+		return Equipment{}, webutil.MapDBError(err)
+	}
+	return e, nil
+}
+
+// Update implements Repository.
+func (r *GORMRepository) Update(ctx context.Context, e Equipment) (Equipment, error) {
+	err := r.db.WithContext(ctx).
+		Model(&Equipment{}).
+		Where("id = ? AND workspace_id = ?", e.ID, e.WorkspaceID).
+		Updates(map[string]any{
+			"name":                     e.Name,
+			"kind":                     e.Kind,
+			"brand":                    e.Brand,
+			"model":                    e.Model,
+			"image_url":                e.ImageURL,
+			"serial_number":            e.SerialNumber,
+			"purchase_date":            e.PurchaseDate,
+			"purchase_price":           e.PurchasePrice,
+			"currency":                 e.Currency,
+			"base_amount":              e.BaseAmount,
+			"base_currency":            e.BaseCurrency,
+			"exchange_rate":            e.ExchangeRate,
+			"expected_lifespan_months": e.ExpectedLifespanMonths,
+			"warranty_end":             e.WarrantyEnd,
+			"vendor":                   e.Vendor,
+			"notes":                    e.Notes,
+			"status":                   e.Status,
+			"retired_at":               e.RetiredAt,
+			"resale_amount":            e.ResaleAmount,
+		}).Error
+	if err != nil {
+		return Equipment{}, webutil.MapDBError(err)
+	}
+	return e, nil
+}
+
+// Delete implements Repository.
+func (r *GORMRepository) Delete(ctx context.Context, workspaceID, id uuid.UUID) error {
+	res := r.db.WithContext(ctx).
+		Where("id = ? AND workspace_id = ?", id, workspaceID).
+		Delete(&Equipment{})
+	if res.Error != nil {
+		return webutil.MapDBError(res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return webutil.MapDBError(gorm.ErrRecordNotFound)
+	}
+	return nil
+}

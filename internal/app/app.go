@@ -21,6 +21,7 @@ import (
 	"cadence/internal/category"
 	"cadence/internal/currency"
 	"cadence/internal/datasource"
+	"cadence/internal/equipment"
 	"cadence/internal/exchange"
 	"cadence/internal/identity"
 	"cadence/internal/importexport"
@@ -149,6 +150,10 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	// through injected readers — the same instances, never duplicates.
 	paymentHandler := payment.NewHandler(payment.NewService(db, subscriptionSvc, wsRepo, currencySvc), log)
 	analyticsHandler := analytics.NewHandler(analytics.NewService(db), log)
+	// equipment prices snapshot the purchase-date rate, so it reads the
+	// same workspace + currency instances the payment domain uses.
+	equipmentHandler := equipment.NewHandler(
+		equipment.NewService(equipment.NewRepository(db), wsRepo, currencySvc), log)
 	importExportHandler := importexport.NewHandler(db, log)
 	notificationHandler := notification.NewHandler(notification.NewService(db), log)
 	assetHandler := asset.NewHandler(asset.NewService(db), log)
@@ -173,6 +178,7 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 			subscriptionHandler.Routes(r)
 			paymentHandler.Routes(r)
 			analyticsHandler.Routes(r)
+			equipmentHandler.Routes(r)
 			importExportHandler.Routes(r)
 			notificationHandler.Routes(r)
 			jobsHandler.Routes(r)

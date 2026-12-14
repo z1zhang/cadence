@@ -46,6 +46,12 @@ export type Subscription =
 export type Category =
   NonNullable<paths["/categories"]["get"]["responses"][200]["content"]["application/json"]["categories"]>[number];
 
+export type Equipment =
+  NonNullable<paths["/equipment"]["get"]["responses"][200]["content"]["application/json"]["equipment"]>[number];
+
+export type EquipmentSummary =
+  NonNullable<paths["/equipment"]["get"]["responses"][200]["content"]["application/json"]["summary"]>;
+
 export type Workspace =
   NonNullable<paths["/workspaces/current"]["get"]["responses"][200]["content"]["application/json"]["workspace"]>;
 
