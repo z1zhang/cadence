@@ -615,7 +615,14 @@ function EquipmentDetail({
                 <MoneyDisplay amount={item.resale_amount} currency={item.currency} />,
               )
             : null}
-          {item.notes ? row(t("equipment.notes"), item.notes) : null}
+          {/* Notes get their own full-width row: the label/value layout
+              squeezes long text, and newlines must survive. */}
+          {item.notes ? (
+            <div className="flex flex-col gap-1 text-sm">
+              <span className="text-muted-foreground">{t("equipment.notes")}</span>
+              <p className="whitespace-pre-wrap break-words">{item.notes}</p>
+            </div>
+          ) : null}
         </div>
 
         <DialogFooter className="flex-wrap justify-between gap-2 sm:justify-between">

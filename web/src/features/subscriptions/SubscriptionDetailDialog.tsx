@@ -697,7 +697,7 @@ function SubscriptionDetailBody({
                   <div className="text-muted-foreground mb-1 text-xs font-medium uppercase tracking-wide">
                     {t("subscriptionDetail.notes")}
                   </div>
-                  <p>{s.notes}</p>
+                  <p className="whitespace-pre-wrap break-words">{s.notes}</p>
                 </div>
                 <Separator />
               </>
