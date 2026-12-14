@@ -410,7 +410,7 @@ export function EquipmentPage() {
                         <ArchiveIcon />
                       </Button>
                       <Button
-                        variant="destructive-outline"
+                        variant="destructive-ghost"
                         size="icon-sm"
                         aria-label={t("equipment.delete")}
                         onClick={(ev) => {

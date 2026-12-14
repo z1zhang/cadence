@@ -304,7 +304,7 @@ function CurrencyTable({
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
-                          variant="destructive-outline"
+                          variant="destructive-ghost"
                           size="icon-sm"
                           disabled={saving}
                           aria-label={t("currencySettings.remove")}

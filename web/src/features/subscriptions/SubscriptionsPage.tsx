@@ -485,7 +485,7 @@ export function SubscriptionsPage() {
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
-                            variant="destructive-outline"
+                            variant="destructive-ghost"
                             size="icon-sm"
                             disabled={remove.isPending}
                             aria-label={t("subscriptions.delete")}
