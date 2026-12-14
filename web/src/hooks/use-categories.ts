@@ -2,12 +2,19 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api, type Category } from "@/lib/api-client";
 
-/** Workspace categories (reference data, includes live subscription counts). */
-export function useCategories() {
+export type CategoryScope = "subscription" | "equipment";
+
+/**
+ * Workspace categories (reference data) plus the live count of what they
+ * group. Scope separates the subscription list from the equipment list.
+ */
+export function useCategories(scope?: CategoryScope) {
   return useQuery({
-    queryKey: ["categories"],
+    queryKey: ["categories", scope ?? "all"],
     queryFn: async (): Promise<Category[]> => {
-      const { data, error } = await api.GET("/categories");
+      const { data, error } = await api.GET("/categories", {
+        params: { query: scope ? { scope } : {} },
+      });
       if (error) throw error;
       return data?.categories ?? [];
     },

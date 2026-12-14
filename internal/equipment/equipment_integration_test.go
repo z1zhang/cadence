@@ -26,10 +26,24 @@ func TestEquipmentLifecycle(t *testing.T) {
 	}, nil)
 	require.Equal(t, 200, status, "base currency: %v", resp)
 
+	// Equipment categories are user data, seeded per workspace.
+	status, resp = c.Do("GET", s.URL+"/api/v1/categories?scope=equipment", nil, nil)
+	require.Equal(t, 200, status, "list equipment categories: %v", resp)
+	cats := resp["categories"].([]any)
+	require.NotEmpty(t, cats, "default equipment categories are seeded")
+	var phoneID string
+	for _, raw := range cats {
+		cat := raw.(map[string]any)
+		if cat["name"] == "Phone" {
+			phoneID = cat["id"].(string)
+		}
+	}
+	require.NotEmpty(t, phoneID)
+
 	purchased := time.Now().UTC().AddDate(0, 0, -30).Format("2006-01-02")
 	status, resp = c.Do("POST", s.URL+"/api/v1/equipment", map[string]any{
 		"name":                     "iPhone 15",
-		"kind":                     "phone",
+		"category_id":              phoneID,
 		"brand":                    "Apple",
 		"purchase_date":            purchased,
 		"purchase_price":           "8000.00",
@@ -40,6 +54,8 @@ func TestEquipmentLifecycle(t *testing.T) {
 	created := resp["equipment"].(map[string]any)
 	id := created["id"].(string)
 	require.Equal(t, "in_use", created["status"])
+	require.Equal(t, phoneID, created["category_id"])
+	require.Equal(t, "Phone", created["category_name"])
 	require.Equal(t, 30, int(created["days_held"].(float64)))
 	require.NotNil(t, created["residual_value"], "lifespan implies a residual estimate")
 
@@ -94,11 +110,15 @@ func TestEquipmentValidationAndSorting(t *testing.T) {
 	}, nil)
 	require.Equal(t, 400, status, "zero price: %v", resp)
 
+	// A subscription category must not be usable for equipment.
+	status, resp = c.Do("GET", s.URL+"/api/v1/categories?scope=subscription", nil, nil)
+	require.Equal(t, 200, status, "list subscription categories: %v", resp)
+	subCat := resp["categories"].([]any)[0].(map[string]any)["id"].(string)
 	status, resp = c.Do("POST", s.URL+"/api/v1/equipment", map[string]any{
-		"name": "Bad", "kind": "spaceship", "purchase_date": "2026-01-01",
+		"name": "Bad", "category_id": subCat, "purchase_date": "2026-01-01",
 		"purchase_price": "10", "currency": "USD",
 	}, nil)
-	require.Equal(t, 400, status, "unknown kind: %v", resp)
+	require.Equal(t, 400, status, "subscription category on equipment: %v", resp)
 
 	status, resp = c.Do("POST", s.URL+"/api/v1/equipment", map[string]any{
 		"name": "Bad", "purchase_date": "2026-01-01", "purchase_price": "10", "currency": "XXX",

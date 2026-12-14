@@ -71,7 +71,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	status, body = dst.Do("POST", s.URL+"/api/v1/import-export/import", json.RawMessage(payload), nil)
 	require.Equal(t, 200, status, "body: %v", body)
 	counts = body["counts"].(map[string]any)
-	require.EqualValues(t, 9, counts["categories_matched"], "B already has the 9 seeded categories")
+	require.EqualValues(t, 16, counts["categories_matched"], "B already has the 16 seeded categories")
 	require.EqualValues(t, 1, counts["subscriptions"])
 	require.EqualValues(t, 1, counts["charges"])
 	require.EqualValues(t, 1, counts["refunds"])

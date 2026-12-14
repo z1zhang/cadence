@@ -60,7 +60,7 @@ function MultiCurrencyAmount({ entries }: { entries: [string, string][] }) {
 
 export function DashboardPage() {
   const { t } = useTranslation();
-  const { data: categories = [] } = useCategories();
+  const { data: categories = [] } = useCategories("subscription");
   // Analytics returns category ids; the icon lives on the category itself.
   const iconById = new Map(categories.map((c) => [c.id, c.icon]));
 

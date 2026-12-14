@@ -47,7 +47,7 @@ func TestExportFullWorkspaceSnapshot(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &doc))
 	require.Equal(t, 1, doc.FormatVersion)
 	require.Equal(t, "USD", doc.Workspace.BaseCurrency)
-	require.Len(t, doc.Categories, 9, "default categories exported")
+	require.Len(t, doc.Categories, 16, "default categories exported (both scopes)")
 	require.Len(t, doc.Subscriptions, 1)
 	require.Equal(t, "15.5", doc.Subscriptions[0]["amount"])
 	require.Len(t, doc.Payments, 1)

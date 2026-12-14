@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
+	"cadence/internal/category"
 	"cadence/internal/workspace"
 	"cadence/pkg/money"
 )
@@ -16,6 +17,11 @@ import (
 // WorkspaceReader is the slice of the workspace domain equipment needs.
 type WorkspaceReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (workspace.Workspace, error)
+}
+
+// CategoryReader is the slice of the category domain equipment needs.
+type CategoryReader interface {
+	Get(ctx context.Context, workspaceID, id uuid.UUID) (category.Category, error)
 }
 
 // RatesReader is the slice of the currency domain equipment needs.
@@ -45,13 +51,20 @@ type Service struct {
 	repo  Repository
 	ws    WorkspaceReader
 	rates RatesReader
+	cats  CategoryReader
 	// now is injectable so cost math is testable.
 	now func() time.Time
 }
 
 // NewService builds the service.
-func NewService(repo Repository, ws WorkspaceReader, rates RatesReader) *Service {
-	return &Service{repo: repo, ws: ws, rates: rates, now: func() time.Time { return time.Now().UTC() }}
+func NewService(repo Repository, ws WorkspaceReader, rates RatesReader, cats CategoryReader) *Service {
+	return &Service{
+		repo:  repo,
+		ws:    ws,
+		rates: rates,
+		cats:  cats,
+		now:   func() time.Time { return time.Now().UTC() },
+	}
 }
 
 // List returns the filtered items plus the aggregate summary.
@@ -142,7 +155,6 @@ func (s *Service) Create(ctx context.Context, wsID uuid.UUID, in Input) (Equipme
 		ID:            uuid.New(),
 		WorkspaceID:   wsID,
 		Name:          strings.TrimSpace(*in.Name),
-		Kind:          "other",
 		Brand:         deref(in.Brand),
 		Model:         deref(in.Model),
 		ImageURL:      emptyToNil(in.ImageURL),
@@ -154,11 +166,12 @@ func (s *Service) Create(ctx context.Context, wsID uuid.UUID, in Input) (Equipme
 		Notes:         deref(in.Notes),
 		Status:        string(StatusInUse),
 	}
-	if in.Kind != nil && strings.TrimSpace(*in.Kind) != "" {
-		if !ValidKind(*in.Kind) {
-			return Equipment{}, field("kind", "is not a known equipment kind")
+	if in.CategoryID != nil && strings.TrimSpace(*in.CategoryID) != "" {
+		id, err := s.validateCategory(ctx, wsID, *in.CategoryID)
+		if err != nil {
+			return Equipment{}, err
 		}
-		e.Kind = *in.Kind
+		e.CategoryID = id
 	}
 	if err := applyOptional(&e, in); err != nil {
 		return Equipment{}, err
@@ -174,7 +187,11 @@ func (s *Service) Create(ctx context.Context, wsID uuid.UUID, in Input) (Equipme
 	if err := s.snapshotRate(ctx, wsID, &e); err != nil {
 		return Equipment{}, err
 	}
-	return s.repo.Create(ctx, e)
+	if _, err := s.repo.Create(ctx, e); err != nil {
+		return Equipment{}, err
+	}
+	// Re-read so the response carries the prefetched category name.
+	return s.repo.Get(ctx, wsID, e.ID)
 }
 
 // Update patches one item. Terminal statuses stamp retired_at (default now);
@@ -192,11 +209,16 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in Input) (Equ
 		}
 		e.Name = strings.TrimSpace(*in.Name)
 	}
-	if in.Kind != nil {
-		if !ValidKind(*in.Kind) {
-			return Equipment{}, field("kind", "is not a known equipment kind")
+	if in.CategoryID != nil {
+		if strings.TrimSpace(*in.CategoryID) == "" {
+			e.CategoryID = nil
+		} else {
+			id, err := s.validateCategory(ctx, wsID, *in.CategoryID)
+			if err != nil {
+				return Equipment{}, err
+			}
+			e.CategoryID = id
 		}
-		e.Kind = *in.Kind
 	}
 	if in.Brand != nil {
 		e.Brand = *in.Brand
@@ -259,7 +281,10 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in Input) (Equ
 		e.ResaleAmount = nil
 	}
 
-	return s.repo.Update(ctx, e)
+	if _, err := s.repo.Update(ctx, e); err != nil {
+		return Equipment{}, err
+	}
+	return s.repo.Get(ctx, wsID, e.ID)
 }
 
 // Delete removes one item.
@@ -355,6 +380,26 @@ func (s *Service) snapshotRate(ctx context.Context, wsID uuid.UUID, e *Equipment
 	e.BaseCurrency = &base
 	e.ExchangeRate = &rate
 	return nil
+}
+
+// validateCategory resolves a category reference, requiring the equipment
+// scope so a subscription category cannot be attached to an item.
+func (s *Service) validateCategory(ctx context.Context, wsID uuid.UUID, raw string) (*uuid.UUID, error) {
+	id, err := uuid.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, field("category_id", "must be a UUID")
+	}
+	if s.cats == nil {
+		return nil, field("category_id", "categories are unavailable")
+	}
+	c, err := s.cats.Get(ctx, wsID, id)
+	if err != nil {
+		return nil, field("category_id", "references an unknown category in this workspace")
+	}
+	if c.Scope != "equipment" {
+		return nil, field("category_id", "must be an equipment category")
+	}
+	return &id, nil
 }
 
 func (s *Service) baseCurrency(ctx context.Context, wsID uuid.UUID) string {

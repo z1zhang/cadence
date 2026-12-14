@@ -86,7 +86,7 @@ export function SubscriptionsPage() {
   const [archiveTarget, setArchiveTarget] = useState<Subscription | null>(null);
   const queryClient = useQueryClient();
   const { page, pageSize, setPage, setPageSize } = usePagination();
-  const { data: categories = [] } = useCategories();
+  const { data: categories = [] } = useCategories("subscription");
   const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
   const tree = categoryTree(categories);
 

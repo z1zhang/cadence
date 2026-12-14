@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
 import type { Equipment } from "@/lib/api-client";
+import { useCategories } from "@/hooks/use-categories";
 import { useWorkspace } from "@/lib/currency";
 import { CurrencySelect } from "@/components/data-display/CurrencySelect";
 import { Button } from "@/components/ui/button";
@@ -21,22 +22,13 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { format } from "date-fns";
 
-const KINDS = [
-  "phone",
-  "laptop",
-  "tablet",
-  "watch",
-  "camera",
-  "audio",
-  "appliance",
-  "furniture",
-  "other",
-] as const;
+// Radix forbids an empty item value; "no category" travels as this key.
+const NO_CATEGORY = "__none__";
 
 function buildSchema(t: (k: string, o?: Record<string, unknown>) => string) {
   return z.object({
     name: z.string().min(1, t("errors.required")),
-    kind: z.enum(KINDS),
+    category_id: z.string().optional(),
     brand: z.string().optional(),
     model: z.string().optional(),
     serial_number: z.string().optional(),
@@ -73,6 +65,7 @@ export function EquipmentForm({
 }) {
   const { t } = useTranslation();
   const { data: ws } = useWorkspace();
+  const { data: categories = [] } = useCategories("equipment");
   const schema = useMemo(() => buildSchema(t), [t]);
 
   const {
@@ -85,7 +78,7 @@ export function EquipmentForm({
     defaultValues: initial
       ? {
           name: initial.name,
-          kind: initial.kind as (typeof KINDS)[number],
+          category_id: initial.category_id ?? "",
           brand: initial.brand || undefined,
           model: initial.model || undefined,
           serial_number: initial.serial_number || undefined,
@@ -100,7 +93,7 @@ export function EquipmentForm({
           notes: initial.notes || undefined,
         }
       : {
-          kind: "phone",
+          category_id: "",
           purchase_date: format(new Date(), "yyyy-MM-dd"),
           currency: ws?.workspace.base_currency ?? "",
           expected_lifespan_months: "24",
@@ -123,19 +116,23 @@ export function EquipmentForm({
           {err(errors.name?.message)}
         </div>
         <div className="flex flex-col gap-2">
-          <Label>{t("equipment.kind")}</Label>
+          <Label>{t("equipment.category")}</Label>
           <Controller
             control={control}
-            name="kind"
+            name="category_id"
             render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger aria-label={t("equipment.kind")}>
+              <Select
+                value={field.value || NO_CATEGORY}
+                onValueChange={(v) => field.onChange(v === NO_CATEGORY ? "" : v)}
+              >
+                <SelectTrigger aria-label={t("equipment.category")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {KINDS.map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {t(`equipment.kinds.${k}`)}
+                  <SelectItem value={NO_CATEGORY}>{t("equipment.noCategory")}</SelectItem>
+                  {categories.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
                     </SelectItem>
                   ))}
                 </SelectContent>

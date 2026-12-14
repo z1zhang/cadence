@@ -101,7 +101,7 @@ function SubscriptionDetailBody({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { data: categories = [] } = useCategories();
+  const { data: categories = [] } = useCategories("subscription");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [editOpen, setEditOpen] = useState(false);

@@ -86,9 +86,24 @@ func (r *GORMRepository) CreateRegistration(ctx context.Context, user User) (Use
 				Icon:        c.Icon,
 				SortOrder:   i,
 				IsSystem:    true,
+				Scope:       "subscription",
 			}
 			if err := tx.Create(&cat).Error; err != nil {
 				return fmt.Errorf("seed category %q: %w", c.Name, err)
+			}
+		}
+		for i, c := range defaultEquipmentCategories {
+			cat := seedCategory{
+				ID:          uuid.New(),
+				WorkspaceID: workspaceID,
+				Name:        c.Name,
+				Icon:        c.Icon,
+				SortOrder:   i,
+				IsSystem:    true,
+				Scope:       "equipment",
+			}
+			if err := tx.Create(&cat).Error; err != nil {
+				return fmt.Errorf("seed equipment category %q: %w", c.Name, err)
 			}
 		}
 
@@ -236,6 +251,7 @@ type seedCategory struct {
 	Icon        string    `gorm:"column:icon"`
 	SortOrder   int       `gorm:"column:sort_order"`
 	IsSystem    bool      `gorm:"column:is_system"`
+	Scope       string    `gorm:"column:scope"`
 }
 
 func (seedCategory) TableName() string { return "cadence_category" }

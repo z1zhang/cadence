@@ -15,11 +15,19 @@ func TestCategoryCRUD(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
-	// Seeded defaults are visible.
+	// Seeded defaults are visible: 9 subscription + 7 equipment.
 	status, body := c.Do("GET", s.URL+"/api/v1/categories", nil, nil)
 	require.Equal(t, 200, status, "body: %v", body)
 	list := body["categories"].([]any)
-	require.Len(t, list, 9, "default categories")
+	require.Len(t, list, 16, "default categories (both scopes)")
+
+	status, body = c.Do("GET", s.URL+"/api/v1/categories?scope=equipment", nil, nil)
+	require.Equal(t, 200, status, "equipment scope: %v", body)
+	require.Len(t, body["categories"].([]any), 7, "default equipment categories")
+
+	status, body = c.Do("GET", s.URL+"/api/v1/categories?scope=subscription", nil, nil)
+	require.Equal(t, 200, status, "subscription scope: %v", body)
+	require.Len(t, body["categories"].([]any), 9, "default subscription categories")
 
 	// Create.
 	status, body = c.Do("POST", s.URL+"/api/v1/categories", map[string]any{
@@ -48,7 +56,7 @@ func TestCategoryCRUD(t *testing.T) {
 		for _, raw := range body["categories"].([]any) {
 			cat := raw.(map[string]any)
 			if cat["id"] == categoryID {
-				return cat["subscription_count"].(float64)
+				return cat["item_count"].(float64)
 			}
 		}
 		t.Fatalf("category %s missing from list", categoryID)
@@ -87,10 +95,10 @@ func TestCategoryCRUD(t *testing.T) {
 	status, body = c.Do("DELETE", s.URL+"/api/v1/categories/"+id, nil, nil)
 	require.Equal(t, 404, status, "second delete: %v", body)
 
-	// Count back at 9.
+	// Back to the seeded 16 (both scopes).
 	status, body = c.Do("GET", s.URL+"/api/v1/categories", nil, nil)
 	require.Equal(t, 200, status)
-	require.Len(t, body["categories"].([]any), 9)
+	require.Len(t, body["categories"].([]any), 16)
 }
 
 // TestCategoryWorkspaceIsolation is the plan's top-priority test (§11):

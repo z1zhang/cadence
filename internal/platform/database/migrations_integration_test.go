@@ -86,7 +86,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_billing_unit_check")
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_status_check")
 	assertIndexExists(t, conn, "users_email_unique")
-	assertIndexExists(t, conn, "categories_workspace_name_unique")
+	assertIndexExists(t, conn, "categories_workspace_name_scope_unique")
 
 	// 6. Roll back all migrations, then re-apply (tests down.sql too).
 	require.NoError(t, m.Down())

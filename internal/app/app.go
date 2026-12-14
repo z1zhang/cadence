@@ -128,7 +128,8 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	wsRepo := workspace.NewRepository(db)
 	wsMiddleware := workspace.NewMiddleware(wsRepo, log)
 	wsHandler := workspace.NewHandler(workspace.NewService(wsRepo), log)
-	categoryHandler := category.NewHandler(category.NewService(db), log)
+	categorySvc := category.NewService(db)
+	categoryHandler := category.NewHandler(categorySvc, log)
 	currencySvc := currency.NewService(db)
 	currencyHandler := currency.NewHandler(currencySvc, log)
 
@@ -153,7 +154,7 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	// equipment prices snapshot the purchase-date rate, so it reads the
 	// same workspace + currency instances the payment domain uses.
 	equipmentHandler := equipment.NewHandler(
-		equipment.NewService(equipment.NewRepository(db), wsRepo, currencySvc), log)
+		equipment.NewService(equipment.NewRepository(db), wsRepo, currencySvc, categorySvc), log)
 	importExportHandler := importexport.NewHandler(db, log)
 	notificationHandler := notification.NewHandler(notification.NewService(db), log)
 	assetHandler := asset.NewHandler(asset.NewService(db), log)

@@ -33,21 +33,38 @@ type Category struct {
 	Color       string     `gorm:"column:color"`
 	SortOrder   int        `gorm:"column:sort_order"`
 	IsSystem    bool       `gorm:"column:is_system"`
-	CreatedAt   time.Time  `gorm:"column:created_at;type:timestamptz"`
-	UpdatedAt   time.Time  `gorm:"column:updated_at;type:timestamptz"`
+	// Scope is "subscription" or "equipment"; one table serves both.
+	Scope     string    `gorm:"column:scope"`
+	CreatedAt time.Time `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt time.Time `gorm:"column:updated_at;type:timestamptz"`
 
-	// SubscriptionCount is a read-only aggregate filled by List.
-	SubscriptionCount int64 `gorm:"column:subscription_count;->"`
+	// ItemCount is a read-only aggregate filled by List: live
+	// subscriptions for a subscription category, equipment for an
+	// equipment category.
+	ItemCount int64 `gorm:"column:item_count;->"`
 }
 
 // TableName pins the singular table name (migration 0007).
 func (Category) TableName() string { return "cadence_category" }
+
+// Scopes partition one category table into subscription and equipment
+// lists; the scope is fixed when the category is created.
+const (
+	ScopeSubscription = "subscription"
+	ScopeEquipment    = "equipment"
+)
+
+// ValidScope reports whether the string is a known scope.
+func ValidScope(scope string) bool {
+	return scope == ScopeSubscription || scope == ScopeEquipment
+}
 
 // Input is the create/update payload shape. PATCH semantics: nil
 // fields are left unchanged; Name is required on create. ParentID ""
 // moves the category back to the top level.
 type Input struct {
 	Name      *string `json:"name"`
+	Scope     *string `json:"scope"`
 	Icon      *string `json:"icon"`
 	Color     *string `json:"color"`
 	SortOrder *int    `json:"sort_order"`
@@ -83,21 +100,35 @@ func NewService(db *gorm.DB) *Service {
 	return &Service{db: db}
 }
 
-// List returns the workspace's categories with their live subscription
-// counts, ordered.
-func (s *Service) List(ctx context.Context, workspaceID uuid.UUID) ([]Category, error) {
+// List returns the workspace's categories with a live count of whatever
+// they group (subscriptions or equipment), ordered. An empty scope returns
+// both scopes.
+func (s *Service) List(ctx context.Context, workspaceID uuid.UUID, scope string) ([]Category, error) {
+	if scope != "" && !ValidScope(scope) {
+		return nil, webutil.Field("scope", "must be subscription or equipment")
+	}
 	var out []Category
-	const q = `
+	q := `
 SELECT c.id, c.workspace_id, c.parent_id, c.name, c.icon, c.color, c.sort_order,
-       c.is_system, c.created_at, c.updated_at,
-       (SELECT COUNT(*) FROM cadence_subscription s
-         WHERE s.category_id = c.id
-           AND s.workspace_id = c.workspace_id
-           AND s.deleted_at IS NULL) AS subscription_count
+       c.is_system, c.scope, c.created_at, c.updated_at,
+       CASE c.scope
+         WHEN 'equipment' THEN (SELECT COUNT(*) FROM cadence_equipment e
+                                 WHERE e.category_id = c.id
+                                   AND e.workspace_id = c.workspace_id)
+         ELSE (SELECT COUNT(*) FROM cadence_subscription s
+                WHERE s.category_id = c.id
+                  AND s.workspace_id = c.workspace_id
+                  AND s.deleted_at IS NULL)
+       END AS item_count
 FROM cadence_category c
-WHERE c.workspace_id = ?
-ORDER BY c.sort_order, c.name`
-	if err := s.db.WithContext(ctx).Raw(q, workspaceID).Scan(&out).Error; err != nil {
+WHERE c.workspace_id = ?`
+	args := []any{workspaceID}
+	if scope != "" {
+		q += ` AND c.scope = ?`
+		args = append(args, scope)
+	}
+	q += ` ORDER BY c.scope, c.sort_order, c.name`
+	if err := s.db.WithContext(ctx).Raw(q, args...).Scan(&out).Error; err != nil {
 		return nil, fmt.Errorf("list categories: %w", err)
 	}
 	return out, nil
@@ -123,10 +154,19 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 	if err := validateMerged(name, icon, color, sortOrder); err != nil {
 		return Category{}, err
 	}
+	scope := ScopeSubscription
+	if in.Scope != nil && strings.TrimSpace(*in.Scope) != "" {
+		scope = strings.TrimSpace(*in.Scope)
+	}
+	if !ValidScope(scope) {
+		return Category{}, pkgerrors.ErrValidation.WithDetails(
+			pkgerrors.Field("scope", "must be subscription or equipment"))
+	}
 	c := Category{
 		ID:          uuid.New(),
 		WorkspaceID: workspaceID,
 		Name:        name,
+		Scope:       scope,
 		Icon:        icon,
 		Color:       color,
 		SortOrder:   sortOrder,
@@ -151,6 +191,9 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		return Category{}, err
 	}
 
+	if in.Scope != nil && *in.Scope != existing.Scope {
+		return Category{}, webutil.Field("scope", "the scope of a category cannot change")
+	}
 	name := existing.Name
 	icon := existing.Icon
 	color := existing.Color
@@ -249,10 +292,15 @@ func (s *Service) Get(ctx context.Context, workspaceID, id uuid.UUID) (Category,
 	var c Category
 	err := s.db.WithContext(ctx).
 		Select(`cadence_category.*,
-			(SELECT COUNT(*) FROM cadence_subscription s
-			  WHERE s.category_id = cadence_category.id
-			    AND s.workspace_id = cadence_category.workspace_id
-			    AND s.deleted_at IS NULL) AS subscription_count`).
+			CASE cadence_category.scope
+			  WHEN 'equipment' THEN (SELECT COUNT(*) FROM cadence_equipment e
+			                          WHERE e.category_id = cadence_category.id
+			                            AND e.workspace_id = cadence_category.workspace_id)
+			  ELSE (SELECT COUNT(*) FROM cadence_subscription s
+			         WHERE s.category_id = cadence_category.id
+			           AND s.workspace_id = cadence_category.workspace_id
+			           AND s.deleted_at IS NULL)
+			END AS item_count`).
 		Where("id = ? AND workspace_id = ?", id, workspaceID).
 		First(&c).Error
 	if err != nil {
@@ -313,11 +361,12 @@ type CategoryDTO struct {
 	Icon        string  `json:"icon"`
 	Color       string  `json:"color"`
 	SortOrder   int     `json:"sort_order"`
+	Scope       string  `json:"scope"`
 	IsSystem    bool    `json:"is_system"`
 	CreatedAt   string  `json:"created_at"`
 	UpdatedAt   string  `json:"updated_at"`
 
-	SubscriptionCount int64 `json:"subscription_count"`
+	ItemCount int64 `json:"item_count"`
 }
 
 func toDTO(c Category) CategoryDTO {
@@ -329,10 +378,11 @@ func toDTO(c Category) CategoryDTO {
 		Color:       c.Color,
 		SortOrder:   c.SortOrder,
 		IsSystem:    c.IsSystem,
+		Scope:       c.Scope,
 		CreatedAt:   c.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:   c.UpdatedAt.UTC().Format(time.RFC3339),
 
-		SubscriptionCount: c.SubscriptionCount,
+		ItemCount: c.ItemCount,
 	}
 	if c.ParentID != nil {
 		dto.ParentID = new(c.ParentID.String())
@@ -366,7 +416,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	cats, err := h.svc.List(r.Context(), wsID)
+	cats, err := h.svc.List(r.Context(), wsID, r.URL.Query().Get("scope"))
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return

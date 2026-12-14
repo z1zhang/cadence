@@ -98,7 +98,7 @@ export function SubscriptionForm({
 }) {
   const { t } = useTranslation();
   const { data: ws } = useWorkspace();
-  const { data: categories = [] } = useCategories();
+  const { data: categories = [] } = useCategories("subscription");
   const tree = useMemo(() => categoryTree(categories), [categories]);
 
   const periodStart = initial?.current_period_start.slice(0, 10);

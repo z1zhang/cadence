@@ -64,6 +64,23 @@ var defaultCategories = []DefaultCategory{
 	{Name: "Other", Icon: "circle"},
 }
 
+// DefaultEquipmentCategory seeds the equipment side of the same table
+// (scope = "equipment").
+type DefaultEquipmentCategory struct {
+	Name string
+	Icon string
+}
+
+var defaultEquipmentCategories = []DefaultEquipmentCategory{
+	{Name: "Phone", Icon: "smartphone"},
+	{Name: "Laptop", Icon: "laptop"},
+	{Name: "Tablet", Icon: "tablet"},
+	{Name: "Camera", Icon: "camera"},
+	{Name: "Audio", Icon: "headphones"},
+	{Name: "Appliance", Icon: "plug"},
+	{Name: "Other", Icon: "package"},
+}
+
 // DefaultReminderOffsets seeds every new workspace (plan §4.8: lead
 // days before a renewal).
 var DefaultReminderOffsets = []int{30, 7, 1, 0}

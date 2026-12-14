@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { PencilIcon, PlusIcon, TagsIcon, Trash2Icon } from "lucide-react";
 
 import { api, errorText, type Category } from "@/lib/api-client";
-import { useCategories, categoryTree } from "@/hooks/use-categories";
+import { useCategories, categoryTree, type CategoryScope } from "@/hooks/use-categories";
 import { CategoryIcon, CATEGORY_ICONS } from "@/components/data-display/CategoryIcon";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -54,6 +54,7 @@ function CategoryDialog({
   open,
   editing,
   categories,
+  scope,
   onOpenChange,
   onSaved,
 }: {
@@ -61,6 +62,8 @@ function CategoryDialog({
   /** null = create mode. */
   editing: Category | null;
   categories: Category[];
+  /** Which list a NEW category belongs to (existing ones keep theirs). */
+  scope: CategoryScope;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }) {
@@ -111,7 +114,8 @@ function CategoryDialog({
       const body = {
         name: values.name,
         ...(values.icon ? { icon: values.icon } : {}),
-        parent_id: parent,
+        ...(!editing ? { scope } : {}),
+        ...(scope === "subscription" ? { parent_id: parent } : {}),
       };
       if (editing) {
         const { error } = await api.PATCH("/categories/{id}", {
@@ -197,6 +201,7 @@ function CategoryDialog({
               </PopoverContent>
             </Popover>
           </div>
+          {scope === "subscription" ? (
           <div className="flex flex-col gap-2">
             <Label>{t("categories.parent")}</Label>
             <Select
@@ -220,6 +225,7 @@ function CategoryDialog({
               <p className="text-muted-foreground text-xs">{t("categories.hasChildrenHint")}</p>
             ) : null}
           </div>
+          ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
@@ -244,8 +250,11 @@ export function CategoriesPage() {
     editing: null,
   });
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  // One page, two lists: subscription categories (two-level tree) and
+  // equipment categories (flat). Same table, scope column.
+  const [scope, setScope] = useState<CategoryScope>("subscription");
 
-  const { data, isPending, isError, error, refetch, isFetching } = useCategories();
+  const { data, isPending, isError, error, refetch, isFetching } = useCategories(scope);
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
@@ -275,14 +284,13 @@ export function CategoriesPage() {
           depth: 0,
           childCount: parent.children.length,
           count:
-            parent.subscription_count +
-            parent.children.reduce((n, c) => n + c.subscription_count, 0),
+            parent.item_count + parent.children.reduce((n, c) => n + c.item_count, 0),
         },
         ...parent.children.map((child) => ({
           cat: child,
           depth: 1,
           childCount: 0,
-          count: child.subscription_count,
+          count: child.item_count,
         })),
       ]),
     [tree],
@@ -306,6 +314,19 @@ export function CategoriesPage() {
           </>
         }
       />
+
+      <div className="inline-flex w-fit items-center gap-1 rounded-lg border p-0.5">
+        {(["subscription", "equipment"] as const).map((value) => (
+          <Button
+            key={value}
+            size="sm"
+            variant={scope === value ? "secondary" : "ghost"}
+            onClick={() => setScope(value)}
+          >
+            {t(`categories.scope.${value}`)}
+          </Button>
+        ))}
+      </div>
 
       {/* Four mutually exclusive states in one bordered container. */}
       <div className="overflow-hidden rounded-lg border">
@@ -338,7 +359,9 @@ export function CategoriesPage() {
                 <TableStickyCell corner="tl">
                   {t("categories.name")}
                 </TableStickyCell>
-                <TableHead>{t("categories.subscriptions")}</TableHead>
+                <TableHead>
+                  {scope === "subscription" ? t("categories.subscriptions") : t("categories.items")}
+                </TableHead>
                 <TableActionCell corner="tr">{t("categories.actions")}</TableActionCell>
               </TableRow>
             </TableHeader>
@@ -380,9 +403,17 @@ export function CategoriesPage() {
                   <TableCell className="tabular-nums">
                     {row.count > 0 ? (
                       <Link
-                        to={`/subscriptions?category=${row.cat.id}`}
+                        to={
+                          scope === "subscription"
+                            ? `/subscriptions?category=${row.cat.id}`
+                            : `/equipment?category=${row.cat.id}`
+                        }
                         className="text-primary underline-offset-4 hover:underline"
-                        title={t("categories.viewSubscriptions", { name: row.cat.name })}
+                        title={
+                          scope === "subscription"
+                            ? t("categories.viewSubscriptions", { name: row.cat.name })
+                            : t("categories.viewEquipment", { name: row.cat.name })
+                        }
                       >
                         {row.count}
                       </Link>
@@ -432,6 +463,7 @@ export function CategoriesPage() {
         open={dialog.open}
         editing={dialog.editing}
         categories={categories}
+        scope={dialog.editing?.scope === "equipment" ? "equipment" : scope}
         onOpenChange={(open) => !open && setDialog({ open: false, editing: null })}
         onSaved={() => void refetch()}
       />

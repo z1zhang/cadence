@@ -187,7 +187,13 @@
     "hasChildrenHint": "该分类下有子分类，先把子分类移走，才能挂到别的分类下",
     "childCount": "{{count}} 个子分类",
     "chooseIcon": "选择图标",
-    "viewSubscriptions": "查看「{{name}}」下的订阅"
+    "viewSubscriptions": "查看「{{name}}」下的订阅",
+    "scope": {
+      "subscription": "订阅分类",
+      "equipment": "装备分类"
+    },
+    "items": "装备数",
+    "viewEquipment": "查看「{{name}}」下的装备"
   },
   "subscriptionDetail": {
     "billing": "账单",
@@ -554,7 +560,6 @@
     "dialogDesc": "购入价与预计寿命决定日均成本",
     "name": "名称",
     "namePlaceholder": "iPhone 15 Pro",
-    "kind": "类型",
     "brand": "品牌",
     "model": "型号",
     "serial": "序列号",
@@ -576,7 +581,6 @@
     "dailyTotal": "当前日均合计",
     "active": "在用",
     "retired": "已退役",
-    "allKinds": "全部类型",
     "sortLabel": "排序",
     "search": "搜索名称、品牌或型号",
     "empty": "还没有装备",
@@ -604,17 +608,6 @@
     "deleted": "已删除",
     "retiredToast": "已退役",
     "reactivatedToast": "已重新启用",
-    "kinds": {
-      "phone": "手机",
-      "laptop": "电脑",
-      "tablet": "平板",
-      "watch": "手表",
-      "camera": "相机",
-      "audio": "音频",
-      "appliance": "家电",
-      "furniture": "家具",
-      "other": "其他"
-    },
     "sort": {
       "purchase_desc": "最新购入",
       "daily_desc": "日均从高到低",
@@ -630,6 +623,9 @@
       "lost": "已丢失"
     },
     "statusLabel": "状态",
-    "lifespanProgress": "寿命进度"
+    "lifespanProgress": "寿命进度",
+    "category": "分类",
+    "noCategory": "未分类",
+    "allCategories": "全部分类"
   }
 }

@@ -13,8 +13,8 @@ import (
 type Filter struct {
 	// Status filters by life-cycle state ("in_use", "retired", …).
 	Status string
-	// Kind filters by equipment kind ("phone", "laptop", …).
-	Kind string
+	// Category filters by equipment category id.
+	CategoryID string
 	// Q is a case-insensitive substring match on name/brand/model.
 	Q string
 	// Sort is one of purchase_desc, daily_asc, daily_desc, price_desc, name.
@@ -51,8 +51,8 @@ func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, f Filt
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
 	}
-	if f.Kind != "" {
-		q = q.Where("kind = ?", f.Kind)
+	if f.CategoryID != "" {
+		q = q.Where("category_id = ?", f.CategoryID)
 	}
 	if f.Q != "" {
 		like := "%" + f.Q + "%"
@@ -62,7 +62,7 @@ func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, f Filt
 	q = q.Order("purchase_date DESC, created_at DESC")
 
 	var out []Equipment
-	if err := q.Find(&out).Error; err != nil {
+	if err := q.Preload("Category").Find(&out).Error; err != nil {
 		return nil, webutil.MapDBError(err)
 	}
 	return out, nil
@@ -72,6 +72,7 @@ func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, f Filt
 func (r *GORMRepository) Get(ctx context.Context, workspaceID, id uuid.UUID) (Equipment, error) {
 	var e Equipment
 	err := r.db.WithContext(ctx).
+		Preload("Category").
 		Where("id = ? AND workspace_id = ?", id, workspaceID).
 		First(&e).Error
 	if err != nil {
@@ -95,7 +96,7 @@ func (r *GORMRepository) Update(ctx context.Context, e Equipment) (Equipment, er
 		Where("id = ? AND workspace_id = ?", e.ID, e.WorkspaceID).
 		Updates(map[string]any{
 			"name":                     e.Name,
-			"kind":                     e.Kind,
+			"category_id":              e.CategoryID,
 			"brand":                    e.Brand,
 			"model":                    e.Model,
 			"image_url":                e.ImageURL,

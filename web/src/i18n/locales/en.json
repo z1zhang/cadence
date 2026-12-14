@@ -187,7 +187,13 @@
     "hasChildrenHint": "This category has sub-categories; move them out before nesting it",
     "childCount": "{{count}} sub-categories",
     "chooseIcon": "Choose icon",
-    "viewSubscriptions": "View subscriptions in “{{name}}”"
+    "viewSubscriptions": "View subscriptions in “{{name}}”",
+    "scope": {
+      "subscription": "Subscription",
+      "equipment": "Equipment"
+    },
+    "items": "Items",
+    "viewEquipment": "View equipment in “{{name}}”"
   },
   "subscriptionDetail": {
     "billing": "Billing",
@@ -558,7 +564,6 @@
     "dialogDesc": "Price and expected lifespan drive the daily cost",
     "name": "Name",
     "namePlaceholder": "iPhone 15 Pro",
-    "kind": "Kind",
     "brand": "Brand",
     "model": "Model",
     "serial": "Serial number",
@@ -580,7 +585,6 @@
     "dailyTotal": "Combined per day",
     "active": "In use",
     "retired": "Retired",
-    "allKinds": "All kinds",
     "sortLabel": "Sort",
     "search": "Search name, brand or model",
     "empty": "No equipment yet",
@@ -608,17 +612,6 @@
     "deleted": "Deleted",
     "retiredToast": "Retired",
     "reactivatedToast": "Back in use",
-    "kinds": {
-      "phone": "Phone",
-      "laptop": "Laptop",
-      "tablet": "Tablet",
-      "watch": "Watch",
-      "camera": "Camera",
-      "audio": "Audio",
-      "appliance": "Appliance",
-      "furniture": "Furniture",
-      "other": "Other"
-    },
     "sort": {
       "purchase_desc": "Newest purchase",
       "daily_desc": "Cost per day, high to low",
@@ -634,6 +627,9 @@
       "lost": "Lost"
     },
     "statusLabel": "Status",
-    "lifespanProgress": "Lifespan"
+    "lifespanProgress": "Lifespan",
+    "category": "Category",
+    "noCategory": "Uncategorised",
+    "allCategories": "All categories"
   }
 }

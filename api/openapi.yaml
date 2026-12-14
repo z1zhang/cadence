@@ -199,7 +199,7 @@ components:
 
     Category:
       type: object
-      required: [id, workspace_id, parent_id, name, icon, color, sort_order, is_system, subscription_count]
+      required: [id, workspace_id, parent_id, name, icon, color, sort_order, is_system, scope, item_count]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
@@ -211,13 +211,14 @@ components:
         icon: { type: string }
         color: { type: string }
         sort_order: { type: integer }
+        scope: { type: string, enum: [subscription, equipment] }
         is_system: { type: boolean }
-        subscription_count: { type: integer, description: Live subscriptions assigned to this category }
+        item_count: { type: integer, description: Live subscriptions (subscription scope) or equipment (equipment scope) }
 
     Equipment:
       type: object
       required: [
-        id, workspace_id, name, kind, brand, model, serial_number, purchase_date,
+        id, workspace_id, name, category_name, brand, model, serial_number, purchase_date,
         purchase_price, currency, vendor, notes, status, created_at, updated_at,
         days_held, net_cost, daily_cost, monthly_cost,
       ]
@@ -228,9 +229,8 @@ components:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
         name: { type: string }
-        kind:
-          type: string
-          enum: [phone, laptop, tablet, watch, camera, audio, appliance, furniture, other]
+        category_id: { type: [string, "null"], format: uuid }
+        category_name: { type: string, description: Resolved from the category table }
         brand: { type: string }
         model: { type: string }
         image_url: { type: [string, "null"] }
@@ -922,6 +922,11 @@ paths:
     get:
       tags: [categories]
       summary: List categories
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [subscription, equipment] }
+          description: Restrict to one scope; omit for both
       responses:
         "200":
           description: OK
@@ -945,6 +950,10 @@ paths:
               required: [name]
               properties:
                 name: { type: string, maxLength: 100 }
+                scope:
+                  type: string
+                  enum: [subscription, equipment]
+                  description: Defaults to subscription; cannot be changed later
                 icon: { type: string }
                 color: { type: string }
                 sort_order: { type: integer }
@@ -1486,7 +1495,7 @@ paths:
       summary: List equipment with per-item and aggregate cost
       parameters:
         - { name: status, in: query, schema: { type: string } }
-        - { name: kind, in: query, schema: { type: string } }
+        - { name: category_id, in: query, schema: { type: string } }
         - { name: q, in: query, schema: { type: string } }
         - name: sort
           in: query
@@ -1515,7 +1524,7 @@ paths:
               required: [name, purchase_date, purchase_price, currency]
               properties:
                 name: { type: string, maxLength: 200 }
-                kind: { type: string }
+                category_id: { type: string, format: uuid, description: Must be an equipment-scope category }
                 brand: { type: string }
                 model: { type: string }
                 image_url: { type: string }
@@ -1559,7 +1568,7 @@ paths:
               type: object
               properties:
                 name: { type: string }
-                kind: { type: string }
+                category_id: { type: string, description: Empty string clears it }
                 brand: { type: string }
                 model: { type: string }
                 image_url: { type: string }

@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { api, errorText, type Equipment } from "@/lib/api-client";
+import { useCategories } from "@/hooks/use-categories";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -55,22 +56,10 @@ import { TableSkeleton } from "@/components/data-display/TableSkeleton";
 
 import { EquipmentForm, type EquipmentFormValues } from "./EquipmentForm";
 
-const KINDS = [
-  "phone",
-  "laptop",
-  "tablet",
-  "watch",
-  "camera",
-  "audio",
-  "appliance",
-  "furniture",
-  "other",
-] as const;
-
 const SORTS = ["purchase_desc", "daily_desc", "daily_asc", "price_desc", "name"] as const;
 type Sort = (typeof SORTS)[number];
 
-const ALL_KINDS = "__all__";
+const ALL_CATEGORIES = "__all__";
 const DEFAULT_SORT = "__default__";
 
 const statusTones: Record<string, "success" | "muted" | "info" | "warning" | "danger"> = {
@@ -86,7 +75,7 @@ export function EquipmentPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
-  const [kind, setKind] = useState(ALL_KINDS);
+  const [categoryId, setCategoryId] = useState(ALL_CATEGORIES);
   const [sort, setSort] = useState<string>(DEFAULT_SORT);
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search.trim());
@@ -98,12 +87,12 @@ export function EquipmentPage() {
   const [deleteTarget, setDeleteTarget] = useState<Equipment | null>(null);
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["equipment", kind, sort, q],
+    queryKey: ["equipment", categoryId, sort, q],
     queryFn: async () => {
       const { data, error } = await api.GET("/equipment", {
         params: {
           query: {
-            ...(kind !== ALL_KINDS ? { kind } : {}),
+            ...(categoryId !== ALL_CATEGORIES ? { category_id: categoryId } : {}),
             ...(sort !== DEFAULT_SORT ? { sort: sort as Sort } : {}),
             ...(q ? { q } : {}),
           },
@@ -114,6 +103,7 @@ export function EquipmentPage() {
     },
   });
 
+  const { data: categories = [] } = useCategories("equipment");
   const items = data?.equipment ?? [];
   const summary = data?.summary;
 
@@ -124,7 +114,7 @@ export function EquipmentPage() {
 
   const body = (values: EquipmentFormValues) => ({
     name: values.name,
-    kind: values.kind,
+    category_id: values.category_id ?? "",
     brand: values.brand ?? "",
     model: values.model ?? "",
     serial_number: values.serial_number ?? "",
@@ -230,7 +220,7 @@ export function EquipmentPage() {
     onError: (err) => toast.error(errorText(err)),
   });
 
-  const kindLabel = (k: string) => t(`equipment.kinds.${k}`, k);
+  const categoryLabel = (e: Equipment) => e.category_name || t("equipment.noCategory");
   const statusPill = (s: string) => (
     <StatusBadge tone={statusTones[s] ?? "info"} label={t(`equipment.status.${s}`, s)} />
   );
@@ -296,15 +286,15 @@ export function EquipmentPage() {
             aria-label={t("equipment.search")}
           />
         </div>
-        <Select value={kind} onValueChange={setKind}>
-          <SelectTrigger className="w-36" aria-label={t("equipment.kind")}>
+        <Select value={categoryId} onValueChange={setCategoryId}>
+          <SelectTrigger className="w-40" aria-label={t("equipment.category")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL_KINDS}>{t("equipment.allKinds")}</SelectItem>
-            {KINDS.map((k) => (
-              <SelectItem key={k} value={k}>
-                {kindLabel(k)}
+            <SelectItem value={ALL_CATEGORIES}>{t("equipment.allCategories")}</SelectItem>
+            {categories.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -335,11 +325,11 @@ export function EquipmentPage() {
         ) : items.length === 0 ? (
           <EmptyState
             icon={<SmartphoneIcon />}
-            title={q || kind !== ALL_KINDS ? t("equipment.noMatches") : t("equipment.empty")}
-            description={q || kind !== ALL_KINDS ? undefined : t("equipment.emptyHint")}
+            title={q || categoryId !== ALL_CATEGORIES ? t("equipment.noMatches") : t("equipment.empty")}
+            description={q || categoryId !== ALL_CATEGORIES ? undefined : t("equipment.emptyHint")}
             bordered={false}
             action={
-              q || kind !== ALL_KINDS ? undefined : (
+              q || categoryId !== ALL_CATEGORIES ? undefined : (
                 <Button variant="outline" size="sm" onClick={() => setCreateOpen(true)}>
                   {t("equipment.new")}
                 </Button>
@@ -351,7 +341,7 @@ export function EquipmentPage() {
             <TableHeader>
               <TableRow data-head="true">
                 <TableStickyCell corner="tl">{t("equipment.name")}</TableStickyCell>
-                <TableHead>{t("equipment.kind")}</TableHead>
+                <TableHead>{t("equipment.category")}</TableHead>
                 <TableHead>{t("equipment.purchaseDate")}</TableHead>
                 <TableHead className="text-right">{t("equipment.price")}</TableHead>
                 <TableHead className="text-right">{t("equipment.daysHeld")}</TableHead>
@@ -371,11 +361,11 @@ export function EquipmentPage() {
                     <div className="flex flex-col">
                       <span>{e.name}</span>
                       <span className="text-muted-foreground text-xs">
-                        {[e.brand, e.model].filter(Boolean).join(" · ") || kindLabel(e.kind)}
+                        {[e.brand, e.model].filter(Boolean).join(" · ") || t("equipment.noCategory")}
                       </span>
                     </div>
                   </TableStickyCell>
-                  <TableCell>{kindLabel(e.kind)}</TableCell>
+                  <TableCell>{categoryLabel(e)}</TableCell>
                   <TableCell className="tabular-nums">{e.purchase_date.slice(0, 10)}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     <MoneyDisplay amount={e.purchase_price} currency={e.currency} />
@@ -563,7 +553,8 @@ function EquipmentDetail({
           </DialogTitle>
           <DialogDescription>
             {[item.brand, item.model].filter(Boolean).join(" · ") ||
-              t(`equipment.kinds.${item.kind}`, item.kind)}
+              item.category_name ||
+              t("equipment.noCategory")}
           </DialogDescription>
         </DialogHeader>
 
@@ -614,7 +605,7 @@ function EquipmentDetail({
             t("equipment.price"),
             <MoneyDisplay amount={item.purchase_price} currency={item.currency} />,
           )}
-          {row(t("equipment.kind"), t(`equipment.kinds.${item.kind}`, item.kind))}
+          {row(t("equipment.category"), item.category_name || t("equipment.noCategory"))}
           {item.vendor ? row(t("equipment.vendor"), item.vendor) : null}
           {item.serial_number ? row(t("equipment.serial"), item.serial_number) : null}
           {item.warranty_end

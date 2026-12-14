@@ -1536,7 +1536,10 @@ export interface paths {
         /** List categories */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Restrict to one scope; omit for both */
+                    scope?: "subscription" | "equipment";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1569,6 +1572,11 @@ export interface paths {
                 content: {
                     "application/json": {
                         name: string;
+                        /**
+                         * @description Defaults to subscription; cannot be changed later
+                         * @enum {string}
+                         */
+                        scope?: "subscription" | "equipment";
                         icon?: string;
                         color?: string;
                         sort_order?: number;
@@ -3050,7 +3058,7 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: string;
-                    kind?: string;
+                    category_id?: string;
                     q?: string;
                     sort?: "purchase_desc" | "daily_asc" | "daily_desc" | "price_desc" | "name";
                 };
@@ -3087,7 +3095,11 @@ export interface paths {
                 content: {
                     "application/json": {
                         name: string;
-                        kind?: string;
+                        /**
+                         * Format: uuid
+                         * @description Must be an equipment-scope category
+                         */
+                        category_id?: string;
                         brand?: string;
                         model?: string;
                         image_url?: string;
@@ -3227,7 +3239,8 @@ export interface paths {
                 content: {
                     "application/json": {
                         name?: string;
-                        kind?: string;
+                        /** @description Empty string clears it */
+                        category_id?: string;
                         brand?: string;
                         model?: string;
                         image_url?: string;
@@ -3471,9 +3484,11 @@ export interface components {
             icon: string;
             color: string;
             sort_order: number;
+            /** @enum {string} */
+            scope: "subscription" | "equipment";
             is_system: boolean;
-            /** @description Live subscriptions assigned to this category */
-            subscription_count: number;
+            /** @description Live subscriptions (subscription scope) or equipment (equipment scope) */
+            item_count: number;
         };
         /**
          * @description One owned item. The cost fields (days_held, net_cost, daily_cost,
@@ -3485,8 +3500,10 @@ export interface components {
             /** Format: uuid */
             workspace_id: string;
             name: string;
-            /** @enum {string} */
-            kind: "phone" | "laptop" | "tablet" | "watch" | "camera" | "audio" | "appliance" | "furniture" | "other";
+            /** Format: uuid */
+            category_id?: string | null;
+            /** @description Resolved from the category table */
+            category_name: string;
             brand: string;
             model: string;
             image_url?: string | null;

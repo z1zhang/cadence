@@ -52,7 +52,8 @@ type EquipmentDTO struct {
 	ID                     string  `json:"id"`
 	WorkspaceID            string  `json:"workspace_id"`
 	Name                   string  `json:"name"`
-	Kind                   string  `json:"kind"`
+	CategoryID             *string `json:"category_id"`
+	CategoryName           string  `json:"category_name"`
 	Brand                  string  `json:"brand"`
 	Model                  string  `json:"model"`
 	ImageURL               *string `json:"image_url"`
@@ -99,7 +100,7 @@ func toDTO(e Equipment) EquipmentDTO {
 		ID:                     e.ID.String(),
 		WorkspaceID:            e.WorkspaceID.String(),
 		Name:                   e.Name,
-		Kind:                   e.Kind,
+		CategoryID:             categoryIDString(e.CategoryID),
 		Brand:                  e.Brand,
 		Model:                  e.Model,
 		ImageURL:               e.ImageURL,
@@ -117,6 +118,9 @@ func toDTO(e Equipment) EquipmentDTO {
 		NetCost:                moneyString(cost.NetCost, e.Currency),
 		DailyCost:              moneyString(cost.DailyCost, e.Currency),
 		MonthlyCost:            moneyString(cost.MonthlyCost, e.Currency),
+	}
+	if e.Category != nil {
+		dto.CategoryName = e.Category.Name
 	}
 	if e.BaseAmount != nil {
 		dto.BaseAmount = new(moneyString(*e.BaseAmount, derefStr(e.BaseCurrency)))
@@ -147,10 +151,10 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	items, sum, err := h.svc.List(r.Context(), wsID, Filter{
-		Status: q.Get("status"),
-		Kind:   q.Get("kind"),
-		Q:      q.Get("q"),
-		Sort:   q.Get("sort"),
+		Status:     q.Get("status"),
+		CategoryID: q.Get("category_id"),
+		Q:          q.Get("q"),
+		Sort:       q.Get("sort"),
 	})
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
@@ -260,6 +264,13 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 func moneyString(d decimal.Decimal, currency string) string {
 	exp := money.Exponent(currency)
 	return d.Round(exp).StringFixed(exp)
+}
+
+func categoryIDString(id *uuid.UUID) *string {
+	if id == nil {
+		return nil
+	}
+	return new(id.String())
 }
 
 func derefStr(p *string) string {

@@ -11,6 +11,8 @@ import (
 	"github.com/shopspring/decimal"
 
 	pkgerrors "cadence/pkg/errors"
+
+	"cadence/internal/category"
 )
 
 // Status is the life-cycle state of one piece of equipment.
@@ -43,49 +45,33 @@ func (s Status) Valid() bool {
 	return false
 }
 
-// Kinds are the supported equipment categories (fixed set: enough to group,
-// small enough to need no management UI).
-var Kinds = []string{
-	"phone", "laptop", "tablet", "watch", "camera", "audio",
-	"appliance", "furniture", "other",
-}
-
-// ValidKind reports whether the kind is in the fixed set.
-func ValidKind(k string) bool {
-	for _, known := range Kinds {
-		if known == k {
-			return true
-		}
-	}
-	return false
-}
-
 // Equipment is one owned item. Periods of ownership are date-only values at
 // UTC midnight, matching the rest of the app.
 type Equipment struct {
-	ID                     uuid.UUID        `gorm:"column:id;type:uuid;primaryKey"`
-	WorkspaceID            uuid.UUID        `gorm:"column:workspace_id;type:uuid"`
-	Name                   string           `gorm:"column:name"`
-	Kind                   string           `gorm:"column:kind"`
-	Brand                  string           `gorm:"column:brand"`
-	Model                  string           `gorm:"column:model"`
-	ImageURL               *string          `gorm:"column:image_url"`
-	SerialNumber           string           `gorm:"column:serial_number"`
-	PurchaseDate           time.Time        `gorm:"column:purchase_date;type:timestamptz"`
-	PurchasePrice          decimal.Decimal  `gorm:"column:purchase_price;type:numeric(20,6)"`
-	Currency               string           `gorm:"column:currency"`
-	BaseAmount             *decimal.Decimal `gorm:"column:base_amount;type:numeric(20,6)"`
-	BaseCurrency           *string          `gorm:"column:base_currency"`
-	ExchangeRate           *decimal.Decimal `gorm:"column:exchange_rate;type:numeric(20,10)"`
-	ExpectedLifespanMonths *int             `gorm:"column:expected_lifespan_months"`
-	WarrantyEnd            *time.Time       `gorm:"column:warranty_end;type:timestamptz"`
-	Vendor                 string           `gorm:"column:vendor"`
-	Notes                  string           `gorm:"column:notes"`
-	Status                 string           `gorm:"column:status"`
-	RetiredAt              *time.Time       `gorm:"column:retired_at;type:timestamptz"`
-	ResaleAmount           *decimal.Decimal `gorm:"column:resale_amount;type:numeric(20,6)"`
-	CreatedAt              time.Time        `gorm:"column:created_at;type:timestamptz"`
-	UpdatedAt              time.Time        `gorm:"column:updated_at;type:timestamptz"`
+	ID                     uuid.UUID          `gorm:"column:id;type:uuid;primaryKey"`
+	WorkspaceID            uuid.UUID          `gorm:"column:workspace_id;type:uuid"`
+	Name                   string             `gorm:"column:name"`
+	CategoryID             *uuid.UUID         `gorm:"column:category_id;type:uuid"`
+	Category               *category.Category `gorm:"foreignKey:CategoryID;references:ID"`
+	Brand                  string             `gorm:"column:brand"`
+	Model                  string             `gorm:"column:model"`
+	ImageURL               *string            `gorm:"column:image_url"`
+	SerialNumber           string             `gorm:"column:serial_number"`
+	PurchaseDate           time.Time          `gorm:"column:purchase_date;type:timestamptz"`
+	PurchasePrice          decimal.Decimal    `gorm:"column:purchase_price;type:numeric(20,6)"`
+	Currency               string             `gorm:"column:currency"`
+	BaseAmount             *decimal.Decimal   `gorm:"column:base_amount;type:numeric(20,6)"`
+	BaseCurrency           *string            `gorm:"column:base_currency"`
+	ExchangeRate           *decimal.Decimal   `gorm:"column:exchange_rate;type:numeric(20,10)"`
+	ExpectedLifespanMonths *int               `gorm:"column:expected_lifespan_months"`
+	WarrantyEnd            *time.Time         `gorm:"column:warranty_end;type:timestamptz"`
+	Vendor                 string             `gorm:"column:vendor"`
+	Notes                  string             `gorm:"column:notes"`
+	Status                 string             `gorm:"column:status"`
+	RetiredAt              *time.Time         `gorm:"column:retired_at;type:timestamptz"`
+	ResaleAmount           *decimal.Decimal   `gorm:"column:resale_amount;type:numeric(20,6)"`
+	CreatedAt              time.Time          `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt              time.Time          `gorm:"column:updated_at;type:timestamptz"`
 }
 
 // TableName pins the (prefixed) table name.
@@ -95,7 +81,7 @@ func (Equipment) TableName() string { return "cadence_equipment" }
 // unchanged; empty strings clear optional text.
 type Input struct {
 	Name                   *string `json:"name"`
-	Kind                   *string `json:"kind"`
+	CategoryID             *string `json:"category_id"`
 	Brand                  *string `json:"brand"`
 	Model                  *string `json:"model"`
 	ImageURL               *string `json:"image_url"`
