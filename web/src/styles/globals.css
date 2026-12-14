@@ -91,14 +91,6 @@
 }
 
 @layer base {
-  /* Tactile press for clickables that are not the Button component:
-     Radix triggers are plain <button>, the sidebar uses <a>. */
-  button:not(:disabled):active,
-  [role="button"]:not([aria-disabled="true"]):active,
-  nav a:active {
-    scale: 0.96;
-  }
-
   * {
     @apply border-border outline-ring/50;
   }
@@ -126,18 +118,19 @@
   }
 
   /* Tactile press for clickables that are not the Button component
-     (Radix triggers are plain <button>, the sidebar uses <a>): instant on
-     press, eased back over 200ms so even a quick click is visible.
-     !important outranks the component-level transition utilities. */
-  button:not(:disabled),
-  [role="button"]:not([aria-disabled="true"]),
+     (the sidebar uses <a>): instant on press, eased back over 200ms so even
+     a quick click is visible. Dropdown/popover triggers are deliberately
+     excluded — Radix measures the trigger while it is scaled, which makes
+     the open panel jump. */
+  button:not(:disabled):not([aria-haspopup]):not([role="combobox"]),
+  [role="button"]:not([aria-disabled="true"]):not([aria-haspopup]),
   nav a {
     transition-property: color, background-color, border-color, box-shadow, scale !important;
     transition-duration: 200ms !important;
     transition-timing-function: ease-out !important;
   }
-  button:not(:disabled):active,
-  [role="button"]:not([aria-disabled="true"]):active,
+  button:not(:disabled):not([aria-haspopup]):not([role="combobox"]):active,
+  [role="button"]:not([aria-disabled="true"]):not([aria-haspopup]):active,
   nav a:active {
     scale: 0.96;
     transition-duration: 0ms !important;
