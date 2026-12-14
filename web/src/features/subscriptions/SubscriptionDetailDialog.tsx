@@ -472,7 +472,7 @@ function SubscriptionDetailBody({
           </>
         )}
         <Button
-          variant="destructive-ghost"
+          variant="destructive-outline"
           size="sm"
           disabled={remove.isPending}
           onClick={() => setConfirmDelete(true)}

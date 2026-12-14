@@ -760,7 +760,7 @@ export function PaymentsPage() {
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
-                              variant="destructive-ghost"
+                              variant="destructive-outline"
                               size="icon-sm"
                               aria-label={t("payments.void")}
                               disabled={voidPayment.isPending}

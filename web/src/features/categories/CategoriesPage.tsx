@@ -408,7 +408,7 @@ export function CategoriesPage() {
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
-                            variant="destructive-ghost"
+                            variant="destructive-outline"
                             size="icon-sm"
                             disabled={remove.isPending}
                             aria-label={t("common.delete")}

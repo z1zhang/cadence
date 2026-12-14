@@ -410,7 +410,7 @@ export function EquipmentPage() {
                         <ArchiveIcon />
                       </Button>
                       <Button
-                        variant="destructive-ghost"
+                        variant="destructive-outline"
                         size="icon-sm"
                         aria-label={t("equipment.delete")}
                         onClick={(ev) => {
@@ -631,7 +631,7 @@ function EquipmentDetail({
         </div>
 
         <DialogFooter className="flex-wrap justify-between gap-2 sm:justify-between">
-          <Button variant="destructive-ghost" size="sm" onClick={onDelete}>
+          <Button variant="destructive-outline" size="sm" onClick={onDelete}>
             <Trash2Icon />
             {t("equipment.delete")}
           </Button>
