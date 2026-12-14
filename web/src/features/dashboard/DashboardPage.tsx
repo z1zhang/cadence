@@ -5,6 +5,7 @@ import {
   AlertTriangleIcon,
   ArrowRightIcon,
   CreditCardIcon,
+  PackageIcon,
   TrendingUpIcon,
   WalletIcon,
 } from "lucide-react";
@@ -72,6 +73,21 @@ export function DashboardPage() {
       return data as Overview;
     },
   });
+
+  // Equipment overview lives here now (moved off the equipment page).
+  const equipment = useQuery({
+    queryKey: ["equipment", "overview"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/equipment", {
+        params: { query: { sort: "daily_desc" } },
+      });
+      if (error) throw error;
+      return data as NonNullable<typeof data>;
+    },
+  });
+  const equipmentItems = equipment.data?.equipment ?? [];
+  const equipmentSummary = equipment.data?.summary;
+  const topEquipment = equipmentItems.slice(0, 3);
 
   const upcoming = useQuery({
     queryKey: ["subscriptions", "upcoming"],
@@ -175,6 +191,95 @@ export function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Equipment overview: counts + money, plus the priciest per day. */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <PackageIcon className="size-4" aria-hidden />
+            {t("dashboard.equipmentTitle")}
+            <Link
+              to="/equipment"
+              className="text-muted-foreground hover:text-foreground ml-auto text-xs font-normal"
+            >
+              {t("dashboard.viewAll")}
+            </Link>
+          </CardTitle>
+          {equipmentSummary ? (
+            <CardDescription>
+              {t("dashboard.equipmentHint", {
+                active: equipmentSummary.active,
+                retired: equipmentSummary.retired,
+              })}
+              {equipmentSummary.partial ? ` · ${t("equipment.partial")}` : null}
+            </CardDescription>
+          ) : null}
+        </CardHeader>
+        <CardContent>
+          {equipment.isLoading ? (
+            <Skeleton className="h-20 w-full" />
+          ) : equipmentItems.length === 0 ? (
+            <EmptyState
+              icon={<PackageIcon />}
+              title={t("dashboard.equipmentEmpty")}
+              action={
+                <Link to="/equipment" className="text-primary text-sm underline-offset-4 hover:underline">
+                  {t("dashboard.equipmentAdd")}
+                </Link>
+              }
+              className="py-8"
+            />
+          ) : (
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="flex flex-col gap-1">
+                <span className="text-muted-foreground text-xs">{t("dashboard.equipmentInvested")}</span>
+                <span className="text-lg font-semibold tabular-nums">
+                  {equipmentSummary ? (
+                    <MoneyDisplay
+                      amount={equipmentSummary.invested}
+                      currency={equipmentSummary.base_currency}
+                    />
+                  ) : (
+                    "—"
+                  )}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-muted-foreground text-xs">{t("dashboard.equipmentDaily")}</span>
+                <span className="text-lg font-semibold tabular-nums">
+                  {equipmentSummary ? (
+                    <MoneyDisplay
+                      amount={equipmentSummary.daily}
+                      currency={equipmentSummary.base_currency}
+                    />
+                  ) : (
+                    "—"
+                  )}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 sm:col-span-2">
+                <span className="text-muted-foreground text-xs">{t("dashboard.equipmentTop")}</span>
+                <div className="flex flex-col gap-1">
+                  {topEquipment.map((e) => (
+                    <Link
+                      key={e.id}
+                      to="/equipment"
+                      className="hover:text-foreground flex items-center justify-between gap-4 text-sm"
+                    >
+                      <span className="truncate">{e.name}</span>
+                      <MoneyDisplay
+                        amount={e.daily_cost}
+                        currency={e.currency}
+                        className="text-muted-foreground tabular-nums"
+                      />
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>

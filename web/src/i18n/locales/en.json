@@ -360,7 +360,15 @@
     "byCategory": "Spending by Category",
     "subtitle": "Your spending at a glance",
     "upcomingEmpty": "No upcoming payments",
-    "uncategorized": "Uncategorized"
+    "uncategorized": "Uncategorized",
+    "equipmentTitle": "Equipment",
+    "equipmentHint": "{{active}} in use · {{retired}} retired",
+    "equipmentInvested": "Invested",
+    "equipmentDaily": "Per day",
+    "equipmentTop": "Most expensive per day",
+    "equipmentEmpty": "No equipment recorded yet",
+    "equipmentAdd": "Add equipment",
+    "viewAll": "View all"
   },
   "theme": {
     "light": "Light",

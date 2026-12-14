@@ -105,7 +105,6 @@ export function EquipmentPage() {
 
   const { data: categories = [] } = useCategories("equipment");
   const items = data?.equipment ?? [];
-  const summary = data?.summary;
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["equipment"] });
@@ -240,37 +239,6 @@ export function EquipmentPage() {
         }
       />
 
-      {/* Summary strip: counts + money in the workspace base currency. */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryCard
-          label={t("equipment.active")}
-          value={String(summary?.active ?? 0)}
-          hint={`${summary?.retired ?? 0} ${t("equipment.retired")}`}
-        />
-        <SummaryCard
-          label={t("equipment.invested")}
-          value={
-            summary ? (
-              <MoneyDisplay amount={summary.invested ?? "0"} currency={summary.base_currency ?? "USD"} />
-            ) : (
-              "—"
-            )
-          }
-          hint={summary?.partial ? t("equipment.partial") : undefined}
-        />
-        <SummaryCard
-          label={t("equipment.dailyTotal")}
-          value={
-            summary ? (
-              <MoneyDisplay amount={summary.daily ?? "0"} currency={summary.base_currency ?? "USD"} />
-            ) : (
-              "—"
-            )
-          }
-        />
-        <SummaryCard label={t("equipment.title")} value={String(summary?.total ?? 0)} />
-      </div>
-
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[14rem] flex-1 sm:max-w-xs">
           <SearchIcon
@@ -360,7 +328,7 @@ export function EquipmentPage() {
                     <div className="flex flex-col">
                       <span>{e.name}</span>
                       <span className="text-muted-foreground text-xs">
-                        {[e.brand, e.model].filter(Boolean).join(" · ") || t("equipment.noCategory")}
+                        {[e.brand, e.model].filter(Boolean).join(" · ") || e.category_name}
                       </span>
                     </div>
                   </TableStickyCell>
@@ -485,25 +453,6 @@ export function EquipmentPage() {
         destructive
         onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
       />
-    </div>
-  );
-}
-
-/** One number in the summary strip. */
-function SummaryCard({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: ReactNode;
-  hint?: string;
-}) {
-  return (
-    <div className="rounded-lg border p-4">
-      <p className="text-muted-foreground text-xs">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-      {hint ? <p className="text-muted-foreground mt-1 text-xs">{hint}</p> : null}
     </div>
   );
 }

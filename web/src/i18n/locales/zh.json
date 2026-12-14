@@ -360,7 +360,15 @@
     "byCategory": "分类支出",
     "subtitle": "你的支出一览",
     "upcomingEmpty": "暂无即将扣费",
-    "uncategorized": "未分类"
+    "uncategorized": "未分类",
+    "equipmentTitle": "装备",
+    "equipmentHint": "在用 {{active}} 件 · 已退役 {{retired}} 件",
+    "equipmentInvested": "总投入",
+    "equipmentDaily": "当前日均",
+    "equipmentTop": "日均最高",
+    "equipmentEmpty": "还没有记录装备",
+    "equipmentAdd": "去添加装备",
+    "viewAll": "查看全部"
   },
   "theme": {
     "light": "浅色",
