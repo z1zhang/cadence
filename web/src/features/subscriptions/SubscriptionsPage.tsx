@@ -485,7 +485,7 @@ export function SubscriptionsPage() {
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
-                            variant="ghost"
+                            variant="destructive-ghost"
                             size="icon-sm"
                             disabled={remove.isPending}
                             aria-label={t("subscriptions.delete")}
@@ -494,7 +494,7 @@ export function SubscriptionsPage() {
                               setDeleteTarget(s);
                             }}
                           >
-                            <TrashIcon className="text-destructive size-4" />
+                            <TrashIcon />
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent>{t("subscriptions.delete")}</TooltipContent>

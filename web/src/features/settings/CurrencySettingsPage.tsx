@@ -304,13 +304,13 @@ function CurrencyTable({
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
-                          variant="ghost"
+                          variant="destructive-ghost"
                           size="icon-sm"
                           disabled={saving}
                           aria-label={t("currencySettings.remove")}
                           onClick={() => onRemove(row.code)}
                         >
-                          <TrashIcon className="text-destructive size-4" />
+                          <TrashIcon />
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>{t("currencySettings.remove")}</TooltipContent>

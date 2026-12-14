@@ -408,13 +408,13 @@ export function CategoriesPage() {
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
-                            variant="ghost"
+                            variant="destructive-ghost"
                             size="icon-sm"
                             disabled={remove.isPending}
                             aria-label={t("common.delete")}
                             onClick={() => setDeleteTarget(row.cat)}
                           >
-                            <TrashIcon className="text-destructive size-4" />
+                            <TrashIcon />
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent>{t("common.delete")}</TooltipContent>

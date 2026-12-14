@@ -317,13 +317,13 @@ function ReminderCard() {
                       onCheckedChange={() => toggle.mutate(rule)}
                     />
                     <Button
-                      variant="ghost"
+                      variant="destructive-ghost"
                       size="icon-sm"
                       aria-label={t("automation.reminders.remove", { days: rule.offset_days })}
                       disabled={remove.isPending}
                       onClick={() => remove.mutate(rule.id)}
                     >
-                      <TrashIcon className="size-4" />
+                      <TrashIcon />
                     </Button>
                   </div>
                 </div>

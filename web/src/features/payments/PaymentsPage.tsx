@@ -760,13 +760,13 @@ export function PaymentsPage() {
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
-                              variant="ghost"
+                              variant="destructive-ghost"
                               size="icon-sm"
                               aria-label={t("payments.void")}
                               disabled={voidPayment.isPending}
                               onClick={() => setVoidTarget(p)}
                             >
-                              <TrashIcon className="text-destructive size-4" />
+                              <TrashIcon />
                             </Button>
                           </TooltipTrigger>
                           <TooltipContent>{t("payments.void")}</TooltipContent>
