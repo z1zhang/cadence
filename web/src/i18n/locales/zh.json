@@ -180,7 +180,6 @@
     "edit": "编辑",
     "newTitle": "新建分类",
     "editTitle": "编辑分类",
-    "dialogDesc": "用于给订阅归类，统计按分类聚合",
     "deleteHint": "删除后，使用该分类的订阅会变成未分类；它的子分类会自动变成顶级分类",
     "parent": "上级分类",
     "noParent": "顶级分类",

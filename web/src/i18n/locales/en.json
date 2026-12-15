@@ -180,7 +180,6 @@
     "edit": "Edit",
     "newTitle": "New category",
     "editTitle": "Edit category",
-    "dialogDesc": "Groups subscriptions for per-category analytics",
     "deleteHint": "Subscriptions using it become uncategorised; its sub-categories move to the top level",
     "parent": "Parent category",
     "noParent": "Top level",

@@ -20,7 +20,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -144,22 +143,11 @@ function CategoryDialog({
           <DialogTitle>
             {editing ? t("categories.editTitle") : t("categories.newTitle")}
           </DialogTitle>
-          <DialogDescription>{t("categories.dialogDesc")}</DialogDescription>
         </DialogHeader>
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => void handleSubmit((v) => save.mutate(v))(e)}
         >
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="cat-name">{t("categories.name")}</Label>
-            <Input
-              id="cat-name"
-              placeholder={t("categories.namePlaceholder")}
-              aria-invalid={!!errors.name}
-              {...register("name")}
-            />
-            {errors.name && <p className="text-destructive text-sm">{errors.name.message}</p>}
-          </div>
           <div className="flex flex-col gap-2">
             <Label>{t("categories.icon")}</Label>
             <Popover open={iconOpen} onOpenChange={setIconOpen}>
@@ -200,6 +188,16 @@ function CategoryDialog({
                 </div>
               </PopoverContent>
             </Popover>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="cat-name">{t("categories.name")}</Label>
+            <Input
+              id="cat-name"
+              placeholder={t("categories.namePlaceholder")}
+              aria-invalid={!!errors.name}
+              {...register("name")}
+            />
+            {errors.name && <p className="text-destructive text-sm">{errors.name.message}</p>}
           </div>
           {scope === "subscription" ? (
           <div className="flex flex-col gap-2">
