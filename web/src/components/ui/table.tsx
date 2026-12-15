@@ -153,6 +153,9 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
         // The first data column is a label, not a heading: keep its text
         // weight consistent across every table (headers stay bold).
         "[&>tr>:first-child]:font-normal [&>tr>:first-child_*]:font-normal",
+        // Secondary data columns are supporting information and use the
+        // muted tone; the first column carries the name/identity.
+        "[&>tr>:not(:first-child)]:text-muted-foreground",
         className,
       )}
       {...props}

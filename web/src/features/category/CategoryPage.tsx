@@ -62,7 +62,7 @@ const KINDS: DictionaryKind[] = [
 ];
 
 const countPillClass =
-  "bg-muted text-foreground inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors";
+  "bg-muted inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors";
 
 function isCategoryKind(kind: DictionaryKind): boolean {
   return kind === "subscription_category" || kind === "equipment_category";
