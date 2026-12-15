@@ -40,7 +40,7 @@
     "signOut": "Sign out",
     "overview": "Overview",
     "payments": "Bills",
-    "categories": "Categories & options",
+    "categories": "Dictionary",
     "settings": "Settings",
     "automation": "Scheduled jobs",
     "equipment": "Equipment"
@@ -175,7 +175,7 @@
     "clearFilter": "Clear subscription filter"
   },
   "categories": {
-    "title": "Categories & options",
+    "title": "Dictionary",
     "empty": "Nothing configured yet",
     "name": "Name",
     "namePlaceholder": "New name",

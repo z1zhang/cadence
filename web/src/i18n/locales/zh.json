@@ -40,7 +40,7 @@
     "signOut": "退出登录",
     "overview": "总览",
     "payments": "账单",
-    "categories": "分类与选项",
+    "categories": "字典管理",
     "settings": "设置",
     "automation": "定时任务",
     "equipment": "装备"
@@ -175,7 +175,7 @@
     "clearFilter": "清除订阅筛选"
   },
   "categories": {
-    "title": "分类与选项",
+    "title": "字典管理",
     "empty": "还没有配置项",
     "name": "名称",
     "namePlaceholder": "新名称",
