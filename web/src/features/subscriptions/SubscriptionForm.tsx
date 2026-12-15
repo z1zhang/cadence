@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { LogoPicker } from "./LogoPicker";
+import { LogoPicker } from "@/components/data-display/LogoPicker";
 
 // Radix Select forbids an empty-string item value, so "no category"
 // travels through the form as this sentinel and maps to "" on submit.

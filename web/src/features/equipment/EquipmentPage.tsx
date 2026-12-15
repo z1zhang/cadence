@@ -21,6 +21,7 @@ import { ErrorState } from "@/components/feedback/ErrorState";
 import { RefreshButton } from "@/components/feedback/RefreshButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { MoneyDisplay } from "@/components/data-display/money";
+import { CategoryIcon } from "@/components/data-display/CategoryIcon";
 import { StatusBadge } from "@/components/data-display/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -105,6 +106,7 @@ export function EquipmentPage() {
   });
 
   const { data: categories = [] } = useCategories("equipment");
+  const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
   const items = data?.equipment ?? [];
 
   const invalidate = () => {
@@ -115,6 +117,7 @@ export function EquipmentPage() {
   const body = (values: EquipmentFormValues) => ({
     name: values.name,
     category_id: values.category_id ?? "",
+    image_url: values.image_url ?? "",
     brand: values.brand ?? "",
     model: values.model ?? "",
     serial_number: values.serial_number ?? "",
@@ -326,11 +329,25 @@ export function EquipmentPage() {
                   onClick={() => setDetailTarget(e)}
                 >
                   <TableStickyCell corner="bl">
-                    <div className="flex flex-col">
-                      <span>{e.name}</span>
-                      <span className="text-muted-foreground text-xs">
-                        {[e.brand, e.model].filter(Boolean).join(" · ") || e.category_name}
-                      </span>
+                    <div className="flex items-center gap-2">
+                      {e.image_url ? (
+                        <img
+                          src={e.image_url}
+                          alt=""
+                          className="size-5 shrink-0 rounded object-contain"
+                        />
+                      ) : (
+                        <CategoryIcon
+                          name={categoryIconById.get(e.category_id ?? "")}
+                          className="text-muted-foreground size-4 shrink-0"
+                        />
+                      )}
+                      <div className="flex flex-col">
+                        <span>{e.name}</span>
+                        <span className="text-muted-foreground text-xs">
+                          {[e.brand, e.model].filter(Boolean).join(" · ") || e.category_name}
+                        </span>
+                      </div>
                     </div>
                   </TableStickyCell>
                   <TableCell>{categoryLabel(e)}</TableCell>
@@ -424,6 +441,7 @@ export function EquipmentPage() {
       {detailTarget ? (
         <EquipmentDetail
           item={detailTarget}
+          categoryIcon={categoryIconById.get(detailTarget.category_id ?? "")}
           onClose={() => setDetailTarget(null)}
           onEdit={() => {
             setEditTarget(detailTarget);
@@ -461,6 +479,7 @@ export function EquipmentPage() {
 /** Read-only detail with the cost breakdown and life-cycle actions. */
 function EquipmentDetail({
   item,
+  categoryIcon,
   onClose,
   onEdit,
   onRetire,
@@ -468,6 +487,7 @@ function EquipmentDetail({
   onDelete,
 }: {
   item: Equipment;
+  categoryIcon?: string;
   onClose: () => void;
   onEdit: () => void;
   onRetire: () => void;
@@ -492,6 +512,11 @@ function EquipmentDetail({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">
+            {item.image_url ? (
+              <img src={item.image_url} alt="" className="size-6 shrink-0 rounded object-contain" />
+            ) : (
+              <CategoryIcon name={categoryIcon} className="text-muted-foreground size-5 shrink-0" />
+            )}
             {item.name}
             <StatusBadge
               tone={statusTones[item.status] ?? "info"}

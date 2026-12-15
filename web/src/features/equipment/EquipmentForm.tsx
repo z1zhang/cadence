@@ -8,6 +8,7 @@ import type { Equipment } from "@/lib/api-client";
 import { useCategories } from "@/hooks/use-categories";
 import { useWorkspace } from "@/lib/currency";
 import { CurrencySelect } from "@/components/data-display/CurrencySelect";
+import { LogoPicker } from "@/components/data-display/LogoPicker";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,7 @@ function buildSchema(t: (k: string, o?: Record<string, unknown>) => string) {
   return z.object({
     name: z.string().min(1, t("errors.required")),
     category_id: z.string().optional(),
+    image_url: z.string().optional(),
     brand: z.string().optional(),
     model: z.string().optional(),
     serial_number: z.string().optional(),
@@ -72,6 +74,8 @@ export function EquipmentForm({
     register,
     handleSubmit,
     control,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<EquipmentFormValues>({
     resolver: zodResolver(schema),
@@ -79,6 +83,7 @@ export function EquipmentForm({
       ? {
           name: initial.name,
           category_id: initial.category_id ?? "",
+          image_url: initial.image_url ?? undefined,
           brand: initial.brand || undefined,
           model: initial.model || undefined,
           serial_number: initial.serial_number || undefined,
@@ -102,8 +107,18 @@ export function EquipmentForm({
 
   const err = (msg?: string) => (msg ? <p className="text-destructive text-sm">{msg}</p> : null);
 
+  const imageUrl = watch("image_url");
+
   return (
     <form className="flex flex-col gap-5" onSubmit={(e) => void handleSubmit(onSubmit)(e)}>
+      {/* Icon owns a full row: preview, icon search and a local upload. */}
+      <LogoPicker
+        value={imageUrl || undefined}
+        onChange={(selection) =>
+          setValue("image_url", selection?.logo_url ?? "", { shouldDirty: true })
+        }
+      />
+
       <div className="grid grid-cols-[1fr_10rem] gap-4">
         <div className="flex flex-col gap-2">
           <Label htmlFor="eq-name">{t("equipment.name")}</Label>

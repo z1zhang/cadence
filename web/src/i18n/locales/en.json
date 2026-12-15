@@ -458,12 +458,12 @@
     }
   },
   "logoPicker": {
-    "label": "Logo",
+    "label": "Icon",
     "choose": "Choose icon",
     "change": "Change icon",
     "remove": "Remove",
-    "title": "Choose a subscription icon",
-    "subtitle": "Search through the enabled icon source",
+    "title": "Choose an icon",
+    "subtitle": "Search the enabled icon source, or upload an image",
     "searchPlaceholder": "Search icons, e.g. GitHub, Spotify…",
     "search": "Search",
     "hint": "Enter a keyword to search",
