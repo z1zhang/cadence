@@ -411,7 +411,7 @@ export function CategoryPage() {
             <TableHeader>
               <TableRow data-head="true">
                 <TableStickyCell corner="tl">{t("categories.name")}</TableStickyCell>
-                <TableHead>{countLabel()}</TableHead>
+                <TableHead className="text-right">{countLabel()}</TableHead>
                 <TableActionCell corner="tr">{t("categories.actions")}</TableActionCell>
               </TableRow>
             </TableHeader>
@@ -448,7 +448,7 @@ export function CategoryPage() {
                       ) : null}
                     </span>
                   </TableStickyCell>
-                  <TableCell className="tabular-nums">
+                  <TableCell className="text-right tabular-nums">
                     {isCategoryKind(kind) && row.count > 0 ? (
                       <Link
                         to={
