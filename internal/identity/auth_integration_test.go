@@ -52,7 +52,6 @@ func setupServer(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	auth := NewMiddleware(svc, "test_session", testLogger())
 	h := NewHandler(svc, HandlerConfig{
 		CookieName: "test_session",
-		Secure:     false,
 		// High limit: rate limiting correctness is covered by its own
 		// focused test, not by starving these flows.
 		LoginRate: security.NewRateLimiter(1000, time.Minute),

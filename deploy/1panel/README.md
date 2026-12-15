@@ -19,7 +19,6 @@
 ## 安装参数
 
 - **HTTP 端口**：应用对外监听的端口，默认 `9004`
-- **安全会话 Cookie**：通过 HTTPS 域名访问时选择 `true`；直接使用 `http://IP:端口` 访问时选择 `false`，否则浏览器不会发送登录 Cookie。
 - **数据库服务**：选择已部署的 PostgreSQL 实例，1Panel 会自动创建数据库、用户和密码。
 
 ## 数据库初始化
@@ -32,4 +31,4 @@
 
 安装完成后访问 `http://<服务器IP>:<端口>`，首次使用请先注册账号；注册会自动创建个人工作区。
 
-公网部署建议通过 1Panel 的 OpenResty 配置 HTTPS，并把「安全会话 Cookie」设为 `true`。
+公网部署建议通过 1Panel 的 OpenResty 配置 HTTPS；应用会自动识别 HTTPS 并给会话 Cookie 加上 `Secure`。

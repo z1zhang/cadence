@@ -74,7 +74,6 @@ type Icon struct {
 type Session struct {
 	TTL        time.Duration `koanf:"ttl"`
 	CookieName string        `koanf:"cookie_name"`
-	Secure     bool          `koanf:"secure"`
 }
 
 // Login controls the login brute-force limiter.
@@ -174,7 +173,6 @@ func defaults() Config {
 		Session: Session{
 			TTL:        720 * time.Hour,
 			CookieName: "cadence_session",
-			Secure:     true,
 		},
 		Exchange: Exchange{SyncAt: "00:00"},
 		Icon: Icon{

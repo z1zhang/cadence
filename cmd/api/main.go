@@ -81,7 +81,6 @@ func run() error {
 	srv := httpserver.New(cfg.HTTP, log, database.Health(pool), func(r chi.Router) {
 		jobs = app.Mount(r, pool, db, app.Config{
 			CookieName:      cfg.Session.CookieName,
-			Secure:          cfg.Session.Secure,
 			SessionTTL:      cfg.Session.TTL,
 			LoginRate:       loginRate,
 			ExchangeSyncAt:  cfg.Exchange.SyncAt,

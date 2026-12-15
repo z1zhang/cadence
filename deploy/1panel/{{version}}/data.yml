@@ -8,18 +8,6 @@ additionalProperties:
       required: true
       rule: paramPort
       type: number
-    - default: "true"
-      edit: true
-      envKey: CADENCE_SESSION_SECURE
-      labelEn: "Secure session cookie (true behind HTTPS, false for plain HTTP)"
-      labelZh: "安全会话 Cookie（HTTPS 填 true，纯 HTTP 填 false）"
-      required: true
-      type: select
-      values:
-        - label: "true (HTTPS)"
-          value: "true"
-        - label: "false (HTTP)"
-          value: "false"
     # type: apps 触发 1Panel 自动创建数据库/用户/密码
     - type: apps
       default: postgres

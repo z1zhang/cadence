@@ -64,7 +64,6 @@ func NewServer(t *testing.T) *Server {
 	srv := httptest.NewServer(httpserver.Router(config.HTTP{}, log, nil, func(r chi.Router) {
 		sched = app.Mount(r, pool, db, app.Config{
 			CookieName: "test_session",
-			Secure:     false,
 			SessionTTL: identity.SessionTTL,
 			// Generous: tests register/login many users rapidly.
 			LoginRate:      security.NewRateLimiter(1000, time.Minute),

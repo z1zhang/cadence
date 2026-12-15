@@ -51,6 +51,8 @@ func (m *Middleware) RequireLogin(next http.Handler) http.Handler {
 				Path:     "/",
 				MaxAge:   -1,
 				HttpOnly: true,
+				Secure:   requestIsHTTPS(r),
+				SameSite: http.SameSiteLaxMode,
 			})
 			m.error(w, r, pkgerrors.ErrUnauthorized)
 			return

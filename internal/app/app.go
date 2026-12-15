@@ -90,8 +90,6 @@ func RegisterJobs(s *scheduler.Scheduler, db *gorm.DB, syncer Syncer) {
 type Config struct {
 	// CookieName is the session cookie name.
 	CookieName string
-	// Secure marks whether cookies require HTTPS.
-	Secure bool
 	// SessionTTL is the login session lifetime; <= 0 uses the identity
 	// package default.
 	SessionTTL time.Duration
@@ -114,7 +112,6 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	auth := identity.NewMiddleware(identitySvc, cfg.CookieName, log)
 	identityHandler := identity.NewHandler(identitySvc, identity.HandlerConfig{
 		CookieName: cfg.CookieName,
-		Secure:     cfg.Secure,
 		LoginRate:  cfg.LoginRate,
 	}, log)
 	identityHandler.SetMiddleware(auth)

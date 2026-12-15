@@ -15,7 +15,6 @@ import (
 // HandlerConfig carries cookie settings for login/logout responses.
 type HandlerConfig struct {
 	CookieName string
-	Secure     bool
 	// LoginRate is the in-memory login limiter (shared instance).
 	LoginRate *security.RateLimiter
 }
@@ -107,7 +106,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	h.setSessionCookie(w, token)
+	h.setSessionCookie(w, r, token)
 
 	httpserver.WriteJSON(w, http.StatusCreated, registerResponse{
 		User:        toUserDTO(result.User),
@@ -142,7 +141,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.setSessionCookie(w, result.Token)
+	h.setSessionCookie(w, r, result.Token)
 	httpserver.WriteJSON(w, http.StatusOK, userResponse{User: toUserDTO(result.User)})
 }
 
@@ -157,7 +156,7 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	h.clearSessionCookie(w)
+	h.clearSessionCookie(w, r)
 	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "logged_out"})
 }
 
@@ -192,30 +191,30 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.setSessionCookie(w, result.Token)
+	h.setSessionCookie(w, r, result.Token)
 	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "password_changed"})
 }
 
-func (h *Handler) setSessionCookie(w http.ResponseWriter, token string) {
+func (h *Handler) setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     h.cfg.CookieName,
 		Value:    token,
 		Path:     "/",
 		MaxAge:   int(h.svc.SessionTTL().Seconds()),
 		HttpOnly: true,
-		Secure:   h.cfg.Secure,
+		Secure:   requestIsHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 }
 
-func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
+func (h *Handler) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     h.cfg.CookieName,
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   h.cfg.Secure,
+		Secure:   requestIsHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 }
