@@ -53,7 +53,7 @@ export function AppRouter() {
                 { path: "/overview", lazy: () => import("@/features/dashboard/DashboardPage") },
                 {
                   path: "/subscriptions",
-                  lazy: () => import("@/features/subscriptions/SubscriptionPage"),
+      lazy: () => import("@/features/subscription/SubscriptionPage"),
                 },
                 // Creation happens in a dialog on the list page now.
                 { path: "/subscriptions/new", element: <Navigate to="/subscriptions" replace /> },
@@ -74,11 +74,11 @@ export function AppRouter() {
                 { path: "/payments", element: <PaymentsRedirect /> },
                 {
                   path: "/categories",
-                  lazy: () => import("@/features/categories/CategoryPage"),
+      lazy: () => import("@/features/category/CategoryPage"),
                 },
                 {
                   path: "/settings",
-                  lazy: () => import("@/features/settings/SettingPage"),
+      lazy: () => import("@/features/setting/SettingPage"),
                 },
                 {
                   path: "/automation",
