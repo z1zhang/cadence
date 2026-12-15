@@ -356,7 +356,6 @@ export function CategoryPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={t("categories.title")}
-        description={items.length > 0 ? t("common.total", { count: items.length }) : undefined}
         actions={
           <>
             <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
@@ -377,6 +376,12 @@ export function CategoryPage() {
           ))}
         </TabsList>
       </Tabs>
+
+      {!isPending && !isError ? (
+        <p className="text-muted-foreground -mt-2 text-sm">
+          {t("common.total", { count: items.length })}
+        </p>
+      ) : null}
 
       {/* Four mutually exclusive states in one bordered container. */}
       <div className="overflow-hidden rounded-lg border">
