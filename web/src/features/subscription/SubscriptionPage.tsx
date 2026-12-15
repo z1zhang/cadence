@@ -357,13 +357,23 @@ export function SubscriptionPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={activeTab === "payments" ? t("payments.title") : t("subscriptions.title")}
+        titleAction={
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => selectTab(activeTab === "payments" ? "subscriptions" : "payments")}
+          >
+            {activeTab === "payments" ? (
+              <CreditCardIcon aria-hidden />
+            ) : (
+              <ReceiptTextIcon aria-hidden />
+            )}
+            {activeTab === "payments" ? t("nav.subscriptions") : t("nav.payments")}
+          </Button>
+        }
         actions={
           activeTab === "subscriptions" ? (
             <>
-              <Button variant="ghost" size="sm" onClick={() => selectTab("payments")}>
-                <ReceiptTextIcon aria-hidden />
-                {t("nav.payments")}
-              </Button>
               <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
               {!archivedOnly && (
                 <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -374,10 +384,6 @@ export function SubscriptionPage() {
             </>
           ) : (
             <>
-              <Button variant="ghost" size="sm" onClick={() => selectTab("subscriptions")}>
-                <CreditCardIcon aria-hidden />
-                {t("nav.subscriptions")}
-              </Button>
               <RefreshButton
                 onClick={() => void queryClient.refetchQueries({ queryKey: ["payments"] })}
                 fetching={paymentsFetching}
