@@ -61,7 +61,7 @@ export function DatePicker({
             // Keep date fields the same width across forms on desktop; on
             // narrow layouts let them fill their grid column instead of
             // overflowing it.
-            "w-full justify-between px-3 font-normal sm:w-44",
+            "w-full max-w-full justify-between px-2.5 font-normal sm:w-36",
             !selected && "text-muted-foreground font-normal",
             rest["aria-invalid"] && "border-destructive",
             className,
