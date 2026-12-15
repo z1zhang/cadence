@@ -1,6 +1,6 @@
 additionalProperties:
   formFields:
-    - default: 8080
+    - default: 9004
       edit: true
       envKey: PANEL_APP_PORT_HTTP
       labelEn: HTTP Port
