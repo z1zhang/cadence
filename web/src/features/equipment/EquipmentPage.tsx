@@ -301,8 +301,8 @@ export function EquipmentPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[14rem] flex-1 sm:max-w-xs">
+      <div className="flex items-center gap-2">
+        <div className="relative max-w-xs flex-1">
           <SearchIcon
             className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
             aria-hidden
@@ -315,26 +315,26 @@ export function EquipmentPage() {
             aria-label={t("equipment.search")}
           />
         </div>
-        <CategoryFilter
-          categories={categories}
-          value={categoryIds}
-          onChange={setCategoryIds}
-          label={t("equipment.category")}
-        />
-        <Select value={sort} onValueChange={setSort}>
-          <SelectTrigger className="w-44" aria-label={t("equipment.sortLabel")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={DEFAULT_SORT}>{t("equipment.sort.purchase_desc")}</SelectItem>
-            {SORTS.filter((s) => s !== "purchase_desc").map((s) => (
-              <SelectItem key={s} value={s}>
-                {t(`equipment.sort.${s}`)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <CategoryFilter
+            categories={categories}
+            value={categoryIds}
+            onChange={setCategoryIds}
+            label={t("equipment.category")}
+          />
+          <Select value={sort} onValueChange={setSort}>
+            <SelectTrigger className="w-44" aria-label={t("equipment.sortLabel")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={DEFAULT_SORT}>{t("equipment.sort.purchase_desc")}</SelectItem>
+              {SORTS.filter((s) => s !== "purchase_desc").map((s) => (
+                <SelectItem key={s} value={s}>
+                  {t(`equipment.sort.${s}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <ViewModeToggle value={view} onChange={setView} />
         </div>
       </div>
