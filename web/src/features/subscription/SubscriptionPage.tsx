@@ -349,10 +349,11 @@ export function SubscriptionPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={t("subscriptions.title")}
+        actionsClassName="w-full flex-wrap justify-end sm:w-auto"
         actions={
           activeTab === "subscriptions" ? (
             <>
-              <div className="relative w-56">
+              <div className="relative min-w-0 flex-1 sm:w-56 sm:flex-none">
                 <SearchIcon
                   className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
                   aria-hidden
@@ -440,7 +441,7 @@ export function SubscriptionPage() {
         </>
       ) : (
         <>
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <CategoryFilter
               categories={categories}
               value={categoryIds}
