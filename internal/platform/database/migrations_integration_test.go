@@ -157,7 +157,7 @@ func TestBootstrapSQLCanBeImportedThenMigrated(t *testing.T) {
 
 	version, dirty, err := m.Version()
 	require.NoError(t, err)
-	require.Equal(t, uint(2), version)
+	require.Equal(t, uint(3), version)
 	require.False(t, dirty)
 	assertTablesExist(t, conn, []string{
 		"cadence_dictionary_item", "cadence_equipment", "cadence_subscription_bill",
