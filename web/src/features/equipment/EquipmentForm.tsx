@@ -204,12 +204,13 @@ export function EquipmentForm({
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <div className="flex flex-col gap-2">
-          <Label>{t("equipment.purchaseDate")}</Label>
+          <Label htmlFor="eq-purchase-date">{t("equipment.purchaseDate")}</Label>
           <Controller
             control={control}
             name="purchase_date"
             render={({ field }) => (
               <DatePicker
+                id="eq-purchase-date"
                 value={field.value}
                 onChange={(next) => field.onChange(next ?? "")}
                 placeholder={t("equipment.purchaseDate")}
@@ -263,12 +264,13 @@ export function EquipmentForm({
       </div>
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex w-36 shrink-0 flex-col gap-2">
-          <Label>{t("equipment.warrantyEnd")}</Label>
+          <Label htmlFor="eq-warranty-end">{t("equipment.warrantyEnd")}</Label>
           <Controller
             control={control}
             name="warranty_end"
             render={({ field }) => (
               <DatePicker
+                id="eq-warranty-end"
                 value={field.value}
                 onChange={(next) => field.onChange(next ?? "")}
                 placeholder={t("equipment.warrantyEnd")}

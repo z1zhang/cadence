@@ -90,7 +90,10 @@ export function DatePicker({
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent
+        className="w-auto p-0 data-[state=open]:animate-none data-[state=closed]:animate-none"
+        align="start"
+      >
         <Calendar
           mode="single"
           locale={locale}

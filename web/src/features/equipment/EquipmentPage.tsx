@@ -938,8 +938,9 @@ function RetireDialog({
             </Select>
           </div>
           <div className="flex flex-col gap-2">
-            <Label>{t("equipment.retireDate")}</Label>
+            <Label htmlFor="eq-retire-date">{t("equipment.retireDate")}</Label>
             <DatePicker
+              id="eq-retire-date"
               value={retiredAt}
               onChange={(next) => setRetiredAt(next ?? "")}
               clearable={false}

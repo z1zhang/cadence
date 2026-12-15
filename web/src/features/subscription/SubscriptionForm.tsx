@@ -295,12 +295,13 @@ export function SubscriptionForm({
       {/* One row: start date, next renewal (edit only), auto-renew last. */}
       <div className={`grid gap-4 ${initial ? "grid-cols-3" : "grid-cols-2"}`}>
         <div className="flex flex-col gap-2">
-          <Label>{t("subscriptionForm.startDate")}</Label>
+          <Label htmlFor="sub-start-date">{t("subscriptionForm.startDate")}</Label>
           <Controller
             control={control}
             name="start_date"
             render={({ field }) => (
               <DatePicker
+                id="sub-start-date"
                 value={field.value}
                 onChange={field.onChange}
                 placeholder={t("subscriptionForm.startDate")}
@@ -313,12 +314,13 @@ export function SubscriptionForm({
         </div>
         {initial ? (
           <div className="flex flex-col gap-2">
-            <Label>{t("subscriptionForm.nextRenewal")}</Label>
+            <Label htmlFor="sub-next-billing">{t("subscriptionForm.nextRenewal")}</Label>
             <Controller
               control={control}
               name="next_billing_date"
               render={({ field }) => (
                 <DatePicker
+                  id="sub-next-billing"
                   value={field.value}
                   onChange={(next) => field.onChange(next ?? "")}
                   placeholder={t("subscriptionForm.nextRenewal")}

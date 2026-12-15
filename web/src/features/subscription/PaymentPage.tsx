@@ -285,12 +285,13 @@ export function ChargeDialog({
 
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
-              <Label>{t("payments.paidAt")}</Label>
+              <Label htmlFor="charge-paid-at">{t("payments.paidAt")}</Label>
               <Controller
                 control={control}
                 name="paid_at"
                 render={({ field }) => (
                   <DatePicker
+                    id="charge-paid-at"
                     value={field.value}
                     onChange={field.onChange}
                     placeholder={t("payments.paidAt")}
@@ -427,12 +428,13 @@ function RefundDialog({
               {err(errors.amount?.message)}
             </div>
             <div className="flex flex-col gap-2">
-              <Label>{t("payments.paidAt")}</Label>
+              <Label htmlFor="refund-paid-at">{t("payments.paidAt")}</Label>
               <Controller
                 control={control}
                 name="paid_at"
                 render={({ field }) => (
                   <DatePicker
+                    id="refund-paid-at"
                     value={field.value}
                     onChange={field.onChange}
                     placeholder={t("payments.paidAt")}
