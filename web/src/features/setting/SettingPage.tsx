@@ -30,7 +30,7 @@ export function SettingPage() {
   const active: TabKey = raw === "sources" || raw === "data" ? raw : "currency";
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <PageHeader title={t("settings.title")} description={t("settings.subtitle")} />
 
       <Tabs
