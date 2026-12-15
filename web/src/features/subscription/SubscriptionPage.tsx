@@ -27,7 +27,6 @@ import {
 import { Pagination } from "@/components/data-display/Pagination";
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
 import { ViewModeToggle } from "@/components/data-display/ViewModeToggle";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { CategoryFilter } from "@/components/data-display/CategoryFilter";
 import { ArchivedToggle, type ArchiveScope } from "@/components/data-display/ArchivedToggle";
@@ -357,10 +356,14 @@ export function SubscriptionPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title={t("subscriptions.title")}
+        title={activeTab === "payments" ? t("payments.title") : t("subscriptions.title")}
         actions={
           activeTab === "subscriptions" ? (
             <>
+              <Button variant="ghost" size="sm" onClick={() => selectTab("payments")}>
+                <ReceiptTextIcon aria-hidden />
+                {t("nav.payments")}
+              </Button>
               <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
               {!archivedOnly && (
                 <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -371,6 +374,10 @@ export function SubscriptionPage() {
             </>
           ) : (
             <>
+              <Button variant="ghost" size="sm" onClick={() => selectTab("subscriptions")}>
+                <CreditCardIcon aria-hidden />
+                {t("nav.subscriptions")}
+              </Button>
               <RefreshButton
                 onClick={() => void queryClient.refetchQueries({ queryKey: ["payments"] })}
                 fetching={paymentsFetching}
@@ -383,22 +390,6 @@ export function SubscriptionPage() {
           )
         }
       />
-
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => selectTab(value as "subscriptions" | "payments")}
-      >
-        <TabsList>
-          <TabsTrigger value="subscriptions">
-            <CreditCardIcon className="size-4 shrink-0" aria-hidden />
-            {t("nav.subscriptions")}
-          </TabsTrigger>
-          <TabsTrigger value="payments">
-            <ReceiptTextIcon className="size-4 shrink-0" aria-hidden />
-            {t("nav.payments")}
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
 
       {activeTab === "payments" ? (
         <>

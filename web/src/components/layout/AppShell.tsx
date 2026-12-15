@@ -57,7 +57,12 @@ const toolItems: NavItem[] = [
 
 const allNavItems = [...businessItems, ...manageItems, ...toolItems];
 
-function currentTitle(pathname: string): string {
+function currentTitle(pathname: string, search: string): string {
+  // Bills are a view inside /subscriptions; the topbar title follows it so the
+  // h1 matches the page header instead of claiming the tab is always 订阅.
+  if (pathname === "/subscriptions" && new URLSearchParams(search).get("tab") === "payments") {
+    return "nav.payments";
+  }
   const match = allNavItems.find(
     (n) => pathname === n.to || pathname.startsWith(n.to + "/"),
   );
@@ -254,7 +259,9 @@ export function AppShell() {
               />
             </SheetContent>
           </Sheet>
-          <h1 className="truncate text-sm font-semibold">{t(currentTitle(location.pathname))}</h1>
+          <h1 className="truncate text-sm font-semibold">
+            {t(currentTitle(location.pathname, location.search))}
+          </h1>
           <TopbarActions />
         </header>
 
