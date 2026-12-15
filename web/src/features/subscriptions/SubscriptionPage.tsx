@@ -60,7 +60,7 @@ import {
 } from "@/components/ui/table";
 import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
-import { PaymentPage } from "@/features/payments/PaymentPage";
+import { PaymentPage } from "./PaymentPage";
 
 export function SubscriptionPage() {
   const { t } = useTranslation();
