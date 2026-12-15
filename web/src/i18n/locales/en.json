@@ -68,6 +68,14 @@
       "status": "Status",
       "actions": "Actions"
     },
+    "sortLabel": "Sort",
+    "sort": {
+      "created_at_desc": "Newest added",
+      "next_billing_date": "Next billing",
+      "amount_desc": "Amount, high to low",
+      "amount": "Amount, low to high",
+      "name": "Name"
+    },
     "empty": "No subscriptions yet — add your first one",
     "emptyArchived": "No archived subscriptions",
     "noMatches": "No matches",

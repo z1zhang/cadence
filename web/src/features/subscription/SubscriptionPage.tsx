@@ -49,6 +49,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -61,6 +68,10 @@ import {
 import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
 import { SubscriptionGantt } from "./SubscriptionGantt";
+
+const SORTS = ["created_at_desc", "next_billing_date", "amount_desc", "amount", "name"] as const;
+type Sort = (typeof SORTS)[number];
+const DEFAULT_SORT: Sort = "created_at_desc";
 
 export function SubscriptionPage() {
   const { t } = useTranslation();
@@ -99,17 +110,18 @@ export function SubscriptionPage() {
   const { page, pageSize, setPage, setPageSize } = usePagination();
   // List vs cards; the choice is remembered per page.
   const [view, setView] = useViewMode("subscriptions");
+  const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const { data: dictionary = [] } = useDictionary();
   const categories = dictionary.filter((item) => item.kind === "subscription_category");
   const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["subscriptions", page, pageSize, statusScope, debouncedSearch, categoryIds],
+    queryKey: ["subscriptions", page, pageSize, statusScope, debouncedSearch, categoryIds, sort],
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions", {
         params: {
           query: {
-            sort_by: "next_billing_date",
+            sort_by: sort,
             page,
             page_size: pageSize,
             ...(statusScope === "archived"
@@ -388,6 +400,24 @@ export function SubscriptionPage() {
                 onChange={setCategoryIds}
                 label={t("subscriptions.categoryFilter")}
               />
+              <Select
+                value={sort}
+                onValueChange={(value) => {
+                  setSort(value as Sort);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger className="w-44" aria-label={t("subscriptions.sortLabel")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SORTS.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {t(`subscriptions.sort.${option}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <ViewModeToggle value={view} onChange={setView} allowGantt />
             </div>
           </div>
@@ -456,52 +486,61 @@ export function SubscriptionPage() {
                     <EntityIcon
                       src={s.logo_url}
                       categoryIcon={categoryIconById.get(s.category_id ?? "")}
-                      className="bg-muted size-8"
+                      className="bg-muted size-10"
                     />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{s.name}</p>
-                      <p className="text-muted-foreground truncate text-xs">
-                        {s.category_id
-                          ? (categoryLabel(categories, s.category_id) ?? "—")
-                          : t("subscriptions.none")}
-                      </p>
                       <TagBadges tags={s.tags} className="mt-1" />
                     </div>
                   </div>
                   <SubscriptionStatusBadge status={s.status} />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="flex items-baseline gap-1.5">
-                    <MoneyDisplay
-                      amount={s.amount}
-                      currency={s.currency}
-                      className="text-base font-semibold tabular-nums"
-                    />
-                    <BillingCycleBadge
-                      interval={s.billing_interval}
-                      unit={s.billing_unit}
-                      permanent={s.permanent}
-                    />
-                  </span>
-                  {s.cancel_at_period_end ? (
-                    <span className="text-xs text-amber-600 dark:text-amber-400">
-                      {t("subscriptions.cancelsAtPeriodEnd")}
+                <div className="flex items-end justify-between gap-2">
+                  <div className="flex flex-col">
+                    <span className="flex flex-wrap items-baseline gap-1.5">
+                      <MoneyDisplay
+                        amount={s.amount}
+                        currency={s.currency}
+                        className="text-base font-semibold tabular-nums"
+                      />
+                      <BillingCycleBadge
+                        interval={s.billing_interval}
+                        unit={s.billing_unit}
+                        permanent={s.permanent}
+                      />
                     </span>
-                  ) : null}
+                  </div>
+                  <div className="flex flex-col text-right">
+                    <span className="text-muted-foreground text-xs">
+                      {t("subscriptions.columns.nextBilling")}
+                    </span>
+                    {nextAt ? (
+                      <span className="text-sm">
+                        <DateFormat date={nextAt} />
+                      </span>
+                    ) : (
+                      <span className="text-sm">{t("subscriptions.none")}</span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
-                  {nextAt ? (
-                    <span className="flex items-center gap-1.5">
-                      <DateFormat date={nextAt} />
-                      {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
-                    </span>
-                  ) : (
-                    <span>{t("subscriptions.none")}</span>
-                  )}
-                  {actionsFor(s)}
+                  <span className="min-w-0 truncate">
+                    {s.category_id
+                      ? (categoryLabel(categories, s.category_id) ?? t("subscriptions.none"))
+                      : t("subscriptions.none")}
+                  </span>
+                  {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
                 </div>
+
+                {s.cancel_at_period_end ? (
+                  <div className="text-xs text-amber-600 dark:text-amber-400">
+                    {t("subscriptions.cancelsAtPeriodEnd")}
+                  </div>
+                ) : null}
+
+                <div className="border-t pt-2">{actionsFor(s)}</div>
               </Card>
             );
           })}

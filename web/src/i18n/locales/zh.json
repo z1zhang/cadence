@@ -68,6 +68,14 @@
       "status": "状态",
       "actions": "操作"
     },
+    "sortLabel": "排序",
+    "sort": {
+      "created_at_desc": "最新添加",
+      "next_billing_date": "下次扣费",
+      "amount_desc": "金额从高到低",
+      "amount": "金额从低到高",
+      "name": "名称"
+    },
     "empty": "还没有订阅，添加第一个吧",
     "emptyArchived": "没有已归档的订阅",
     "noMatches": "没有匹配结果",

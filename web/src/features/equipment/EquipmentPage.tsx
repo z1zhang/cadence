@@ -23,7 +23,7 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { RefreshButton } from "@/components/feedback/RefreshButton";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { MoneyDisplay } from "@/components/data-display/money";
+import { BillingCycleBadge, MoneyDisplay } from "@/components/data-display/money";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { CategoryFilter } from "@/components/data-display/CategoryFilter";
 import { TagBadges } from "@/components/data-display/TagBadges";
@@ -482,6 +482,7 @@ export function EquipmentPage() {
                     <p className="text-muted-foreground truncate text-xs">
                       {[e.brand, e.model].filter(Boolean).join(" · ") || categoryLabel(e)}
                     </p>
+                    <TagBadges tags={e.tags} className="mt-1" />
                   </div>
                 </div>
                 {statusPill(e.status)}
@@ -489,12 +490,14 @@ export function EquipmentPage() {
 
               <div className="flex items-end justify-between gap-2">
                 <div className="flex flex-col">
-                  <span className="text-muted-foreground text-xs">{t("equipment.dailyCost")}</span>
-                  <MoneyDisplay
-                    amount={e.daily_cost}
-                    currency={e.currency}
-                    className="text-base font-semibold tabular-nums"
-                  />
+                  <span className="flex flex-wrap items-baseline gap-1.5">
+                    <MoneyDisplay
+                      amount={e.monthly_cost}
+                      currency={e.currency}
+                      className="text-base font-semibold tabular-nums"
+                    />
+                    <BillingCycleBadge interval={1} unit="month" />
+                  </span>
                 </div>
                 <div className="flex flex-col text-right">
                   <span className="text-muted-foreground text-xs">{t("equipment.daysHeld")}</span>
@@ -511,8 +514,6 @@ export function EquipmentPage() {
                 </span>
                 <span>{e.purchase_date.slice(0, 10)}</span>
               </div>
-
-              <TagBadges tags={e.tags} />
 
               <div className="border-t pt-2">{actionsFor(e)}</div>
             </Card>
