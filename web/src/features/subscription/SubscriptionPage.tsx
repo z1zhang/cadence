@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
@@ -60,7 +60,7 @@ import {
 } from "@/components/ui/table";
 import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
-import { PaymentPage } from "./PaymentPage";
+import { ChargeDialog, PaymentPage } from "./PaymentPage";
 
 export function SubscriptionPage() {
   const { t } = useTranslation();
@@ -103,8 +103,11 @@ export function SubscriptionPage() {
     if (tab === "payments") next.set("tab", "payments");
     else next.delete("tab");
     setSearchParams(next, { replace: true });
+    if (tab !== "payments") setChargeOpen(false);
   };
   const [createOpen, setCreateOpen] = useState(false);
+  const [chargeOpen, setChargeOpen] = useState(false);
+  const paymentsFetching = useIsFetching({ queryKey: ["payments"] }) > 0;
   const [editTarget, setEditTarget] = useState<Subscription | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Subscription | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Subscription | null>(null);
@@ -373,7 +376,18 @@ export function SubscriptionPage() {
                 </Button>
               )}
             </>
-          ) : undefined
+          ) : (
+            <>
+              <RefreshButton
+                onClick={() => void queryClient.refetchQueries({ queryKey: ["payments"] })}
+                fetching={paymentsFetching}
+              />
+              <Button size="sm" onClick={() => setChargeOpen(true)}>
+                <PlusIcon />
+                {t("payments.newCharge")}
+              </Button>
+            </>
+          )
         }
       />
 
@@ -420,7 +434,10 @@ export function SubscriptionPage() {
       </div>
 
       {activeTab === "payments" ? (
-        <PaymentPage />
+        <>
+          <PaymentPage onRecordCharge={() => setChargeOpen(true)} />
+          <ChargeDialog open={chargeOpen} onOpenChange={setChargeOpen} />
+        </>
       ) : (
         <>
           <div className="flex items-center justify-end gap-2">

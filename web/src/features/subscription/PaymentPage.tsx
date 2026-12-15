@@ -4,12 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useSearchParams } from "react-router";
-import { PencilIcon, PlusIcon, ReceiptTextIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react";
+import { PencilIcon, ReceiptTextIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { api, errorText, type Payment, type Subscription } from "@/lib/api-client";
+import { api, errorText, type Payment } from "@/lib/api-client";
 import { usePagination } from "@/hooks/use-pagination";
 import { useWorkspace } from "@/lib/currency";
 import { CurrencySelect } from "@/components/data-display/CurrencySelect";
@@ -20,8 +20,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
-import { RefreshButton } from "@/components/feedback/RefreshButton";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,19 +57,28 @@ import { Textarea } from "@/components/ui/textarea";
 // ChargeDialog records a new charge. The exchange rate field only
 // appears (and is required) when the currency differs from the
 // workspace base currency.
-function ChargeDialog({
+export function ChargeDialog({
   open,
   onOpenChange,
-  subscriptions,
-  base,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  subscriptions: Subscription[];
-  base?: string;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { data: ws } = useWorkspace();
+  const base = ws?.workspace.base_currency;
+  const subsQuery = useQuery({
+    queryKey: ["subscriptions", "picker"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/subscriptions", {
+        params: { query: { sort_by: "name", page_size: 100 } },
+      });
+      if (error) throw error;
+      return data as NonNullable<typeof data>;
+    },
+  });
+  const subscriptions = subsQuery.data?.subscriptions ?? [];
 
   const schema = useMemo(
     () =>
@@ -548,22 +555,18 @@ function EditDialog({
 
 // ---------- page ----------
 
-export function PaymentPage() {
+export function PaymentPage({ onRecordCharge }: { onRecordCharge: () => void }) {
   const { t } = useTranslation();
   const { page, pageSize, setPage, setPageSize } = usePagination();
   const [recordType, setRecordType] = useState<string>("");
   const [params, setParams] = useSearchParams();
   // Deep link from the subscription detail dialog: ?subscription=<id>.
   const subscriptionFilter = params.get("subscription");
-  const [chargeOpen, setChargeOpen] = useState(false);
   const [refundTarget, setRefundTarget] = useState<Payment | null>(null);
   const [voidTarget, setVoidTarget] = useState<Payment | null>(null);
   const [editTarget, setEditTarget] = useState<Payment | null>(null);
 
-  const { data: ws } = useWorkspace();
-  const base = ws?.workspace.base_currency;
-
-  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ["payments", page, pageSize, recordType, subscriptionFilter],
     queryFn: async () => {
       const { data, error } = await api.GET("/payments", {
@@ -621,20 +624,7 @@ export function PaymentPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        title={t("payments.title")}
-        actions={
-          <>
-            <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
-            <Button size="sm" onClick={() => setChargeOpen(true)}>
-              <PlusIcon />
-              {t("payments.newCharge")}
-            </Button>
-          </>
-        }
-      />
-
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {subscriptionFilter ? (
           <Badge variant="muted" className="gap-1.5 py-1">
             {t("payments.filteredBySubscription", {
@@ -681,7 +671,7 @@ export function PaymentPage() {
             title={recordType ? t("payments.noMatches") : t("payments.empty")}
             bordered={false}
             action={
-              <Button variant="outline" size="sm" onClick={() => setChargeOpen(true)}>
+              <Button variant="outline" size="sm" onClick={onRecordCharge}>
                 {t("payments.newCharge")}
               </Button>
             }
@@ -792,13 +782,6 @@ export function PaymentPage() {
           }}
         />
       )}
-
-      <ChargeDialog
-        open={chargeOpen}
-        onOpenChange={setChargeOpen}
-        subscriptions={subs}
-        base={base}
-      />
 
       <RefundDialog charge={refundTarget} onOpenChange={(open) => !open && setRefundTarget(null)} />
 
