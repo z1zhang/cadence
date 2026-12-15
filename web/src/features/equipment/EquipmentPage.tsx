@@ -104,6 +104,7 @@ export function EquipmentPage() {
   const [editTarget, setEditTarget] = useState<Equipment | null>(null);
   const [detailTarget, setDetailTarget] = useState<Equipment | null>(null);
   const [retireTarget, setRetireTarget] = useState<Equipment | null>(null);
+  const [reactivateTarget, setReactivateTarget] = useState<Equipment | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Equipment | null>(null);
   // List vs cards; the choice is remembered per page.
   const [view, setView] = useViewMode("equipment");
@@ -273,10 +274,9 @@ export function EquipmentPage() {
       variant="ghost"
       size="icon-sm"
       aria-label={t("equipment.reactivate")}
-      disabled={reactivate.isPending}
       onClick={(ev) => {
         ev.stopPropagation();
-        reactivate.mutate(e.id);
+        setReactivateTarget(e);
       }}
     >
       <RotateCcwIcon />
@@ -605,7 +605,7 @@ export function EquipmentPage() {
             setDetailTarget(null);
           }}
           onRetire={() => setRetireTarget(detailTarget)}
-          onReactivate={() => reactivate.mutate(detailTarget.id)}
+          onReactivate={() => setReactivateTarget(detailTarget)}
           onDelete={() => setDeleteTarget(detailTarget)}
         />
       ) : null}
@@ -623,11 +623,20 @@ export function EquipmentPage() {
       <ConfirmDialog
         open={!!deleteTarget}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title={t("equipment.deleteTitle")}
-        description={t("equipment.deleteDesc", { name: deleteTarget?.name ?? "" })}
+        title={t("common.confirmDelete", { name: deleteTarget?.name ?? "" })}
+        description={t("equipment.deleteDesc")}
         confirmLabel={t("equipment.delete")}
         destructive
         onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
+      />
+
+      <ConfirmDialog
+        open={!!reactivateTarget}
+        onOpenChange={(open) => !open && setReactivateTarget(null)}
+        title={t("equipment.reactivateTitle", { name: reactivateTarget?.name ?? "" })}
+        description={t("equipment.reactivateDesc")}
+        confirmLabel={t("equipment.reactivate")}
+        onConfirm={() => reactivateTarget && reactivate.mutate(reactivateTarget.id)}
       />
     </div>
   );

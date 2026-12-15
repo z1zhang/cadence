@@ -211,7 +211,7 @@ export function CurrencySection() {
       <ConfirmDialog
         open={!!removeTarget}
         onOpenChange={(open) => !open && setRemoveTarget(null)}
-        title={t("common.confirmDelete", { name: removeTarget ?? "" })}
+        title={t("common.confirmRemove", { name: removeTarget ?? "" })}
         description={t("currencySettings.removeHint")}
         confirmLabel={t("currencySettings.remove")}
         destructive

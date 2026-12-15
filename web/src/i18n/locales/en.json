@@ -15,7 +15,8 @@
     "retry": "Retry",
     "refresh": "Refresh",
     "collapse": "Collapse",
-    "statusFilter": "Status filter"
+    "statusFilter": "Status filter",
+    "confirmRemove": "Remove “{{name}}”?"
   },
   "errors": {
     "required": "This field is required",
@@ -84,7 +85,7 @@
     "archive": "Archive",
     "restore": "Restore",
     "delete": "Delete",
-    "deleteHint": "Deleted subscriptions disappear from every list and cannot be restored here",
+    "deleteHint": "After deletion, the subscription is removed from every list, including “Archived”, and cannot be restored here",
     "archivedBadge": "Archived",
     "filterActive": "Active",
     "filterArchived": "Archived",
@@ -150,7 +151,7 @@
     "save": "Save",
     "void": "Void",
     "voidConfirm": "Void this {{currency}} {{amount}} record?",
-    "voidHint": "Voided records leave statistics. A charge with confirmed refunds needs those voided first",
+    "voidHint": "After voiding, the record leaves statistics; charges with confirmed refunds need those refunds voided first",
     "edit": "Edit",
     "editTitle": "Edit payment details",
     "editDesc": "Non-financial fields only; the financial core is immutable — void and re-record to fix mistakes",
@@ -223,8 +224,8 @@
       "restore": "Restore",
       "delete": "Delete"
     },
-    "archiveHint": "Archived subscriptions leave the default list and dashboards; find them under “Archived”",
-    "deleteHint": "Deletion removes the subscription from every list, including “Archived”",
+    "archiveHint": "After archiving, it leaves the default list and dashboard; find it under “Archived”",
+    "deleteHint": "After deletion, the subscription is removed from every list, including “Archived”, and cannot be restored here",
     "trialDaysLeft": "{{days}} days left",
     "everyN": "every {{count}} {{unit}}",
     "units": {
@@ -598,8 +599,7 @@
     "detail": "Details",
     "edit": "Edit",
     "delete": "Delete",
-    "deleteTitle": "Delete equipment",
-    "deleteDesc": "This cannot be undone. Delete “{{name}}”?",
+    "deleteDesc": "After deletion, the item is removed from every list and cannot be restored here",
     "retireAction": "Retire",
     "retireTitle": "Retire equipment",
     "retireDesc": "Cost stops accruing; a resale amount is subtracted from the net cost",
@@ -639,7 +639,9 @@
     "perDay": "per day",
     "filterActive": "Active",
     "filterArchived": "Archived",
-    "emptyArchived": "No archived equipment"
+    "emptyArchived": "No archived equipment",
+    "reactivateTitle": "Reactivate “{{name}}”?",
+    "reactivateDesc": "After reactivating, the item returns to Active; cost keeps accruing from the purchase date"
   },
   "view": {
     "list": "List",

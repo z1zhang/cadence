@@ -15,7 +15,8 @@
     "retry": "重试",
     "refresh": "刷新",
     "collapse": "折叠",
-    "statusFilter": "状态筛选"
+    "statusFilter": "状态筛选",
+    "confirmRemove": "移除“{{name}}”？"
   },
   "errors": {
     "required": "此项为必填项",
@@ -84,7 +85,7 @@
     "archive": "归档",
     "restore": "恢复",
     "delete": "删除",
-    "deleteHint": "删除后会从所有列表中移除，无法在界面中恢复",
+    "deleteHint": "删除后会从所有列表中移除（含「已归档」），无法在界面中恢复",
     "archivedBadge": "已归档",
     "filterActive": "进行中",
     "filterArchived": "已归档",
@@ -150,7 +151,7 @@
     "save": "保存",
     "void": "作废",
     "voidConfirm": "作废这笔 {{currency}} {{amount}} 的记录？",
-    "voidHint": "作废后不再计入统计。含未作废退款的付款需先作废退款",
+    "voidHint": "作废后不再计入统计；含未作废退款的付款需先作废退款",
     "edit": "编辑",
     "editTitle": "编辑付款信息",
     "editDesc": "仅可修改非财务字段；金额等一经记录不可改，改错请作废后重记",
@@ -223,8 +224,8 @@
       "restore": "恢复",
       "delete": "删除"
     },
-    "archiveHint": "归档后将移出默认列表与仪表盘，可在「已归档」中找回",
-    "deleteHint": "删除后会从所有列表（含「已归档」）中移除",
+    "archiveHint": "归档后将移出默认列表与仪表盘；可在「已归档」中找回",
+    "deleteHint": "删除后会从所有列表中移除（含「已归档」），无法在界面中恢复",
     "trialDaysLeft": "还剩 {{days}} 天",
     "everyN": "每 {{count}} {{unit}}",
     "units": {
@@ -594,8 +595,7 @@
     "detail": "详情",
     "edit": "编辑",
     "delete": "删除",
-    "deleteTitle": "删除装备",
-    "deleteDesc": "删除后无法恢复，确定要删除「{{name}}」吗？",
+    "deleteDesc": "删除后会从所有列表中移除，无法在界面中恢复",
     "retireAction": "退役",
     "retireTitle": "退役装备",
     "retireDesc": "退役后成本停止累加；出售时填写回收金额，用于计算净成本",
@@ -635,7 +635,9 @@
     "perDay": "每天",
     "filterActive": "活跃中",
     "filterArchived": "已归档",
-    "emptyArchived": "没有已归档的装备"
+    "emptyArchived": "没有已归档的装备",
+    "reactivateTitle": "重新启用“{{name}}”？",
+    "reactivateDesc": "重新启用后会回到活跃中；成本按原购入日期继续累计"
   },
   "view": {
     "list": "列表",
