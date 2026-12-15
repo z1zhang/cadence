@@ -3064,6 +3064,8 @@ export interface paths {
                     exact?: boolean;
                     q?: string;
                     sort?: "purchase_desc" | "daily_asc" | "daily_desc" | "price_desc" | "name";
+                    page?: number;
+                    page_size?: number;
                 };
                 header?: never;
                 path?: never;
@@ -3080,6 +3082,10 @@ export interface paths {
                         "application/json": {
                             equipment?: components["schemas"]["Equipment"][];
                             summary?: components["schemas"]["EquipmentSummary"];
+                            /** @description Matching items across all pages */
+                            total?: number;
+                            page?: number;
+                            page_size?: number;
                         };
                     };
                 };

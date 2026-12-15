@@ -155,3 +155,46 @@ func TestEquipmentValidationAndSorting(t *testing.T) {
 	// Summary skips items it cannot convert when the base currency differs.
 	_ = fmt.Sprintf("%v", rows)
 }
+
+// TestEquipmentPagination: page/page_size slice the sorted list and echo the
+// values actually used; the summary still covers every match.
+func TestEquipmentPagination(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+
+	for _, name := range []string{"A", "B", "C"} {
+		status, resp := c.Do("POST", s.URL+"/api/v1/equipment", map[string]any{
+			"name": name, "purchase_date": "2026-01-01", "purchase_price": "100", "currency": "USD",
+		}, nil)
+		require.Equal(t, 201, status, "create %s: %v", name, resp)
+	}
+
+	status, resp := c.Do("GET", s.URL+"/api/v1/equipment?page=1&page_size=2&sort=name", nil, nil)
+	require.Equal(t, 200, status, "page 1: %v", resp)
+	require.Len(t, resp["equipment"].([]any), 2)
+	require.Equal(t, 3, int(resp["total"].(float64)))
+	require.Equal(t, 1, int(resp["page"].(float64)))
+	require.Equal(t, 2, int(resp["page_size"].(float64)))
+	require.Equal(t, 3, int(resp["summary"].(map[string]any)["total"].(float64)),
+		"summary covers all matches, not just the page")
+	page1 := resp["equipment"].([]any)
+	require.Equal(t, "A", page1[0].(map[string]any)["name"])
+	require.Equal(t, "B", page1[1].(map[string]any)["name"])
+
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment?page=2&page_size=2&sort=name", nil, nil)
+	require.Equal(t, 200, status, "page 2: %v", resp)
+	require.Len(t, resp["equipment"].([]any), 1)
+	require.Equal(t, "C", resp["equipment"].([]any)[0].(map[string]any)["name"])
+	require.Equal(t, 3, int(resp["total"].(float64)))
+
+	// Out-of-range page returns an empty page, not an error.
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment?page=5&page_size=2", nil, nil)
+	require.Equal(t, 200, status, "page 5: %v", resp)
+	require.Empty(t, resp["equipment"])
+	require.Equal(t, 3, int(resp["total"].(float64)))
+
+	// page_size is clamped and echoed as used.
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment?page_size=100000", nil, nil)
+	require.Equal(t, 200, status, "big page size: %v", resp)
+	require.Equal(t, 100, int(resp["page_size"].(float64)))
+}

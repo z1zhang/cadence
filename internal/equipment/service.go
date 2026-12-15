@@ -122,7 +122,17 @@ func (s *Service) List(ctx context.Context, wsID uuid.UUID, f Filter) ([]Equipme
 	}
 
 	sortItems(items, f.Sort, now)
-	return items, sum, nil
+	// Pagination happens after the in-memory daily-cost sort; the summary
+	// above covers every matching item, not just this page.
+	offset := f.Offset()
+	if offset >= len(items) {
+		return []Equipment{}, sum, nil
+	}
+	end := offset + f.PageSizeClamped()
+	if end > len(items) {
+		end = len(items)
+	}
+	return items[offset:end], sum, nil
 }
 
 // Get fetches one item.

@@ -1507,6 +1507,8 @@ paths:
         - name: sort
           in: query
           schema: { type: string, enum: [purchase_desc, daily_asc, daily_desc, price_desc, name] }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
         "200":
           description: OK
@@ -1519,6 +1521,9 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Equipment" }
                   summary: { $ref: "#/components/schemas/EquipmentSummary" }
+                  total: { type: integer, description: Matching items across all pages }
+                  page: { type: integer }
+                  page_size: { type: integer }
     post:
       tags: [equipment]
       summary: Add one piece of equipment

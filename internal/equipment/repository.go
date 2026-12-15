@@ -25,6 +25,26 @@ type Filter struct {
 	// Sort is one of purchase_desc, daily_asc, daily_desc, price_desc, name.
 	// Daily sorts happen in the service (they depend on today's date).
 	Sort string
+	// Page is the 1-based page number for the list endpoint.
+	Page int
+	// PageSize is clamped to 1..100 (default 50).
+	PageSize int
+}
+
+// PageSizeClamped clamps the page size to the allowed range.
+func (f Filter) PageSizeClamped() int {
+	if f.PageSize < 1 {
+		return 50
+	}
+	if f.PageSize > 100 {
+		return 100
+	}
+	return f.PageSize
+}
+
+// Offset is the row offset for the page.
+func (f Filter) Offset() int {
+	return (max(f.Page, 1) - 1) * f.PageSizeClamped()
 }
 
 // Repository is the persistence boundary for equipment.

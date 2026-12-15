@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { api, errorText, type Equipment } from "@/lib/api-client";
 import { useCategories } from "@/hooks/use-categories";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { usePagination } from "@/hooks/use-pagination";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { RefreshButton } from "@/components/feedback/RefreshButton";
@@ -25,6 +26,7 @@ import { MoneyDisplay } from "@/components/data-display/money";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { CategoryFilter } from "@/components/data-display/CategoryFilter";
 import { StatusBadge } from "@/components/data-display/StatusBadge";
+import { Pagination } from "@/components/data-display/Pagination";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -80,6 +82,7 @@ const statusTones: Record<string, "success" | "muted" | "info" | "warning" | "da
 export function EquipmentPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { page, pageSize, setPage, setPageSize } = usePagination();
 
   // Multi-select category filter lives in the URL: ?category=<id>&...
   const [searchParams, setSearchParams] = useSearchParams();
@@ -89,6 +92,7 @@ export function EquipmentPage() {
     next.delete("category");
     for (const id of ids) next.append("category", id);
     setSearchParams(next, { replace: true });
+    setPage(1);
   };
   const [sort, setSort] = useState<string>(DEFAULT_SORT);
   const [search, setSearch] = useState("");
@@ -103,11 +107,13 @@ export function EquipmentPage() {
   const [view, setView] = useViewMode("equipment");
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["equipment", categoryIds, sort, q],
+    queryKey: ["equipment", page, pageSize, categoryIds, sort, q],
     queryFn: async () => {
       const { data, error } = await api.GET("/equipment", {
         params: {
           query: {
+            page,
+            page_size: pageSize,
             ...(categoryIds.length ? { category_id: categoryIds } : {}),
             ...(sort !== DEFAULT_SORT ? { sort: sort as Sort } : {}),
             ...(q ? { q } : {}),
@@ -122,6 +128,15 @@ export function EquipmentPage() {
   const { data: categories = [] } = useCategories("equipment");
   const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
   const items = data?.equipment ?? [];
+  const total = data?.total ?? 0;
+
+  // A page can become empty after deleting/retiring its last row; step back
+  // instead of showing an empty table.
+  useEffect(() => {
+    if (!isPending && !isError && total > 0 && items.length === 0 && page > 1) {
+      setPage(page - 1);
+    }
+  }, [isPending, isError, total, items.length, page, setPage]);
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["equipment"] });
@@ -300,7 +315,10 @@ export function EquipmentPage() {
               />
               <Input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder={t("equipment.search")}
                 className="pl-8"
                 aria-label={t("equipment.search")}
@@ -322,7 +340,13 @@ export function EquipmentPage() {
           onChange={setCategoryIds}
           label={t("equipment.category")}
         />
-        <Select value={sort} onValueChange={setSort}>
+          <Select
+            value={sort}
+            onValueChange={(value) => {
+              setSort(value);
+              setPage(1);
+            }}
+          >
           <SelectTrigger className="w-44" aria-label={t("equipment.sortLabel")}>
             <SelectValue />
           </SelectTrigger>
@@ -358,7 +382,7 @@ export function EquipmentPage() {
             onRetry={() => void refetch()}
           />
         </div>
-      ) : items.length === 0 ? (
+      ) : total === 0 ? (
         <div className="overflow-hidden rounded-lg border">
           <EmptyState
             icon={<SmartphoneIcon />}
@@ -481,6 +505,19 @@ export function EquipmentPage() {
             </TableBody>
           </Table>
         </div>
+      )}
+
+      {total > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          onPage={setPage}
+          onPageSize={(s) => {
+            setPageSize(s);
+            setPage(1);
+          }}
+        />
       )}
 
       {/* Create / edit */}

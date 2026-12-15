@@ -150,13 +150,16 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	items, sum, err := h.svc.List(r.Context(), wsID, Filter{
+	filter := Filter{
 		Status:        q.Get("status"),
 		CategoryIDs:   q["category_id"],
 		ExactCategory: q.Get("exact") == "true",
 		Q:             q.Get("q"),
 		Sort:          q.Get("sort"),
-	})
+		Page:          webutil.QueryInt(r, "page", 1),
+		PageSize:      webutil.QueryInt(r, "page_size", 50),
+	}
+	items, sum, err := h.svc.List(r.Context(), wsID, filter)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
@@ -178,6 +181,10 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			BaseCurrency: sum.BaseCurrency,
 			Partial:      sum.Partial,
 		},
+		// Echo the values actually used, matching the subscriptions list.
+		"total":     sum.Total,
+		"page":      max(filter.Page, 1),
+		"page_size": filter.PageSizeClamped(),
 	})
 }
 
