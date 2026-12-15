@@ -371,7 +371,7 @@
     "toastRemoved": "Currency removed",
     "toastWorkspaceSaved": "Settings saved",
     "removeHint": "The currency disappears from forms and conversion; recorded rates and payments are untouched",
-    "isBase": "Base currency (rate is always 1)",
+    "isBase": "Base currency",
     "rateLine": "1 {{quote}} = {{rate}} {{base}}"
   },
   "dashboard": {

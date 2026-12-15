@@ -371,7 +371,7 @@
     "toastRemoved": "币种已移除",
     "toastWorkspaceSaved": "设置已保存",
     "removeHint": "移除后该币种不再出现在表单与换算中；历史汇率与已记录的付款不受影响",
-    "isBase": "基础货币（汇率固定为 1）",
+    "isBase": "基础货币",
     "rateLine": "1 {{quote}} = {{rate}} {{base}}"
   },
   "dashboard": {
