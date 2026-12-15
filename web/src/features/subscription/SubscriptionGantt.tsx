@@ -181,7 +181,6 @@ function barsForSubscription(
   }
 
   const canProject =
-    subscription.auto_renew &&
     !subscription.cancel_at_period_end &&
     (subscription.status === "active" || subscription.status === "trial") &&
     subscription.billing_interval > 0;
