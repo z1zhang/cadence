@@ -14,6 +14,7 @@ import { Link } from "react-router";
 
 import { api, errorText } from "@/lib/api-client";
 import { useCategories } from "@/hooks/use-categories";
+import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import {
@@ -379,9 +380,11 @@ function SubscriptionDetailBody({
       <DialogHeader>
         <DialogTitle>
           <span className="flex flex-wrap items-center gap-2">
-            {s.logo_url ? (
-              <img src={s.logo_url} alt="" className="size-6 rounded object-contain" />
-            ) : null}
+            <EntityIcon
+              src={s.logo_url}
+              categoryIcon={categories.find((c) => c.id === s.category_id)?.icon}
+              className="size-6"
+            />
             {s.name}
             <SubscriptionStatusBadge status={s.status} />
             <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />

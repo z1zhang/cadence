@@ -21,7 +21,7 @@ import { ErrorState } from "@/components/feedback/ErrorState";
 import { RefreshButton } from "@/components/feedback/RefreshButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { MoneyDisplay } from "@/components/data-display/money";
-import { CategoryIcon } from "@/components/data-display/CategoryIcon";
+import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { StatusBadge } from "@/components/data-display/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -379,20 +379,11 @@ export function EquipmentPage() {
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  {e.image_url ? (
-                    <img
-                      src={e.image_url}
-                      alt=""
-                      className="size-10 shrink-0 rounded object-contain"
-                    />
-                  ) : (
-                    <span className="bg-muted flex size-10 shrink-0 items-center justify-center rounded">
-                      <CategoryIcon
-                        name={categoryIconById.get(e.category_id ?? "")}
-                        className="text-muted-foreground size-5"
-                      />
-                    </span>
-                  )}
+                  <EntityIcon
+                    src={e.image_url}
+                    categoryIcon={categoryIconById.get(e.category_id ?? "")}
+                    className="bg-muted size-10"
+                  />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{e.name}</p>
                     <p className="text-muted-foreground truncate text-xs">
@@ -453,18 +444,11 @@ export function EquipmentPage() {
                 >
                   <TableStickyCell corner="bl">
                     <div className="flex items-center gap-2">
-                      {e.image_url ? (
-                        <img
-                          src={e.image_url}
-                          alt=""
-                          className="size-5 shrink-0 rounded object-contain"
-                        />
-                      ) : (
-                        <CategoryIcon
-                          name={categoryIconById.get(e.category_id ?? "")}
-                          className="text-muted-foreground size-4 shrink-0"
-                        />
-                      )}
+                      <EntityIcon
+                        src={e.image_url}
+                        categoryIcon={categoryIconById.get(e.category_id ?? "")}
+                        className="size-5"
+                      />
                       <div className="flex flex-col">
                         <span>{e.name}</span>
                         <span className="text-muted-foreground text-xs">
@@ -601,11 +585,11 @@ function EquipmentDetail({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">
-            {item.image_url ? (
-              <img src={item.image_url} alt="" className="size-6 shrink-0 rounded object-contain" />
-            ) : (
-              <CategoryIcon name={categoryIcon} className="text-muted-foreground size-5 shrink-0" />
-            )}
+            <EntityIcon
+              src={item.image_url}
+              categoryIcon={categoryIcon}
+              className="size-6"
+            />
             {item.name}
             <StatusBadge
               tone={statusTones[item.status] ?? "info"}

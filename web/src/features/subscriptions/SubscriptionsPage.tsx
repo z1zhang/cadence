@@ -27,6 +27,7 @@ import {
 import { Pagination } from "@/components/data-display/Pagination";
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
 import { ViewModeToggle } from "@/components/data-display/ViewModeToggle";
+import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { useViewMode } from "@/hooks/use-view-mode";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
@@ -112,6 +113,7 @@ export function SubscriptionsPage() {
   const [view, setView] = useViewMode("subscriptions");
   const { data: categories = [] } = useCategories("subscription");
   const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
+  const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
   const tree = categoryTree(categories);
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
@@ -523,17 +525,11 @@ export function SubscriptionsPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    {s.logo_url ? (
-                      <img
-                        src={s.logo_url}
-                        alt=""
-                        className="size-8 shrink-0 rounded object-contain"
-                      />
-                    ) : (
-                      <span className="bg-muted flex size-8 shrink-0 items-center justify-center rounded">
-                        <CreditCardIcon className="text-muted-foreground size-4" />
-                      </span>
-                    )}
+                    <EntityIcon
+                      src={s.logo_url}
+                      categoryIcon={categoryIconById.get(s.category_id ?? "")}
+                      className="bg-muted size-8"
+                    />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{s.name}</p>
                       <p className="text-muted-foreground truncate text-xs">
@@ -604,13 +600,11 @@ export function SubscriptionsPage() {
                 >
                   <TableStickyCell corner={i === subs.length - 1 ? "bl" : undefined}>
                     <span className="flex items-center gap-2">
-                      {s.logo_url ? (
-                        <img
-                          src={s.logo_url}
-                          alt=""
-                          className="size-5 shrink-0 rounded object-contain"
-                        />
-                      ) : null}
+                      <EntityIcon
+                        src={s.logo_url}
+                        categoryIcon={categoryIconById.get(s.category_id ?? "")}
+                        className="size-5"
+                      />
                       <span>{s.name}</span>
                       {s.cancel_at_period_end && (
                         <span className="text-amber-600 dark:text-amber-400 text-xs">
