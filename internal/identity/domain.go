@@ -75,8 +75,10 @@ var defaultEquipmentCategories = []DefaultEquipmentCategory{
 	{Name: "Phone", Icon: "smartphone"},
 	{Name: "Laptop", Icon: "laptop"},
 	{Name: "Tablet", Icon: "tablet"},
+	{Name: "Watch", Icon: "watch"},
 	{Name: "Camera", Icon: "camera"},
 	{Name: "Audio", Icon: "headphones"},
+	{Name: "Drone", Icon: "drone"},
 	{Name: "Appliance", Icon: "plug"},
 	{Name: "Other", Icon: "package"},
 }
