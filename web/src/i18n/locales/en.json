@@ -18,7 +18,8 @@
     "statusFilter": "Status filter",
     "confirmRemove": "Remove \"{{name}}\"?",
     "all": "All",
-    "allStatuses": "All statuses"
+    "allStatuses": "All statuses",
+    "resizeDrawer": "Drag the left edge to resize the drawer"
   },
   "errors": {
     "required": "This field is required",
@@ -88,11 +89,16 @@
     "filterArchivedHint": "Cancelled and expired",
     "gantt": {
       "service": "Subscription",
+      "title": "Period timeline",
+      "detailHint": "Current period, billed history and projected renewals",
       "billedPeriod": "Billed period",
       "currentPeriod": "Current period",
       "futurePeriod": "Upcoming period",
       "permanent": "Lifetime",
-      "today": "Today"
+      "today": "Today",
+      "zoom": "Timeline zoom",
+      "zoomIn": "Zoom in timeline",
+      "zoomOut": "Zoom out timeline"
     }
   },
   "subscriptionForm": {
@@ -402,7 +408,7 @@
     "actualByMonth": "Actual spending",
     "actualHint": "confirmed payments only, {{currency}}",
     "forecastByMonth": "Forecast spending",
-    "forecastHint": "projected from auto-renewing subscriptions",
+    "forecastHint": "projected from active subscriptions (auto and manual renewals)",
     "last12Months": "Last 12 months",
     "next12Months": "Next 12 months",
     "upcoming": "Upcoming Payments",

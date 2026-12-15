@@ -45,6 +45,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
 import { SubscriptionBillsPanel } from "./SubscriptionBillsPanel";
+import { SubscriptionGantt } from "./SubscriptionGantt";
 import { ChargeDialog } from "./PaymentDialogs";
 
 /** Exact decimal string → integer scaled by 1e6 (display sums only). */
@@ -76,10 +77,13 @@ export function SubscriptionDetailDialog({
   subscriptionId: string | null;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Sheet open={!!subscriptionId} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
+        resizable
+        resizeLabel={t("common.resizeDrawer")}
         className="flex w-full max-w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
       >
         <div className="detail-drawer-enter flex-1 overflow-y-auto p-6">
@@ -632,6 +636,16 @@ function SubscriptionDetailBody({
                   )
                 : null}
             </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("subscriptions.gantt.title")}</CardTitle>
+            <CardDescription>{t("subscriptions.gantt.detailHint")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <SubscriptionGantt subscriptions={[s]} compact />
           </CardContent>
         </Card>
 

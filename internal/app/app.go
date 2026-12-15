@@ -135,7 +135,7 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	subscriptionHandler := subscription.NewHandler(subscriptionSvc, dictionarySvc, log)
 	// payment reads subscriptions, the workspace and exchange rates
 	// through injected readers — the same instances, never duplicates.
-	paymentHandler := payment.NewHandler(payment.NewService(db, subscriptionSvc, wsRepo, currencySvc), log)
+	paymentHandler := payment.NewHandler(payment.NewService(db, subscriptionSvc, wsRepo, currencySvc, exchangeSvc), log)
 	analyticsHandler := analytics.NewHandler(analytics.NewService(db), log)
 	// equipment prices snapshot the purchase-date rate, so it reads the
 	// same workspace + currency instances the payment domain uses.

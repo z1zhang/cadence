@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"cadence/internal/datasource"
 	"cadence/internal/provider"
@@ -32,6 +33,7 @@ const retryAfter = 15 * time.Minute
 // SourceReader is the slice of the datasource service this package needs.
 type SourceReader interface {
 	SourceForSync(ctx context.Context, id uuid.UUID) (datasource.Source, provider.ExchangeProvider, error)
+	HistoricalExchange(ctx context.Context, workspaceID uuid.UUID) (datasource.Source, provider.HistoricalExchangeProvider, error)
 	ListDueExchange(ctx context.Context, scheduledAt, retryBefore time.Time, maxFailures int) ([]datasource.Source, error)
 	ListEnabledExchange(ctx context.Context, workspaceID *uuid.UUID) ([]datasource.Source, error)
 	ClaimSync(ctx context.Context, id uuid.UUID) (bool, error)
@@ -42,6 +44,7 @@ type SourceReader interface {
 type RateWriter interface {
 	QuoteCurrencies(ctx context.Context, wsID uuid.UUID) ([]string, error)
 	UpsertSyncedRates(ctx context.Context, wsID uuid.UUID, base, source string, rateDate time.Time, rates []provider.Rate) (int, error)
+	LatestRateOnOrBefore(ctx context.Context, wsID uuid.UUID, base, quote string, on time.Time) (decimal.Decimal, bool, error)
 }
 
 // WorkspaceReader resolves the workspace base currency.
@@ -140,6 +143,56 @@ func (s *Service) SyncSource(ctx context.Context, sourceID uuid.UUID) (result da
 	s.log.Info("exchange sync completed",
 		"source_id", src.ID, "driver", src.Driver, "rates", written)
 	return datasource.SyncResult{Rates: written, At: time.Now().UTC()}, nil
+}
+
+// EnsureHistoricalRate returns the newest rate on or before on. When the
+// local history has no row, it asks a configured exchange source that
+// supports historical lookups, stores the fetched snapshot, and returns
+// the resulting local rate.
+func (s *Service) EnsureHistoricalRate(
+	ctx context.Context,
+	wsID uuid.UUID,
+	base, quote string,
+	on time.Time,
+) (decimal.Decimal, bool, error) {
+	if rate, found, err := s.rates.LatestRateOnOrBefore(ctx, wsID, base, quote, on); err != nil || found {
+		return rate, found, err
+	}
+
+	src, p, err := s.sources.HistoricalExchange(ctx, wsID)
+	if err != nil {
+		return decimal.Zero, false, err
+	}
+	fetched, err := p.FetchRatesOn(ctx, base, []string{quote}, on)
+	if err != nil {
+		return decimal.Zero, false, fmt.Errorf("fetch historical rate from %s: %w", src.Driver, err)
+	}
+	keep := make([]provider.Rate, 0, len(fetched))
+	for _, r := range fetched {
+		if r.Quote == quote && r.Rate.IsPositive() {
+			keep = append(keep, r)
+		}
+	}
+	if len(keep) == 0 {
+		return decimal.Zero, false, nil
+	}
+	rateDate := on
+	if !keep[0].Date.IsZero() {
+		rateDate = keep[0].Date
+	}
+	if _, err := s.rates.UpsertSyncedRates(ctx, wsID, base, src.Driver, rateDate, keep); err != nil {
+		return decimal.Zero, false, fmt.Errorf("store historical rate: %w", err)
+	}
+	rate, found, err := s.rates.LatestRateOnOrBefore(ctx, wsID, base, quote, on)
+	if err != nil {
+		return decimal.Zero, false, err
+	}
+	if found {
+		s.log.Info("historical exchange rate fetched",
+			"source_id", src.ID, "driver", src.Driver,
+			"base", base, "quote", quote, "date", rateDate.Format(time.DateOnly))
+	}
+	return rate, found, nil
 }
 
 // SyncDue runs every source that is due for its daily sync using the

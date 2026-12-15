@@ -229,19 +229,20 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		out.ActualByCurrency[byCurrency[i].Currency] = byCurrency[i].Total
 	}
 
-	// FORECAST side: live subscriptions, per original currency.
+	// FORECAST side: live subscriptions (auto-renew or manual), per
+	// original currency. Manual renewals are still expected recurring
+	// costs; only a scheduled cancellation removes a row.
 	var costs []struct {
 		Amount            decimal.Decimal `gorm:"column:amount"`
 		Currency          string          `gorm:"column:currency"`
 		BillingInterval   int             `gorm:"column:billing_interval"`
 		BillingUnit       string          `gorm:"column:billing_unit"`
 		AnchorDate        time.Time       `gorm:"column:anchor_date"`
-		AutoRenew         bool            `gorm:"column:auto_renew"`
 		CancelAtPeriodEnd bool            `gorm:"column:cancel_at_period_end"`
 	}
 	if err := s.db.WithContext(ctx).Raw(`
 		SELECT amount, currency, billing_interval, billing_unit,
-		       anchor_date, auto_renew, cancel_at_period_end
+		       anchor_date, cancel_at_period_end
 		FROM cadence_subscription
 		WHERE workspace_id = ? AND status IN ('trial', 'active')
 		  AND NOT permanent`,
@@ -260,11 +261,10 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		if err := cycle.Validate(); err != nil {
 			continue
 		}
-		live := row.AutoRenew && !row.CancelAtPeriodEnd
 		out.MonthlyCost.add(row.Currency, recurrence.NormalizeMonthly(row.Amount, cycle))
 		out.YearlyCost.add(row.Currency, recurrence.NormalizeYearly(row.Amount, cycle))
 
-		if !live {
+		if row.CancelAtPeriodEnd {
 			continue
 		}
 		anchor := row.AnchorDate

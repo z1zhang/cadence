@@ -67,6 +67,16 @@ type ExchangeProvider interface {
 	TestConnection(ctx context.Context) error
 }
 
+// ErrHistoricalRatesUnsupported is reported when no configured exchange
+// source can fetch rates for a specific past date.
+var ErrHistoricalRatesUnsupported = errors.New("historical exchange rates are not supported by any configured exchange source")
+
+// HistoricalExchangeProvider is optionally implemented by exchange
+// providers that can fetch the rate effective on (or just before) a date.
+type HistoricalExchangeProvider interface {
+	FetchRatesOn(ctx context.Context, base string, quotes []string, on time.Time) ([]Rate, error)
+}
+
 // IconProvider is implemented by every icon service.
 type IconProvider interface {
 	SearchIcons(ctx context.Context, query string, limit int) ([]Icon, error)

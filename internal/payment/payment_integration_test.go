@@ -3,7 +3,10 @@
 package payment_test
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +14,87 @@ import (
 
 	"cadence/internal/testsupport"
 )
+
+// TestPaymentAutoFetchesMissingHistoricalRate verifies that a foreign
+// currency charge with no local rate on/before its payment date asks a
+// configured historical-capable source and stores the fetched snapshot.
+func TestPaymentAutoFetchesMissingHistoricalRate(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+
+	var hits int32
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		if r.URL.Path != "/2025-06-16" ||
+			r.URL.Query().Get("from") != "USD" ||
+			r.URL.Query().Get("to") != "EUR" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"base":"USD","date":"2025-06-16","rates":{"EUR":0.5}}`))
+	}))
+	defer fake.Close()
+
+	// Keep only the fake Frankfurter source enabled.
+	status, body := c.Do("GET", s.URL+"/api/v1/data-sources?kind=exchange_rate", nil, nil)
+	require.Equal(t, 200, status, "list sources: %v", body)
+	for _, raw := range body["data_sources"].([]any) {
+		src := raw.(map[string]any)
+		if src["enabled"] != true {
+			continue
+		}
+		status, body = c.Do("PATCH", s.URL+"/api/v1/data-sources/"+src["id"].(string), map[string]any{
+			"enabled": false,
+		}, nil)
+		require.Equal(t, 200, status, "disable source: %v", body)
+	}
+	// Leave the active source as Open ER API (latest-only). A configured
+	// Frankfurter source is available for historical fallback even though
+	// it is not the active daily-sync source.
+	status, body = c.Do("POST", s.URL+"/api/v1/data-sources", map[string]any{
+		"kind": "exchange_rate", "driver": "erapi", "name": "Latest Only",
+		"config": map[string]any{"base_url": fake.URL, "timeout_ms": "3000"},
+	}, nil)
+	require.Equal(t, 201, status, "create latest source: %v", body)
+	latestSourceID := body["data_source"].(map[string]any)["id"].(string)
+	status, body = c.Do("POST", s.URL+"/api/v1/data-sources/"+latestSourceID+"/enable", nil, nil)
+	require.Equal(t, 200, status, "enable latest source: %v", body)
+
+	status, body = c.Do("POST", s.URL+"/api/v1/data-sources", map[string]any{
+		"kind": "exchange_rate", "driver": "frankfurter", "name": "History Fetch Test",
+		"config": map[string]any{"base_url": fake.URL, "timeout_ms": "3000"},
+	}, nil)
+	require.Equal(t, 201, status, "create source: %v", body)
+	require.Equal(t, false, body["data_source"].(map[string]any)["enabled"],
+		"historical fallback source starts disabled")
+
+	status, body = c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "EUR History Sub", "amount": "10.00", "currency": "EUR",
+		"billing_interval": 1, "billing_unit": "month", "start_date": "2025-01-01",
+	}, nil)
+	require.Equal(t, 201, status, "create subscription: %v", body)
+	subID := body["subscription"].(map[string]any)["id"].(string)
+
+	status, body = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "10.00", "currency": "EUR",
+		"paid_at": "2025-06-16",
+	}, nil)
+	require.Equal(t, 201, status, "charge with auto history: %v", body)
+	charge := body["payment"].(map[string]any)
+	require.Equal(t, "2", charge["exchange_rate"])
+	require.Equal(t, "20", charge["base_amount"])
+	require.Equal(t, "USD", charge["base_currency"])
+	require.Equal(t, int32(1), atomic.LoadInt32(&hits))
+
+	// The fetched rate is now local history and is reused.
+	status, body = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "5.00", "currency": "EUR",
+		"paid_at": "2025-06-16",
+	}, nil)
+	require.Equal(t, 201, status, "second charge: %v", body)
+	require.Equal(t, int32(1), atomic.LoadInt32(&hits), "rate must be reused")
+}
 
 // TestPaymentBillingPeriodAssociation verifies that a linked recurring
 // subscription supplies its current period by default, explicit periods

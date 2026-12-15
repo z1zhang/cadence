@@ -239,6 +239,41 @@ func (s *Service) ActiveExchange(ctx context.Context, workspaceID uuid.UUID) (So
 	return src, p, nil
 }
 
+// HistoricalExchange picks an exchange source that can fetch a rate for a
+// specific past date. The active source is preferred; another configured
+// source is used as a fallback when the active one cannot provide history.
+func (s *Service) HistoricalExchange(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+) (Source, provider.HistoricalExchangeProvider, error) {
+	sources, err := s.repo.List(ctx, workspaceID, string(KindExchangeRate))
+	if err != nil {
+		return Source{}, nil, err
+	}
+	if len(sources) == 0 {
+		return Source{}, nil, ErrNotConfigured
+	}
+	for _, enabledOnly := range []bool{true, false} {
+		for _, src := range sources {
+			if src.Enabled != enabledOnly {
+				continue
+			}
+			cfg, err := s.providerConfig(src)
+			if err != nil {
+				continue
+			}
+			p, _, err := s.registry.Exchange(src.Driver, cfg)
+			if err != nil {
+				continue
+			}
+			if history, ok := p.(provider.HistoricalExchangeProvider); ok {
+				return src, history, nil
+			}
+		}
+	}
+	return Source{}, nil, provider.ErrHistoricalRatesUnsupported
+}
+
 // ActiveIcon returns the enabled icon source and a provider.
 func (s *Service) ActiveIcon(ctx context.Context, workspaceID uuid.UUID) (Source, provider.IconProvider, error) {
 	src, err := s.active(ctx, workspaceID, string(KindIcon))

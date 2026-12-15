@@ -730,10 +730,12 @@ function EquipmentDetail({
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         side="right"
+        resizable
+        resizeLabel={t("common.resizeDrawer")}
         className="flex w-full max-w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
       >
-        <div className="detail-drawer-enter flex-1 overflow-y-auto p-6">
-        <DialogHeader>
+        <div className="detail-drawer-enter flex flex-1 flex-col gap-4 overflow-y-auto p-6">
+        <DialogHeader className="pr-8">
           <DialogTitle className="flex flex-wrap items-center gap-2">
             <EntityIcon
               src={item.image_url}
@@ -754,24 +756,31 @@ function EquipmentDetail({
           </DialogDescription>
         </DialogHeader>
 
-        {/* Actions under the title, like the subscription detail. */}
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={onEdit}>
-            <PencilIcon aria-hidden />
-            {t("equipment.edit")}
-          </Button>
-          {terminal ? (
-            <Button variant="outline" size="sm" onClick={onReactivate}>
-              <RotateCcwIcon aria-hidden />
-              {t("equipment.reactivate")}
+        {/* Actions under the title: edit/lifecycle on the left, delete alone on the right. */}
+        <div className="flex flex-wrap items-center gap-2 border-b pb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={onEdit}>
+              <PencilIcon aria-hidden />
+              {t("equipment.edit")}
             </Button>
-          ) : (
-            <Button variant="outline" size="sm" onClick={onRetire}>
-              <ArchiveIcon aria-hidden />
-              {t("equipment.retireAction")}
-            </Button>
-          )}
-          <Button variant="destructive-outline" size="sm" onClick={onDelete}>
+            {terminal ? (
+              <Button variant="outline" size="sm" onClick={onReactivate}>
+                <RotateCcwIcon aria-hidden />
+                {t("equipment.reactivate")}
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={onRetire}>
+                <ArchiveIcon aria-hidden />
+                {t("equipment.retireAction")}
+              </Button>
+            )}
+          </div>
+          <Button
+            variant="destructive-outline"
+            size="sm"
+            className="ml-auto"
+            onClick={onDelete}
+          >
             <Trash2Icon aria-hidden />
             {t("equipment.delete")}
           </Button>

@@ -23,7 +23,7 @@ const DefaultBaseURL = "https://api.frankfurter.app"
 var Info = provider.DriverInfo{
 	Driver:      "frankfurter",
 	Name:        "Frankfurter",
-	Description: "Free ECB reference rates. No API key required.",
+	Description: "Free ECB reference rates; supports historical lookup. No API key required.",
 	ConfigFields: []provider.ConfigField{
 		{Key: "base_url", Label: "API base URL", Type: "url", Default: DefaultBaseURL},
 		{Key: "timeout_ms", Label: "Timeout (ms)", Type: "number", Default: "10000"},
@@ -50,7 +50,25 @@ func New(cfg provider.Config) (provider.ExchangeProvider, error) {
 
 // FetchRates returns base -> quote rates for the given quotes.
 func (p *Provider) FetchRates(ctx context.Context, base string, quotes []string) ([]provider.Rate, error) {
-	u := p.base + "/latest?from=" + url.QueryEscape(base)
+	return p.fetchRates(ctx, "/latest", base, quotes)
+}
+
+// FetchRatesOn returns the ECB reference rates effective on or before on.
+func (p *Provider) FetchRatesOn(
+	ctx context.Context,
+	base string,
+	quotes []string,
+	on time.Time,
+) ([]provider.Rate, error) {
+	return p.fetchRates(ctx, "/"+on.UTC().Format(time.DateOnly), base, quotes)
+}
+
+func (p *Provider) fetchRates(
+	ctx context.Context,
+	endpoint, base string,
+	quotes []string,
+) ([]provider.Rate, error) {
+	u := p.base + endpoint + "?from=" + url.QueryEscape(base)
 	if len(quotes) > 0 {
 		u += "&to=" + url.QueryEscape(strings.Join(quotes, ","))
 	}

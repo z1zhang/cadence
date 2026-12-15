@@ -145,19 +145,32 @@ type RatesReader interface {
 	RememberRate(ctx context.Context, wsID uuid.UUID, base, quote string, on time.Time, rate decimal.Decimal) error
 }
 
+// HistoricalRateFetcher looks up a rate on or before a payment date when
+// the local dated history has no suitable row.
+type HistoricalRateFetcher interface {
+	EnsureHistoricalRate(ctx context.Context, wsID uuid.UUID, base, quote string, on time.Time) (decimal.Decimal, bool, error)
+}
+
 // Service implements the payment business rules. Cross-domain readers
 // are injected (never constructed here) so it shares the composition
 // root's instances and stays testable against fakes.
 type Service struct {
-	db    *gorm.DB
-	subs  SubscriptionReader
-	ws    WorkspaceReader
-	rates RatesReader
+	db      *gorm.DB
+	subs    SubscriptionReader
+	ws      WorkspaceReader
+	rates   RatesReader
+	history HistoricalRateFetcher
 }
 
 // NewService builds the service.
-func NewService(db *gorm.DB, subs SubscriptionReader, ws WorkspaceReader, rates RatesReader) *Service {
-	return &Service{db: db, subs: subs, ws: ws, rates: rates}
+func NewService(
+	db *gorm.DB,
+	subs SubscriptionReader,
+	ws WorkspaceReader,
+	rates RatesReader,
+	history HistoricalRateFetcher,
+) *Service {
+	return &Service{db: db, subs: subs, ws: ws, rates: rates, history: history}
 }
 
 func field(name, msg string) error {
@@ -309,6 +322,17 @@ func resolveRate(
 		if rate, found, err := s.rates.LatestRateOnOrBefore(ctx, wsID, base, quote, paidAt); err != nil {
 			return decimal.Decimal{}, fmt.Errorf("looking up exchange rate: %w", err)
 		} else if found {
+			return rate, nil
+		}
+	}
+	if s.history != nil {
+		rate, found, err := s.history.EnsureHistoricalRate(ctx, wsID, base, quote, paidAt)
+		if err != nil {
+			return decimal.Decimal{}, field("exchange_rate", fmt.Sprintf(
+				"no rate recorded on or before %s and automatic history lookup failed: %v; record one manually",
+				paidAt.UTC().Format(time.DateOnly), err))
+		}
+		if found {
 			return rate, nil
 		}
 	}

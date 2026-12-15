@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   addDays,
@@ -15,19 +15,28 @@ import {
   subMonths,
 } from "date-fns";
 import { useTranslation } from "react-i18next";
+import { MinusIcon, PlusIcon } from "lucide-react";
 
 import type { Subscription } from "@/lib/api-client";
 import { fetchAllPayments } from "@/lib/payments";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { MoneyDisplay } from "@/components/data-display/money";
 import { SubscriptionStatusBadge } from "@/components/data-display/StatusBadge";
+import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/util";
 
 const LABEL_WIDTH = 280;
 const MONTH_WIDTH = 88;
+const MIN_MONTH_WIDTH = 48;
+const MAX_MONTH_WIDTH = 168;
+const ZOOM_STEP = 16;
 const MIN_MONTHS = 12;
 const MAX_FUTURE_PERIODS = 12;
+const BAR_HEIGHT = 28;
+const BAR_GAP = 4;
+const ROW_MIN_HEIGHT = 64;
+const ROW_VERTICAL_PADDING = 12;
 
 type GanttBar = {
   start: Date;
@@ -37,6 +46,20 @@ type GanttBar = {
   billed: boolean;
   current: boolean;
   billCount?: number;
+};
+
+type VisibleBar = {
+  bar: GanttBar;
+  clippedStart: Date;
+  clippedEnd: Date;
+  left: number;
+  width: number;
+};
+
+type PlacedBar = VisibleBar & {
+  lane: number;
+  connectedPrev: boolean;
+  connectedNext: boolean;
 };
 
 type BilledPeriod = {
@@ -199,11 +222,15 @@ function barsForSubscription(
 export function SubscriptionGantt({
   subscriptions,
   onSelect,
+  compact = false,
 }: {
   subscriptions: Subscription[];
-  onSelect: (id: string) => void;
+  onSelect?: (id: string) => void;
+  compact?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const [monthWidth, setMonthWidth] = useState(MONTH_WIDTH);
+  const labelWidth = compact ? 0 : LABEL_WIDTH;
   const { data: paymentData } = useQuery({
     queryKey: ["payments", "gantt", "all"],
     enabled: subscriptions.length > 0,
@@ -292,68 +319,128 @@ export function SubscriptionGantt({
     () => new Intl.DateTimeFormat(i18n.language, { month: "short" }),
     [i18n.language],
   );
-  const timelineWidth = chart.months.length * MONTH_WIDTH;
+  const timelineWidth = chart.months.length * monthWidth;
   const todayInRange = chart.today >= chart.start && chart.today < chart.end;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pendingCenterRef = useRef<number | null>(null);
 
   // Historical bills can push the range years back; keep today centered on
-  // first render and whenever the range changes.
+  // first render and whenever the range changes. Zooming preserves the
+  // viewport's center date instead of snapping back to today.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const timelineWidth = chart.months.length * MONTH_WIDTH;
-    const contentWidth = LABEL_WIDTH + timelineWidth;
-    const visibleTimeline = Math.max(0, el.clientWidth - LABEL_WIDTH);
-    const todayX = (chart.todayPct / 100) * timelineWidth;
-    const target = todayX - visibleTimeline / 2;
+    const timelineWidth = chart.months.length * monthWidth;
+    const contentWidth = labelWidth + timelineWidth;
+    const visibleTimeline = Math.max(0, el.clientWidth - labelWidth);
+    const pendingCenter = pendingCenterRef.current;
+    let target: number;
+    if (pendingCenter !== null) {
+      pendingCenterRef.current = null;
+      target = pendingCenter * timelineWidth - visibleTimeline / 2;
+    } else {
+      const todayX = (chart.todayPct / 100) * timelineWidth;
+      target = todayX - visibleTimeline / 2;
+    }
     el.scrollLeft = Math.min(
       Math.max(0, target),
       Math.max(0, contentWidth - el.clientWidth),
     );
-  }, [chart]);
+  }, [chart, labelWidth, monthWidth]);
+
+  const zoomTo = (nextWidth: number) => {
+    const clamped = Math.min(MAX_MONTH_WIDTH, Math.max(MIN_MONTH_WIDTH, nextWidth));
+    if (clamped === monthWidth) return;
+    const el = scrollRef.current;
+    if (el) {
+      const visibleTimeline = Math.max(0, el.clientWidth - labelWidth);
+      const currentTimelineWidth = chart.months.length * monthWidth;
+      if (currentTimelineWidth > 0) {
+        pendingCenterRef.current = Math.min(
+          1,
+          Math.max(0, (el.scrollLeft + visibleTimeline / 2) / currentTimelineWidth),
+        );
+      }
+    }
+    setMonthWidth(clamped);
+  };
+  const zoomPercent = Math.round((monthWidth / MONTH_WIDTH) * 100);
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <span className="flex items-center gap-1.5">
-          <span className="border-emerald-500/60 bg-emerald-500/15 h-2.5 w-5 rounded-full border" />
-          {t("subscriptions.gantt.billedPeriod")}
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="border-primary/60 bg-primary/20 h-2.5 w-5 rounded-full border" />
-          {t("subscriptions.gantt.currentPeriod")}
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="border-primary/40 bg-primary/10 h-2.5 w-5 rounded-full border border-dashed" />
-          {t("subscriptions.gantt.futurePeriod")}
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="border-sky-500/50 bg-sky-500/15 h-2.5 w-5 rounded-full border" />
-          {t("subscriptions.gantt.permanent")}
-        </span>
-        {todayInRange ? (
+      <div className="flex items-start justify-between gap-3">
+        <div className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           <span className="flex items-center gap-1.5">
-            <span className="bg-primary/60 h-3.5 w-px" />
-            {t("subscriptions.gantt.today")}
+            <span className="border-emerald-500/60 bg-emerald-500/15 h-2.5 w-5 rounded-full border" />
+            {t("subscriptions.gantt.billedPeriod")}
           </span>
-        ) : null}
+          <span className="flex items-center gap-1.5">
+            <span className="border-primary/60 bg-primary/20 h-2.5 w-5 rounded-full border" />
+            {t("subscriptions.gantt.currentPeriod")}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="border-primary/40 bg-primary/10 h-2.5 w-5 rounded-full border border-dashed" />
+            {t("subscriptions.gantt.futurePeriod")}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="border-sky-500/50 bg-sky-500/15 h-2.5 w-5 rounded-full border" />
+            {t("subscriptions.gantt.permanent")}
+          </span>
+          {todayInRange ? (
+            <span className="flex items-center gap-1.5">
+              <span className="bg-primary/60 h-3.5 w-px" />
+              {t("subscriptions.gantt.today")}
+            </span>
+          ) : null}
+        </div>
+        <div
+          role="group"
+          aria-label={t("subscriptions.gantt.zoom")}
+          className="flex shrink-0 items-center gap-1.5"
+        >
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            disabled={monthWidth <= MIN_MONTH_WIDTH}
+            aria-label={t("subscriptions.gantt.zoomOut")}
+            onClick={() => zoomTo(monthWidth - ZOOM_STEP)}
+          >
+            <MinusIcon className="size-4" aria-hidden />
+          </Button>
+          <span className="text-muted-foreground w-9 text-center text-[11px] tabular-nums">
+            {zoomPercent}%
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            disabled={monthWidth >= MAX_MONTH_WIDTH}
+            aria-label={t("subscriptions.gantt.zoomIn")}
+            onClick={() => zoomTo(monthWidth + ZOOM_STEP)}
+          >
+            <PlusIcon className="size-4" aria-hidden />
+          </Button>
+        </div>
       </div>
 
       <div ref={scrollRef} className="overflow-x-auto rounded-lg border">
         <div className="min-w-max">
           <div className="bg-muted flex border-b">
-            <div
-              className="bg-muted text-muted-foreground sticky left-0 z-40 flex h-12 shrink-0 items-center border-r px-3 text-xs font-medium"
-              style={{ width: LABEL_WIDTH }}
-            >
-              {t("subscriptions.gantt.service")}
-            </div>
+            {!compact ? (
+              <div
+                className="bg-muted text-muted-foreground sticky left-0 z-40 flex h-12 shrink-0 items-center border-r px-3 text-xs font-medium"
+                style={{ width: LABEL_WIDTH }}
+              >
+                {t("subscriptions.gantt.service")}
+              </div>
+            ) : null}
             <div className="relative flex h-12" style={{ width: timelineWidth }}>
               {chart.months.map((month) => (
                 <div
                   key={month.toISOString()}
                   className="flex shrink-0 flex-col items-center justify-center border-r last:border-r-0"
-                  style={{ width: MONTH_WIDTH }}
+                  style={{ width: monthWidth }}
                 >
                   <span className="text-xs font-medium">{monthFormatter.format(month)}</span>
                   <span className="text-muted-foreground text-[10px] tabular-nums">
@@ -377,7 +464,7 @@ export function SubscriptionGantt({
               chart.start,
               chart.end,
             );
-            const visibleBars = bars
+            const visibleBars: VisibleBar[] = bars
               .map((bar) => {
                 const clippedStart = bar.start < chart.start ? chart.start : bar.start;
                 const clippedEnd = bar.end > chart.end ? chart.end : bar.end;
@@ -386,16 +473,57 @@ export function SubscriptionGantt({
                 return { bar, clippedStart, clippedEnd, left, width };
               })
               .filter((entry) => entry.clippedEnd > entry.clippedStart && entry.width > 0);
-            const rail =
-              !subscription.permanent && visibleBars.length > 1
-                ? {
-                    left: visibleBars[0].left,
-                    width:
-                      visibleBars[visibleBars.length - 1].left +
-                      visibleBars[visibleBars.length - 1].width -
-                      visibleBars[0].left,
-                  }
-                : null;
+            const orderedVisibleBars = [...visibleBars].sort(
+              (a, b) =>
+                a.bar.start.getTime() - b.bar.start.getTime() ||
+                b.bar.end.getTime() - a.bar.end.getTime(),
+            );
+            const laneEnds: number[] = [];
+            const placedBars: PlacedBar[] = [];
+            for (const entry of orderedVisibleBars) {
+              let lane = laneEnds.findIndex((end) => end <= entry.bar.start.getTime());
+              if (lane === -1) {
+                lane = laneEnds.length;
+                laneEnds.push(0);
+              }
+              laneEnds[lane] = entry.bar.end.getTime();
+              placedBars.push({
+                ...entry,
+                lane,
+                connectedPrev: false,
+                connectedNext: false,
+              });
+            }
+            const laneCount = laneEnds.length;
+            const laneGroups: PlacedBar[][] = Array.from({ length: laneCount }, () => []);
+            for (const entry of placedBars) {
+              laneGroups[entry.lane].push(entry);
+            }
+            for (const group of laneGroups) {
+              group.sort(
+                (a, b) =>
+                  a.bar.start.getTime() - b.bar.start.getTime() ||
+                  a.bar.end.getTime() - b.bar.end.getTime(),
+              );
+              group.forEach((entry, index) => {
+                const previous = group[index - 1];
+                const next = group[index + 1];
+                entry.connectedPrev =
+                  !entry.bar.permanent &&
+                  !!previous &&
+                  previous.bar.end.getTime() === entry.bar.start.getTime();
+                entry.connectedNext =
+                  !entry.bar.permanent &&
+                  !!next &&
+                  entry.bar.end.getTime() === next.bar.start.getTime();
+              });
+            }
+            const rowHeight =
+              laneCount <= 1
+                ? ROW_MIN_HEIGHT
+                : laneCount * BAR_HEIGHT + (laneCount - 1) * BAR_GAP + ROW_VERTICAL_PADDING;
+            const lanesHeight = laneCount * BAR_HEIGHT + Math.max(0, laneCount - 1) * BAR_GAP;
+            const lanesTop = (rowHeight - lanesHeight) / 2;
             const cycleLabel = subscription.permanent
               ? t("cycle.permanent")
               : subscription.billing_interval === 1
@@ -409,11 +537,12 @@ export function SubscriptionGantt({
 
             return (
               <div key={subscription.id} className="flex border-b last:border-b-0">
-                <button
-                  type="button"
-                  onClick={() => onSelect(subscription.id)}
-                  className="bg-background hover:bg-muted sticky left-0 z-30 flex h-16 shrink-0 items-center gap-2 border-r px-3 text-left transition-colors"
-                  style={{ width: LABEL_WIDTH }}
+                {!compact ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelect?.(subscription.id)}
+                  className="bg-background hover:bg-muted sticky left-0 z-30 flex shrink-0 items-center gap-2 border-r px-3 text-left transition-colors"
+                  style={{ width: LABEL_WIDTH, height: rowHeight }}
                 >
                   <EntityIcon src={subscription.logo_url} className="size-7 shrink-0" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -427,18 +556,19 @@ export function SubscriptionGantt({
                       <span className="truncate">{cycleLabel}</span>
                     </span>
                   </span>
-                </button>
+                  </button>
+                ) : null}
 
                 <div
-                  className="relative h-16 shrink-0"
-                  style={{ width: timelineWidth }}
+                  className="relative shrink-0"
+                  style={{ width: timelineWidth, height: rowHeight }}
                 >
                   <div className="pointer-events-none absolute inset-0 flex">
                     {chart.months.map((month) => (
                       <div
                         key={month.toISOString()}
                         className="border-border/60 shrink-0 border-r last:border-r-0"
-                        style={{ width: MONTH_WIDTH }}
+                        style={{ width: monthWidth }}
                       />
                     ))}
                   </div>
@@ -449,22 +579,25 @@ export function SubscriptionGantt({
                     />
                   ) : null}
 
-                  {rail ? (
-                    <div
-                      className="bg-primary/10 pointer-events-none absolute top-1/2 z-[5] h-1.5 -translate-y-1/2 rounded-full"
-                      style={{ left: `${rail.left}%`, width: `${rail.width}%` }}
-                    />
-                  ) : null}
+                  {laneGroups.map((group, lane) => {
+                    if (subscription.permanent || group.length < 2) return null;
+                    const first = group[0];
+                    const last = group[group.length - 1];
+                    return (
+                      <div
+                        key={`rail-${lane}`}
+                        className="bg-primary/10 pointer-events-none absolute z-[5] h-1.5 -translate-y-1/2 rounded-full"
+                        style={{
+                          left: `${first.left}%`,
+                          width: `${last.left + last.width - first.left}%`,
+                          top: lanesTop + lane * (BAR_HEIGHT + BAR_GAP) + BAR_HEIGHT / 2,
+                        }}
+                      />
+                    );
+                  })}
 
-                  {visibleBars.map(({ bar, left, width }, index) => {
-                    const previous = visibleBars[index - 1];
-                    const next = visibleBars[index + 1];
-                    const connectedPrev =
-                      !bar.permanent &&
-                      !!previous &&
-                      previous.bar.end.getTime() === bar.start.getTime();
-                    const connectedNext =
-                      !bar.permanent && !!next && bar.end.getTime() === next.bar.start.getTime();
+                  {placedBars.map(
+                    ({ bar, left, width, lane, connectedPrev, connectedNext }, index) => {
                     const insetLeft = connectedPrev ? 0 : 1;
                     const insetRight = connectedNext ? 0 : 1;
                     // Sub-pixel rounding can leave a hairline seam between
@@ -507,10 +640,10 @@ export function SubscriptionGantt({
                         <TooltipTrigger asChild>
                           <button
                             type="button"
-                            onClick={() => onSelect(subscription.id)}
+                            onClick={() => onSelect?.(subscription.id)}
                             aria-label={`${subscription.name} · ${periodLabel}`}
                             className={cn(
-                              "absolute top-1/2 z-20 flex h-7 -translate-y-1/2 items-center overflow-hidden border px-2 text-left text-[11px] font-medium transition-[filter] hover:z-[25] hover:scale-y-125 hover:brightness-110 hover:shadow-md",
+                              "absolute z-20 flex h-7 items-center overflow-hidden border px-2 text-left text-[11px] font-medium transition-[filter] hover:z-[25] hover:scale-y-125 hover:brightness-110 hover:shadow-md",
                               !connectedPrev && "rounded-l-full",
                               !connectedNext && "rounded-r-full",
                               connectedPrev && "border-l-0",
@@ -518,6 +651,7 @@ export function SubscriptionGantt({
                               barClass,
                             )}
                           style={{
+                            top: lanesTop + lane * (BAR_HEIGHT + BAR_GAP),
                             left: `calc(${left}% + ${insetLeft}px)`,
                             width: `calc(${width}% - ${insetLeft + insetRight - overlapNext}px)`,
                             minWidth: 4,

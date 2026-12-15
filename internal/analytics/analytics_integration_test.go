@@ -88,13 +88,20 @@ func TestAnalyticsOverviewSeparation(t *testing.T) {
 	// Counts.
 	require.Equal(t, 3, int(body["live_subscriptions"].(float64)))
 
-	// The manual-renew subscription contributes no forecast months.
+	// Both auto and manual subscriptions contribute; the yearly manual
+	// one adds 120 in its renewal month.
 	fMonths := forecast["by_month"].([]any)
 	require.NotEmpty(t, fMonths)
+	manualContributed := false
 	for _, raw := range fMonths {
 		bucket := raw.(map[string]any)["by_currency"].(map[string]any)
-		require.Equal(t, "10.00", bucket["USD"], "forecast months must only contain the auto-renewing subscription")
+		if bucket["USD"] == "130.00" {
+			manualContributed = true
+		} else {
+			require.Equal(t, "10.00", bucket["USD"])
+		}
 	}
+	require.True(t, manualContributed, "manual yearly subscription must contribute to forecast")
 }
 
 // TestAnalyticsEmptyWorkspace: fresh workspace reports clean zeros.

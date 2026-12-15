@@ -21,7 +21,7 @@ const DefaultBaseURL = "https://open.er-api.com/v6"
 var Info = provider.DriverInfo{
 	Driver:      "erapi",
 	Name:        "Open ER API",
-	Description: "Free daily exchange rates. No API key required.",
+	Description: "Free daily exchange rates; latest only, historical lookup is not supported.",
 	ConfigFields: []provider.ConfigField{
 		{Key: "base_url", Label: "API base URL", Type: "url", Default: DefaultBaseURL},
 		{Key: "timeout_ms", Label: "Timeout (ms)", Type: "number", Default: "10000"},

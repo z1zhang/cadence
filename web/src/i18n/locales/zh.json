@@ -18,7 +18,8 @@
     "statusFilter": "状态筛选",
     "confirmRemove": "移除\"{{name}}\"?",
     "all": "全部",
-    "allStatuses": "全部状态"
+    "allStatuses": "全部状态",
+    "resizeDrawer": "拖动左边缘调整抽屉宽度"
   },
   "errors": {
     "required": "此项为必填项",
@@ -88,11 +89,16 @@
     "filterArchivedHint": "已取消、已过期",
     "gantt": {
       "service": "订阅",
+      "title": "周期甘特图",
+      "detailHint": "展示当前周期、历史账单周期和后续续费预测",
       "billedPeriod": "已记账周期",
       "currentPeriod": "当前周期",
       "futurePeriod": "后续周期",
       "permanent": "永久有效",
-      "today": "今天"
+      "today": "今天",
+      "zoom": "时间缩放",
+      "zoomIn": "放大时间轴",
+      "zoomOut": "缩小时间轴"
     }
   },
   "subscriptionForm": {
@@ -402,7 +408,7 @@
     "actualByMonth": "实际支出",
     "actualHint": "仅统计已确认付款，{{currency}}",
     "forecastByMonth": "预计支出",
-    "forecastHint": "按自动续费订阅推算",
+    "forecastHint": "按活跃订阅推算（含自动续费和手动续费）",
     "last12Months": "近 12 个月",
     "next12Months": "未来 12 个月",
     "upcoming": "即将扣费",
