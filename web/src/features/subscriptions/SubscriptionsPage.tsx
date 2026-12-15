@@ -8,6 +8,7 @@ import {
   CreditCardIcon,
   PencilIcon,
   PlusIcon,
+  ReceiptTextIcon,
   RotateCcwIcon,
   SearchIcon,
   Trash2Icon,
@@ -59,6 +60,7 @@ import {
 } from "@/components/ui/table";
 import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
+import { PaymentsPage } from "@/features/payments/PaymentsPage";
 
 const ALL_CATEGORIES = "__all__";
 
@@ -73,13 +75,29 @@ export function SubscriptionsPage() {
     const fromUrl = searchParams.get("view");
     if (!fromUrl) return;
     setDetailId(fromUrl);
-    setSearchParams({}, { replace: true });
+    const next = new URLSearchParams(searchParams);
+    next.delete("view");
+    setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+  // Switching to the payments tab closes the subscription detail: the
+  // "view all payments" link inside it navigates within this same route.
+  useEffect(() => {
+    if (searchParams.get("tab") === "payments") setDetailId(null);
+  }, [searchParams]);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim());
   const [archived, setArchived] = useState(false);
   // Deep link from the categories page / dashboard: ?category=<id>.
   const categoryFilter = searchParams.get("category") ?? "";
+  // Payment records are a tab here now (?tab=payments); the sidebar keeps
+  // only the two main areas (subscriptions / equipment).
+  const activeTab = searchParams.get("tab") === "payments" ? "payments" : "subscriptions";
+  const selectTab = (tab: "subscriptions" | "payments") => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === "payments") next.set("tab", "payments");
+    else next.delete("tab");
+    setSearchParams(next, { replace: true });
+  };
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Subscription | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Subscription | null>(null);
@@ -92,6 +110,7 @@ export function SubscriptionsPage() {
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["subscriptions", page, pageSize, archived, debouncedSearch, categoryFilter],
+    enabled: activeTab === "subscriptions",
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions", {
         params: {
@@ -238,6 +257,39 @@ export function SubscriptionsPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <div role="tablist" aria-label={t("nav.subscriptions")} className="bg-muted/60 flex w-fit gap-1 rounded-lg p-1">
+        {(
+          [
+            { key: "subscriptions", icon: CreditCardIcon },
+            { key: "payments", icon: ReceiptTextIcon },
+          ] as const
+        ).map(({ key, icon: Icon }) => {
+          const selected = key === activeTab;
+          return (
+            <button
+              key={key}
+              role="tab"
+              type="button"
+              aria-selected={selected}
+              onClick={() => selectTab(key)}
+              className={
+                "flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors " +
+                (selected
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground")
+              }
+            >
+              <Icon className="size-4 shrink-0" aria-hidden />
+              {t(`nav.${key}`)}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === "payments" ? (
+        <PaymentsPage />
+      ) : (
+        <>
       <PageHeader
         title={t("subscriptions.title")}
         actions={
@@ -588,6 +640,8 @@ export function SubscriptionsPage() {
           }
         }}
       />
+        </>
+      )}
     </div>
   );
 }

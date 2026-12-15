@@ -10,7 +10,6 @@ import {
   MonitorIcon,
   MoonIcon,
   PackageIcon,
-  ReceiptTextIcon,
   SettingsIcon,
   SunIcon,
   TagsIcon,
@@ -44,7 +43,6 @@ type NavItem = {
 const businessItems: NavItem[] = [
   { to: "/overview", icon: LayoutDashboardIcon, key: "overview" },
   { to: "/subscriptions", icon: CreditCardIcon, key: "subscriptions" },
-  { to: "/payments", icon: ReceiptTextIcon, key: "payments" },
   { to: "/equipment", icon: PackageIcon, key: "equipment" },
 ];
 

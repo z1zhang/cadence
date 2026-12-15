@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, RouterProvider, useParams } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider, useLocation, useParams } from "react-router";
 
 import { AuthGuard } from "./auth-guard";
 import { RouteError } from "./route-error";
@@ -6,6 +6,14 @@ import { RouteFallback } from "./route-fallback";
 import { AppShell } from "@/components/layout/AppShell";
 import { NotFoundPage } from "@/features/error/NotFoundPage";
 import { TooltipProvider } from "@/components/ui/tooltip";
+
+/** Payments are a tab on the subscriptions page now. */
+function PaymentsRedirect() {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  params.set("tab", "payments");
+  return <Navigate to={`/subscriptions?${params.toString()}`} replace />;
+}
 
 /** Legacy detail URLs open the subscriptions list's detail dialog. */
 function SubscriptionDetailRedirect() {
@@ -63,10 +71,7 @@ export function AppRouter() {
                   path: "/equipment",
                   lazy: () => import("@/features/equipment/EquipmentPage"),
                 },
-                {
-                  path: "/payments",
-                  lazy: () => import("@/features/payments/PaymentsPage"),
-                },
+                { path: "/payments", element: <PaymentsRedirect /> },
                 {
                   path: "/categories",
                   lazy: () => import("@/features/categories/CategoriesPage"),

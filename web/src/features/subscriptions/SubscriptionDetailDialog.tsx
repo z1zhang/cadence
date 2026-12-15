@@ -346,9 +346,13 @@ function SubscriptionDetailBody({
     ? differenceInCalendarDays(parseISO(renewDate), new Date())
     : null;
   const paymentsCount = payments?.total ?? 0;
-  const paymentRows = [...(payments?.payments ?? [])].sort(
+  const allPaymentRows = [...(payments?.payments ?? [])].sort(
     (a, b) => Date.parse(b.paid_at) - Date.parse(a.paid_at),
   );
+  // Only the newest few are listed here; the full ledger lives in the
+  // payments tab.
+  const PAYMENT_PREVIEW = 5;
+  const paymentRows = allPaymentRows.slice(0, PAYMENT_PREVIEW);
   const { netPaid, lastPaidAt } = (() => {
     const rows = (payments?.payments ?? []).filter(
       (p) => p.currency === s.currency && p.status === "confirmed",
@@ -656,7 +660,7 @@ function SubscriptionDetailBody({
                 </div>
                 <div className="pt-2">
                   <Link
-                    to={`/payments?subscription=${s.id}`}
+                    to={`/subscriptions?tab=payments&subscription=${s.id}`}
                     className="text-primary text-xs underline-offset-4 hover:underline"
                   >
                     {t("subscriptionDetail.viewAllPayments")}
