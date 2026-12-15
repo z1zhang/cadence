@@ -25,7 +25,6 @@ CREATE TABLE "cadence_data_source" (
     "name" character varying(200) NOT NULL,
     "enabled" boolean DEFAULT false NOT NULL,
     "config" jsonb DEFAULT '{}'::jsonb NOT NULL,
-    "encrypted_secret" text,
     "last_sync_started_at" timestamp with time zone,
     "last_sync_at" timestamp with time zone,
     "last_success_at" timestamp with time zone,

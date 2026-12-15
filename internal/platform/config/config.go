@@ -6,7 +6,6 @@
 package config
 
 import (
-	"encoding/base64"
 	"fmt"
 	"net"
 	"net/url"
@@ -27,7 +26,6 @@ type Config struct {
 	Database Database `koanf:"database"`
 	Log      Log      `koanf:"log"`
 	Session  Session  `koanf:"session"`
-	Secret   Secret   `koanf:"secret"`
 	Exchange Exchange `koanf:"exchange"`
 	Icon     Icon     `koanf:"icon"`
 	Login    Login    `koanf:"login"`
@@ -60,13 +58,6 @@ type Database struct {
 type Log struct {
 	Level  string `koanf:"level"`
 	Format string `koanf:"format"`
-}
-
-// Secret holds the master key used to encrypt data-source credentials.
-type Secret struct {
-	// Key is a base64-encoded 32-byte AES-256 key. Empty disables
-	// saving provider secrets (sources without secrets still work).
-	Key string `koanf:"key"`
 }
 
 // Exchange controls the daily rate-sync schedule.
@@ -245,15 +236,6 @@ func (c Config) validate() error {
 	}
 	if c.Session.TTL <= 0 {
 		return fmt.Errorf("session.ttl must be positive")
-	}
-	if c.Secret.Key != "" {
-		key, err := base64.StdEncoding.DecodeString(c.Secret.Key)
-		if err != nil {
-			return fmt.Errorf("secret.key must be base64: %w", err)
-		}
-		if len(key) != 32 {
-			return fmt.Errorf("secret.key must decode to 32 bytes, got %d", len(key))
-		}
 	}
 	if _, err := time.Parse("15:04", c.Exchange.SyncAt); err != nil {
 		return fmt.Errorf("exchange.sync_at must be HH:MM, got %q", c.Exchange.SyncAt)

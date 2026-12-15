@@ -28,13 +28,11 @@ const (
 	KindIcon         Kind = "icon"
 )
 
-// Config is the resolved runtime configuration for one source: the
-// non-secret JSON config plus the decrypted secret.
+// Config is the resolved runtime configuration for one source.
 type Config struct {
 	BaseURL string
 	Timeout time.Duration
-	Secret  string
-	// Options carries driver-specific non-secret fields.
+	// Options carries driver-specific fields.
 	Options map[string]string
 }
 
@@ -79,9 +77,8 @@ type IconProvider interface {
 type ConfigField struct {
 	Key         string `json:"key"`
 	Label       string `json:"label"`
-	Type        string `json:"type"` // text | url | password | number
+	Type        string `json:"type"` // text | url | number
 	Required    bool   `json:"required"`
-	Secret      bool   `json:"secret"`
 	Default     string `json:"default,omitempty"`
 	Placeholder string `json:"placeholder,omitempty"`
 	Help        string `json:"help,omitempty"`
@@ -89,12 +86,11 @@ type ConfigField struct {
 
 // DriverInfo is the static metadata for a driver.
 type DriverInfo struct {
-	Driver         string        `json:"driver"`
-	Kind           Kind          `json:"kind"`
-	Name           string        `json:"name"`
-	Description    string        `json:"description"`
-	ConfigFields   []ConfigField `json:"config_fields"`
-	RequiresSecret bool          `json:"requires_secret"`
+	Driver       string        `json:"driver"`
+	Kind         Kind          `json:"kind"`
+	Name         string        `json:"name"`
+	Description  string        `json:"description"`
+	ConfigFields []ConfigField `json:"config_fields"`
 }
 
 // ExchangeFactory constructs a provider from resolved config.

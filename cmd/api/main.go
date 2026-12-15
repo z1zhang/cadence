@@ -84,7 +84,6 @@ func run() error {
 			Secure:          cfg.Session.Secure,
 			SessionTTL:      cfg.Session.TTL,
 			LoginRate:       loginRate,
-			SecretKey:       cfg.Secret.Key,
 			ExchangeSyncAt:  cfg.Exchange.SyncAt,
 			IconSearchLimit: cfg.Icon.SearchLimit,
 		}, log)

@@ -53,8 +53,8 @@ func (l gormLogger) LogMode(gormlogger.LogLevel) gormlogger.Interface { return l
 
 // ParamsFilter keeps the statement shape but drops the bound values, so
 // GORM's Explain step leaves the placeholders in place. Without this the
-// slow-query/error log would contain bcrypt hashes, session token hashes,
-// encrypted provider secrets and payment notes verbatim.
+// slow-query/error log would contain bcrypt hashes, session token hashes
+// and payment notes verbatim.
 func (l gormLogger) ParamsFilter(_ context.Context, sql string, _ ...any) (string, []any) {
 	return sql, nil
 }

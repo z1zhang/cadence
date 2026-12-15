@@ -175,12 +175,11 @@ func (h *Handler) providers(w http.ResponseWriter, r *http.Request) {
 	out := make([]providerInfoDTO, len(infos))
 	for i, info := range infos {
 		out[i] = providerInfoDTO{
-			Driver:         info.Driver,
-			Kind:           string(info.Kind),
-			Name:           info.Name,
-			Description:    info.Description,
-			ConfigFields:   info.ConfigFields,
-			RequiresSecret: info.RequiresSecret,
+			Driver:       info.Driver,
+			Kind:         string(info.Kind),
+			Name:         info.Name,
+			Description:  info.Description,
+			ConfigFields: info.ConfigFields,
 		}
 	}
 	httpserver.WriteJSON(w, http.StatusOK, providersResponse{Providers: out})
@@ -342,10 +341,9 @@ func (h *Handler) syncSource(w http.ResponseWriter, r *http.Request) {
 // providerInfoDTO mirrors provider.DriverInfo with JSON tags guaranteed
 // at the handler boundary.
 type providerInfoDTO struct {
-	Driver         string                 `json:"driver"`
-	Kind           string                 `json:"kind"`
-	Name           string                 `json:"name"`
-	Description    string                 `json:"description"`
-	ConfigFields   []provider.ConfigField `json:"config_fields"`
-	RequiresSecret bool                   `json:"requires_secret"`
+	Driver       string                 `json:"driver"`
+	Kind         string                 `json:"kind"`
+	Name         string                 `json:"name"`
+	Description  string                 `json:"description"`
+	ConfigFields []provider.ConfigField `json:"config_fields"`
 }

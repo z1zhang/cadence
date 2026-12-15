@@ -140,17 +140,14 @@ function ProviderCard({
   const [config, setConfig] = useState<Record<string, string>>(() => {
     const values: Record<string, string> = {};
     for (const f of provider.config_fields) {
-      if (f.secret) continue;
       const stored = source?.config?.[f.key];
       values[f.key] =
         stored !== undefined && stored !== null ? String(stored) : (f.default ?? "");
     }
     return values;
   });
-  const [secret, setSecret] = useState("");
 
   const enabled = source?.enabled ?? false;
-  const needsSecret = provider.requires_secret && !source?.has_secret && secret.trim() === "";
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["data-sources", kind] });
@@ -159,7 +156,6 @@ function ProviderCard({
   const configBody = () => {
     const out: Record<string, string> = {};
     for (const f of provider.config_fields) {
-      if (f.secret) continue;
       const value = (config[f.key] ?? "").trim();
       if (value !== "") out[f.key] = value;
     }
@@ -168,10 +164,7 @@ function ProviderCard({
 
   const save = useMutation({
     mutationFn: async () => {
-      const body = {
-        config: configBody(),
-        ...(secret.trim() !== "" ? { secret: secret.trim() } : {}),
-      };
+      const body = { config: configBody() };
       if (source) {
         const { error } = await api.PATCH("/data-sources/{id}", {
           params: { path: { id: source.id } },
@@ -186,7 +179,6 @@ function ProviderCard({
       if (error) throw error;
     },
     onSuccess: () => {
-      setSecret("");
       invalidate();
       toast.success(t("dataSources.configSaved"));
     },
@@ -213,7 +205,6 @@ function ProviderCard({
           driver: provider.driver,
           name: provider.name,
           config: configBody(),
-          ...(secret.trim() !== "" ? { secret: secret.trim() } : {}),
         },
       });
       if (error) throw error;
@@ -225,7 +216,6 @@ function ProviderCard({
       if (enableErr) throw enableErr;
     },
     onSuccess: () => {
-      setSecret("");
       invalidate();
     },
     onError: (err) => toast.error(errorText(err)),
@@ -237,10 +227,7 @@ function ProviderCard({
       // Probe the values currently on screen, not the saved ones.
       const { data, error } = await api.POST("/data-sources/{id}/test", {
         params: { path: { id: source.id } },
-        body: {
-          config: configBody(),
-          ...(secret.trim() !== "" ? { secret: secret.trim() } : {}),
-        },
+        body: { config: configBody() },
       });
       if (error) throw error;
       if (!data?.result) throw new Error("empty response");
@@ -284,7 +271,6 @@ function ProviderCard({
   const busy = save.isPending || toggle.isPending || test.isPending || sync.isPending;
 
   const field = (f: DataSourceConfigField) => {
-    if (f.secret) return null;
     const id = `cfg-${provider.driver}-${f.key}`;
     return (
       <div key={f.key} className="flex flex-col gap-2">
@@ -331,7 +317,7 @@ function ProviderCard({
         <div className="flex shrink-0 items-center gap-1">
           <Switch
             checked={enabled}
-            disabled={!canWrite || busy || needsSecret}
+            disabled={!canWrite || busy}
             aria-label={enabled ? t("dataSources.disable") : t("dataSources.enable")}
             onCheckedChange={() => toggle.mutate()}
           />
@@ -370,25 +356,6 @@ function ProviderCard({
 
       <div className="grid gap-3 sm:grid-cols-2">
         {provider.config_fields.map(field)}
-        {provider.requires_secret ? (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={`secret-${provider.driver}`}>{t("dataSources.secret")}</Label>
-            <Input
-              id={`secret-${provider.driver}`}
-              type="password"
-              autoComplete="new-password"
-              placeholder={
-                source?.has_secret
-                  ? t("dataSources.secretKeep")
-                  : t("dataSources.secretPlaceholder")
-              }
-              value={secret}
-              disabled={!canWrite || busy}
-              onChange={(e) => setSecret(e.target.value)}
-            />
-            <p className="text-muted-foreground text-xs">{t("dataSources.secretHint")}</p>
-          </div>
-        ) : null}
       </div>
 
       {source?.last_sync_status === "failed" && source.last_sync_error ? (
@@ -425,7 +392,7 @@ function ProviderCard({
         <Button
           size="sm"
           variant="outline"
-          disabled={!canWrite || busy || needsSecret}
+          disabled={!canWrite || busy}
           onClick={() => save.mutate()}
         >
           {t("dataSources.saveConfig")}

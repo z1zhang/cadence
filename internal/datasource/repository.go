@@ -109,11 +109,10 @@ func (r *GORMRepository) Update(ctx context.Context, s Source) (Source, error) {
 		Model(&Source{}).
 		Where("id = ? AND workspace_id = ?", s.ID, s.WorkspaceID).
 		Updates(map[string]any{
-			"driver":           s.Driver,
-			"name":             s.Name,
-			"config":           s.Config,
-			"encrypted_secret": s.EncryptedSecret,
-			"updated_at":       time.Now().UTC(),
+			"driver":     s.Driver,
+			"name":       s.Name,
+			"config":     s.Config,
+			"updated_at": time.Now().UTC(),
 		}).Error
 	if err != nil {
 		return Source{}, webutil.MapDBError(err)

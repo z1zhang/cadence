@@ -711,8 +711,6 @@ export interface paths {
                         config?: {
                             [key: string]: unknown;
                         };
-                        /** @description Write-only; encrypted at rest. */
-                        secret?: string;
                     };
                 };
             };
@@ -728,7 +726,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Validation error (unknown driver */
+                /** @description Validation error (unknown driver or invalid config) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -911,8 +909,6 @@ export interface paths {
                         config?: {
                             [key: string]: unknown;
                         };
-                        secret?: string;
-                        clear_secret?: boolean;
                     };
                 };
             };
@@ -961,7 +957,7 @@ export interface paths {
         put?: never;
         /**
          * Probe the provider connection (owner/admin)
-         * @description The body is optional; when present its config/secret replace the saved values for this probe only, so the settings page can test edits that have not been saved yet.
+         * @description The body is optional; when present its config replaces the saved values for this probe only, so the settings page can test edits that have not been saved yet.
          */
         post: {
             parameters: {
@@ -978,8 +974,6 @@ export interface paths {
                         config?: {
                             [key: string]: unknown;
                         };
-                        /** @description Plain-text credential for this probe; never stored. */
-                        secret?: string;
                     };
                 };
             };
@@ -3581,12 +3575,10 @@ export interface components {
             name: string;
             /** @description At most one source per kind may be enabled. */
             enabled: boolean;
-            /** @description Non-secret driver config (base_url, timeout_ms, …). */
+            /** @description Driver config (base_url, timeout_ms, …). */
             config: {
                 [key: string]: unknown;
             };
-            /** @description Credentials are write-only; only their presence is reported. */
-            has_secret: boolean;
             /** Format: date-time */
             last_sync_at?: string | null;
             /** Format: date-time */
@@ -3606,10 +3598,8 @@ export interface components {
             key: string;
             label: string;
             /** @enum {string} */
-            type: "text" | "url" | "password" | "number";
+            type: "text" | "url" | "number";
             required: boolean;
-            /** @description Secret fields are write-only and never echoed. */
-            secret: boolean;
             default?: string;
             placeholder?: string;
             help?: string;
@@ -3621,7 +3611,6 @@ export interface components {
             name: string;
             description: string;
             config_fields: components["schemas"]["DataSourceConfigField"][];
-            requires_secret: boolean;
         };
         DataSourceTestResult: {
             ok: boolean;

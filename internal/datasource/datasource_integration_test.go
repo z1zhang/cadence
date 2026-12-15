@@ -118,7 +118,6 @@ func TestDataSourceCatalogCRUDAndExclusivity(t *testing.T) {
 		"base_url": fake.URL, "timeout_ms": "3000",
 	})
 	require.Equal(t, false, first["enabled"], "new sources start disabled")
-	require.Equal(t, false, first["has_secret"])
 	firstID := first["id"].(string)
 
 	// Config is validated: non-loopback HTTP is rejected.

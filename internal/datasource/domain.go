@@ -38,7 +38,6 @@ type Source struct {
 	Name              string         `gorm:"column:name"`
 	Enabled           bool           `gorm:"column:enabled"`
 	Config            datatypes.JSON `gorm:"column:config;type:jsonb"`
-	EncryptedSecret   *string        `gorm:"column:encrypted_secret"`
 	LastSyncStartedAt *time.Time     `gorm:"column:last_sync_started_at;type:timestamptz"`
 	LastSyncAt        *time.Time     `gorm:"column:last_sync_at;type:timestamptz"`
 	LastSuccessAt     *time.Time     `gorm:"column:last_success_at;type:timestamptz"`
@@ -58,18 +57,14 @@ type Input struct {
 	Driver string         `json:"driver"`
 	Name   string         `json:"name"`
 	Config map[string]any `json:"config"`
-	// Secret is a write-only credential; it is never returned.
-	Secret *string `json:"secret"`
 }
 
 // UpdateInput is the patch payload. Nil fields are unchanged. Config,
 // when present, replaces the stored config wholesale.
 type UpdateInput struct {
-	Driver      *string        `json:"driver"`
-	Name        *string        `json:"name"`
-	Config      map[string]any `json:"config"`
-	Secret      *string        `json:"secret"`
-	ClearSecret bool           `json:"clear_secret"`
+	Driver *string        `json:"driver"`
+	Name   *string        `json:"name"`
+	Config map[string]any `json:"config"`
 }
 
 // TestResult reports a connection probe.
@@ -84,7 +79,6 @@ type TestResult struct {
 // Nil means "use the stored value".
 type TestInput struct {
 	Config map[string]any `json:"config"`
-	Secret *string        `json:"secret"`
 }
 
 // SyncResult reports one manual or scheduled sync.
@@ -93,8 +87,7 @@ type SyncResult struct {
 	At    time.Time `json:"at"`
 }
 
-// SourceDTO is the wire representation. Config never contains the
-// secret; HasSecret is the only credential signal.
+// SourceDTO is the wire representation.
 type SourceDTO struct {
 	ID                string         `json:"id"`
 	WorkspaceID       string         `json:"workspace_id"`
@@ -103,7 +96,6 @@ type SourceDTO struct {
 	Name              string         `json:"name"`
 	Enabled           bool           `json:"enabled"`
 	Config            map[string]any `json:"config"`
-	HasSecret         bool           `json:"has_secret"`
 	LastSyncStartedAt *string        `json:"last_sync_started_at"`
 	LastSyncAt        *string        `json:"last_sync_at"`
 	LastSuccessAt     *string        `json:"last_success_at"`
@@ -123,7 +115,6 @@ func (s Source) toDTO(config map[string]any) SourceDTO {
 		Name:              s.Name,
 		Enabled:           s.Enabled,
 		Config:            config,
-		HasSecret:         s.EncryptedSecret != nil && *s.EncryptedSecret != "",
 		LastSyncAt:        utcPtr(s.LastSyncAt),
 		LastSuccessAt:     utcPtr(s.LastSuccessAt),
 		LastSyncStatus:    s.LastSyncStatus,

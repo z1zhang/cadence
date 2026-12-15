@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -12,17 +11,9 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/datatypes"
 
-	"cadence/internal/platform/secret"
 	"cadence/internal/platform/webutil"
 	"cadence/internal/provider"
-	pkgerrors "cadence/pkg/errors"
 )
-
-// ErrSecretKeyNotConfigured is returned when a secret is supplied but
-// CADENCE_SECRET_KEY is unset.
-var ErrSecretKeyNotConfigured = pkgerrors.New(
-	http.StatusBadRequest, "secret_key_not_configured",
-	"set CADENCE_SECRET_KEY before saving provider credentials")
 
 // Options tunes behaviour that comes from configuration.
 type Options struct {
@@ -39,19 +30,17 @@ const (
 type Service struct {
 	repo     Repository
 	registry *provider.Registry
-	secrets  *secret.Service
 	iconMax  int
 }
 
 // NewService builds the service.
-func NewService(repo Repository, registry *provider.Registry, secrets *secret.Service, opts Options) *Service {
+func NewService(repo Repository, registry *provider.Registry, opts Options) *Service {
 	if opts.IconSearchLimit <= 0 {
 		opts.IconSearchLimit = defaultIconSearchLimit
 	}
 	return &Service{
 		repo:     repo,
 		registry: registry,
-		secrets:  secrets,
 		iconMax:  opts.IconSearchLimit,
 	}
 }
@@ -106,18 +95,13 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 	if err != nil {
 		return SourceDTO{}, err
 	}
-	encrypted, err := s.sealSecret(info, in.Secret)
-	if err != nil {
-		return SourceDTO{}, err
-	}
 	created, err := s.repo.Create(ctx, Source{
-		ID:              uuid.New(),
-		WorkspaceID:     workspaceID,
-		Kind:            in.Kind,
-		Driver:          in.Driver,
-		Name:            name,
-		Config:          marshalConfig(config),
-		EncryptedSecret: encrypted,
+		ID:          uuid.New(),
+		WorkspaceID: workspaceID,
+		Kind:        in.Kind,
+		Driver:      in.Driver,
+		Name:        name,
+		Config:      marshalConfig(config),
 	})
 	if err != nil {
 		return SourceDTO{}, err
@@ -158,25 +142,9 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Upda
 		return SourceDTO{}, err
 	}
 
-	encrypted := existing.EncryptedSecret
-	switch {
-	case in.ClearSecret:
-		encrypted = nil
-	case in.Secret != nil && *in.Secret != "":
-		sealed, err := s.sealSecret(info, in.Secret)
-		if err != nil {
-			return SourceDTO{}, err
-		}
-		encrypted = sealed
-	}
-	if info.RequiresSecret && (encrypted == nil || *encrypted == "") {
-		return SourceDTO{}, webutil.Field("secret", "is required for this driver")
-	}
-
 	existing.Driver = driver
 	existing.Name = name
 	existing.Config = marshalConfig(config)
-	existing.EncryptedSecret = encrypted
 	updated, err := s.repo.Update(ctx, existing)
 	if err != nil {
 		return SourceDTO{}, err
@@ -201,8 +169,8 @@ func (s *Service) Disable(ctx context.Context, workspaceID, id uuid.UUID) error 
 
 // Test probes the configured provider. Provider failures are reported in
 // the result rather than as an error, so the UI can show the reason.
-// in.Config / in.Secret, when set, replace the stored values for this
-// probe only — the settings page tests the values currently on screen.
+// in.Config, when set, replaces the stored values for this probe only —
+// the settings page tests the values currently on screen.
 func (s *Service) Test(ctx context.Context, workspaceID, id uuid.UUID, in TestInput) (TestResult, error) {
 	src, err := s.repo.Get(ctx, workspaceID, id)
 	if err != nil {
@@ -220,7 +188,7 @@ func (s *Service) Test(ctx context.Context, workspaceID, id uuid.UUID, in TestIn
 		}
 		raw = normalized
 	}
-	cfg, err := s.providerConfigFrom(src, raw, in.Secret)
+	cfg, err := s.providerConfigFrom(raw)
 	if err != nil {
 		return TestResult{}, err
 	}
@@ -389,30 +357,13 @@ func (s *Service) driverInfo(kind, driver string) (provider.DriverInfo, error) {
 	return info, nil
 }
 
-func (s *Service) sealSecret(info provider.DriverInfo, raw *string) (*string, error) {
-	if raw == nil || strings.TrimSpace(*raw) == "" {
-		if info.RequiresSecret {
-			return nil, webutil.Field("secret", "is required for this driver")
-		}
-		return nil, nil
-	}
-	if !s.secrets.Configured() {
-		return nil, ErrSecretKeyNotConfigured
-	}
-	sealed, err := s.secrets.Encrypt(strings.TrimSpace(*raw))
-	if err != nil {
-		return nil, fmt.Errorf("encrypt provider secret: %w", err)
-	}
-	return &sealed, nil
-}
-
 func (s *Service) providerConfig(src Source) (provider.Config, error) {
-	return s.providerConfigFrom(src, s.configMap(src), nil)
+	return s.providerConfigFrom(s.configMap(src))
 }
 
 // providerConfigFrom builds the runtime provider config from an explicit
-// config map (and optional unsaved secret), so Test can probe edits.
-func (s *Service) providerConfigFrom(src Source, raw map[string]any, secretOverride *string) (provider.Config, error) {
+// config map, so Test can probe edits.
+func (s *Service) providerConfigFrom(raw map[string]any) (provider.Config, error) {
 	cfg := provider.Config{Options: map[string]string{}}
 	if v, ok := raw["base_url"].(string); ok {
 		cfg.BaseURL = v
@@ -428,17 +379,6 @@ func (s *Service) providerConfigFrom(src Source, raw map[string]any, secretOverr
 		}
 		cfg.Options[k] = fmt.Sprint(v)
 	}
-	if secretOverride != nil && *secretOverride != "" {
-		cfg.Secret = *secretOverride
-		return cfg, nil
-	}
-	if src.EncryptedSecret != nil && *src.EncryptedSecret != "" {
-		plain, err := s.secrets.Decrypt(*src.EncryptedSecret)
-		if err != nil {
-			return provider.Config{}, fmt.Errorf("decrypt provider secret: %w", err)
-		}
-		cfg.Secret = plain
-	}
 	return cfg, nil
 }
 
@@ -453,9 +393,6 @@ func (s *Service) configMap(src Source) map[string]any {
 func normalizeConfig(info provider.DriverInfo, raw map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(info.ConfigFields))
 	for _, f := range info.ConfigFields {
-		if f.Secret {
-			continue // credentials are write-only and stored separately
-		}
 		v, ok := raw[f.Key]
 		text := ""
 		if ok && v != nil {

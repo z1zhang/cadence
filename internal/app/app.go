@@ -27,7 +27,6 @@ import (
 	"cadence/internal/importexport"
 	"cadence/internal/notification"
 	"cadence/internal/payment"
-	"cadence/internal/platform/secret"
 	"cadence/internal/platform/security"
 	"cadence/internal/provider/builtin"
 	"cadence/internal/reminder"
@@ -98,9 +97,6 @@ type Config struct {
 	SessionTTL time.Duration
 	// LoginRate is the shared login rate limiter; nil disables limiting.
 	LoginRate *security.RateLimiter
-	// SecretKey is the base64 AES-256 key for data-source credentials.
-	// Empty disables saving secrets.
-	SecretKey string
 	// ExchangeSyncAt is the daily exchange sync time (HH:MM UTC).
 	ExchangeSyncAt string
 	// IconSearchLimit tunes icon search; zero uses the default.
@@ -133,14 +129,8 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	currencyHandler := currency.NewHandler(currencySvc, log)
 
 	// Data sources + exchange sync.
-	secrets, err := secret.New(cfg.SecretKey)
-	if err != nil {
-		// Config validation should have caught this; fail closed but keep
-		// sources without secrets usable.
-		log.Error("invalid secret key; provider secrets disabled", "err", err)
-	}
 	dataSourceSvc := datasource.NewService(
-		datasource.NewRepository(db), builtin.Registry(), secrets,
+		datasource.NewRepository(db), builtin.Registry(),
 		datasource.Options{IconSearchLimit: cfg.IconSearchLimit})
 	exchangeSvc := exchange.NewService(dataSourceSvc, currencySvc, wsRepo, log, cfg.ExchangeSyncAt)
 	dataSourceHandler := datasource.NewHandler(dataSourceSvc, exchangeSvc, log)

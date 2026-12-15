@@ -8,16 +8,6 @@ additionalProperties:
       required: true
       rule: paramPort
       type: number
-    - default: ""
-      edit: true
-      envKey: CADENCE_SECRET_KEY
-      labelEn: "Secret key (generate with: openssl rand -base64 32)"
-      labelZh: "加密主密钥（生成命令：openssl rand -base64 32）"
-      description:
-        zh: 用于加密数据源凭据；请妥善保存，丢失已保存的凭据将无法解密
-        en: Encrypts data-source credentials; keep this key safe, saved secrets cannot be decrypted without it
-      required: true
-      type: password
     - default: "true"
       edit: true
       envKey: CADENCE_SESSION_SECURE

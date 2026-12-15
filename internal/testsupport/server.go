@@ -60,10 +60,6 @@ func NewServer(t *testing.T) *Server {
 
 	log := slog.New(slog.DiscardHandler)
 
-	// Fixed test key: 32 bytes of 'a'. Integration tests that exercise
-	// encrypted provider secrets rely on this being stable.
-	const testSecretKey = "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="
-
 	var sched *scheduler.Scheduler
 	srv := httptest.NewServer(httpserver.Router(config.HTTP{}, log, nil, func(r chi.Router) {
 		sched = app.Mount(r, pool, db, app.Config{
@@ -72,7 +68,6 @@ func NewServer(t *testing.T) *Server {
 			SessionTTL: identity.SessionTTL,
 			// Generous: tests register/login many users rapidly.
 			LoginRate:      security.NewRateLimiter(1000, time.Minute),
-			SecretKey:      testSecretKey,
 			ExchangeSyncAt: "00:00",
 		}, log)
 	}))

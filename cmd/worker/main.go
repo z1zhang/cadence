@@ -20,7 +20,6 @@ import (
 	"cadence/internal/platform/config"
 	"cadence/internal/platform/database"
 	"cadence/internal/platform/logger"
-	"cadence/internal/platform/secret"
 	"cadence/internal/provider/builtin"
 	"cadence/internal/scheduler"
 	"cadence/internal/workspace"
@@ -56,12 +55,8 @@ func run() error {
 		return err
 	}
 
-	secrets, err := secret.New(cfg.Secret.Key)
-	if err != nil {
-		return err
-	}
 	dataSourceSvc := datasource.NewService(
-		datasource.NewRepository(db), builtin.Registry(), secrets,
+		datasource.NewRepository(db), builtin.Registry(),
 		datasource.Options{IconSearchLimit: cfg.Icon.SearchLimit})
 	exchangeSvc := exchange.NewService(
 		dataSourceSvc, currency.NewService(db), workspace.NewRepository(db), log, cfg.Exchange.SyncAt)

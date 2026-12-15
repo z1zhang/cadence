@@ -93,7 +93,7 @@ components:
 
     DataSource:
       type: object
-      required: [id, workspace_id, kind, driver, name, enabled, config, has_secret, sync_failures, created_at, updated_at]
+      required: [id, workspace_id, kind, driver, name, enabled, config, sync_failures, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
@@ -104,8 +104,7 @@ components:
         config:
           type: object
           additionalProperties: true
-          description: "Non-secret driver config (base_url, timeout_ms, …)."
-        has_secret: { type: boolean, description: "Credentials are write-only; only their presence is reported." }
+          description: "Driver config (base_url, timeout_ms, …)."
         last_sync_at: { type: [string, "null"], format: date-time }
         last_success_at: { type: [string, "null"], format: date-time }
         last_sync_status: { type: [string, "null"], enum: [running, success, failed, null] }
@@ -117,20 +116,19 @@ components:
 
     DataSourceConfigField:
       type: object
-      required: [key, label, type, required, secret]
+      required: [key, label, type, required]
       properties:
         key: { type: string }
         label: { type: string }
-        type: { type: string, enum: [text, url, password, number] }
+        type: { type: string, enum: [text, url, number] }
         required: { type: boolean }
-        secret: { type: boolean, description: "Secret fields are write-only and never echoed." }
         default: { type: string }
         placeholder: { type: string }
         help: { type: string }
 
     DataSourceProvider:
       type: object
-      required: [driver, kind, name, description, config_fields, requires_secret]
+      required: [driver, kind, name, description, config_fields]
       properties:
         driver: { type: string }
         kind: { type: string, enum: [exchange_rate, icon] }
@@ -139,7 +137,6 @@ components:
         config_fields:
           type: array
           items: { $ref: "#/components/schemas/DataSourceConfigField" }
-        requires_secret: { type: boolean }
 
     DataSourceTestResult:
       type: object
@@ -672,10 +669,9 @@ paths:
                 driver: { type: string }
                 name: { type: string, maxLength: 200 }
                 config: { type: object, additionalProperties: true }
-                secret: { type: string, description: "Write-only; encrypted at rest." }
       responses:
         "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data_source: { $ref: "#/components/schemas/DataSource" } } } } } }
-        "400": { description: Validation error (unknown driver, missing required config/secret, secret key unset), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "400": { description: Validation error (unknown driver or invalid config), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "403": { description: Owner/admin required, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "409": { description: Duplicate name, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
@@ -723,8 +719,6 @@ paths:
                 driver: { type: string }
                 name: { type: string, maxLength: 200 }
                 config: { type: object, additionalProperties: true }
-                secret: { type: string }
-                clear_secret: { type: boolean }
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data_source: { $ref: "#/components/schemas/DataSource" } } } } } }
         "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -740,9 +734,9 @@ paths:
     post:
       tags: [data-sources]
       summary: Probe the provider connection (owner/admin)
-      description: The body is optional; when present its config/secret replace
-        the saved values for this probe only, so the settings page can test
-        edits that have not been saved yet.
+      description: The body is optional; when present its config replaces the
+        saved values for this probe only, so the settings page can test edits
+        that have not been saved yet.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -753,7 +747,6 @@ paths:
               type: object
               properties:
                 config: { type: object, additionalProperties: true }
-                secret: { type: string, description: "Plain-text credential for this probe; never stored." }
       responses:
         "200": { description: Probe result (failures are reported in the payload), content: { application/json: { schema: { type: object, properties: { result: { $ref: "#/components/schemas/DataSourceTestResult" } } } } } }
         "400": { description: Invalid override config, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
