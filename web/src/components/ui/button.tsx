@@ -13,9 +13,10 @@ const buttonVariants = cva(
         // Icon-only destructive actions (table rows): red, no chrome until hover.
         "destructive-ghost":
           "text-red-600 hover:bg-red-500/10 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-500/15 dark:hover:text-red-300",
-        // Destructive actions with a label: an outlined red button.
+        // Destructive actions with a label: neutral outline plus red text,
+        // so it sits next to the outline buttons without shouting.
         "destructive-outline":
-          "border border-red-500/40 text-red-600 hover:border-red-500/60 hover:bg-red-500/10 hover:text-red-700 dark:border-red-400/40 dark:text-red-400 dark:hover:bg-red-500/15 dark:hover:text-red-300",
+          "border bg-background text-red-600 shadow-xs hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-700 dark:text-red-400 dark:hover:border-red-400/40 dark:hover:bg-red-500/15 dark:hover:text-red-300",
         outline: "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground",
         secondary: "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
