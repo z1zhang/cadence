@@ -1,13 +1,57 @@
 import * as React from "react";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { DayPicker } from "react-day-picker";
+import { DayPicker, type DropdownProps } from "react-day-picker";
 
 import { cn } from "@/lib/utils";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 // Calendar wraps react-day-picker in the project's shadcn-style tokens
 // (frontend-design-blueprint: UI components come from the component
 // library, never raw HTML inputs). Supports captionLayout="dropdown" for
 // the year/month quick pickers.
+
+/** Month / year caption dropdown drawn with the app's shadcn Select. */
+function CalendarDropdown({
+  options,
+  value,
+  onChange,
+  disabled,
+  "aria-label": ariaLabel,
+}: DropdownProps) {
+  return (
+    <Select
+      value={value === undefined ? undefined : String(value)}
+      onValueChange={(next) => {
+        // react-day-picker's handlers read event.target.value, so emulate the
+        // native select's change event.
+        onChange?.({
+          target: { value: next },
+        } as unknown as React.ChangeEvent<HTMLSelectElement>);
+      }}
+      disabled={disabled}
+    >
+      <SelectTrigger
+        aria-label={ariaLabel}
+        className="h-8 w-auto min-w-[5rem] gap-1.5 px-2.5 text-sm font-medium"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="max-h-72">
+        {options?.map((option) => (
+          <SelectItem key={option.value} value={String(option.value)} disabled={option.disabled}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 function Calendar({
   className,
@@ -30,14 +74,8 @@ function Calendar({
         button_next:
           "flex size-8 items-center justify-center rounded-md border border-transparent transition-colors hover:bg-accent aria-disabled:opacity-50",
         month_caption: "flex h-9 w-full items-center justify-center px-9",
-        caption_label:
-          captionLayout === "label"
-            ? "text-sm font-medium"
-            : "flex h-8 items-center gap-1 rounded-md pr-1 pl-2 text-sm font-medium [&>svg]:size-3.5 [&>svg]:text-muted-foreground",
+        caption_label: "text-sm font-medium",
         dropdowns: "flex h-9 items-center justify-center gap-1.5 text-sm font-medium",
-        dropdown_root:
-          "relative rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px]",
-        dropdown: "absolute inset-0 bg-popover opacity-0",
         months_dropdown: "text-sm",
         years_dropdown: "text-sm",
         month_grid: "w-full border-collapse space-y-1",
@@ -55,6 +93,7 @@ function Calendar({
         ...classNames,
       }}
       components={{
+        Dropdown: CalendarDropdown,
         Chevron: ({ orientation }) =>
           orientation === "left" ? (
             <ChevronLeftIcon className="size-4" aria-hidden />
