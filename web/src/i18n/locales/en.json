@@ -31,7 +31,8 @@
     "pageNotFoundTitle": "Page not found",
     "pageNotFoundDesc": "There is no page at this address. The link may be stale or mistyped",
     "unexpectedDesc": "This page failed to load. Please try again",
-    "goHome": "Back to overview"
+    "goHome": "Back to overview",
+    "maxLength": "At most {{max}} characters"
   },
   "nav": {
     "groupManage": "Manage",
@@ -676,7 +677,12 @@
     "reactivateTitle": "Reactivate \"{{name}}\"?",
     "reactivateDesc": "After reactivating, the item returns to Active; cost keeps accruing from the purchase date",
     "filterActiveHint": "Active and idle",
-    "filterArchivedHint": "Retired, sold and lost"
+    "filterArchivedHint": "Retired, sold and lost",
+    "bundle": "Bundle",
+    "bundlePlaceholder": "Type or pick a bundle name",
+    "bundleHint": "Items in the same bundle are grouped; leave empty for no bundle",
+    "priceGiftHint": "Gifts or bundled accessories can be priced 0",
+    "bundleMembers": "Also in this bundle"
   },
   "view": {
     "list": "List",

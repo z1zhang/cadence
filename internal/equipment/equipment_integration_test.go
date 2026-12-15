@@ -106,9 +106,9 @@ func TestEquipmentValidationAndSorting(t *testing.T) {
 	c, _ := testsupport.RegisterUser(t, s)
 
 	status, resp := c.Do("POST", s.URL+"/api/v1/equipment", map[string]any{
-		"name": "Bad", "purchase_date": "2026-01-01", "purchase_price": "0", "currency": "USD",
+		"name": "Bad", "purchase_date": "2026-01-01", "purchase_price": "-1", "currency": "USD",
 	}, nil)
-	require.Equal(t, 400, status, "zero price: %v", resp)
+	require.Equal(t, 400, status, "negative price: %v", resp)
 
 	// A subscription category must not be usable for equipment.
 	status, resp = c.Do("GET", s.URL+"/api/v1/categories?scope=subscription", nil, nil)
@@ -238,4 +238,77 @@ func TestEquipmentArchivedFilter(t *testing.T) {
 	require.Len(t, resp["equipment"].([]any), 2)
 	require.Equal(t, 2, int(resp["total"].(float64)))
 	_ = activeID
+}
+
+// TestEquipmentBundleAndZeroPrice: items bought together share a named bundle,
+// keep their own prices (a gift accessory may be 0), and the summary does not
+// double-count the kit total.
+func TestEquipmentBundleAndZeroPrice(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+
+	status, resp := c.Do("GET", s.URL+"/api/v1/workspaces/current", nil, nil)
+	require.Equal(t, 200, status, "workspace: %v", resp)
+	base := resp["workspace"].(map[string]any)["base_currency"].(string)
+
+	created := func(name, price, bundle string) map[string]any {
+		status, resp := c.Do("POST", s.URL+"/api/v1/equipment", map[string]any{
+			"name": name, "purchase_date": "2026-01-01",
+			"purchase_price": price, "currency": base, "bundle_name": bundle,
+		}, nil)
+		require.Equal(t, 201, status, "create %s: %v", name, resp)
+		return resp["equipment"].(map[string]any)
+	}
+
+	tablet := created("Tablet", "1000.00", "Tablet Kit")
+	require.Equal(t, "Tablet Kit", tablet["bundle_name"])
+	require.NotNil(t, tablet["bundle_id"])
+	require.Nil(t, created("Loose cable", "10.00", "")["bundle_id"])
+
+	gift := created("Earbuds", "0", "Tablet Kit")
+	require.Equal(t, "Tablet Kit", gift["bundle_name"])
+	require.Equal(t, tablet["bundle_id"], gift["bundle_id"], "same name resolves to one bundle")
+	require.Equal(t, "0.00", gift["purchase_price"])
+	require.Equal(t, "0.00", gift["daily_cost"])
+
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment", nil, nil)
+	require.Equal(t, 200, status, "list: %v", resp)
+	summary := resp["summary"].(map[string]any)
+	require.EqualValues(t, 3, summary["total"])
+	require.Equal(t, "1010.00", summary["invested"], "the 0-price gift adds no investment")
+
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment-bundles", nil, nil)
+	require.Equal(t, 200, status, "bundles: %v", resp)
+	bundles := resp["bundles"].([]any)
+	require.Len(t, bundles, 1)
+	require.Equal(t, "Tablet Kit", bundles[0].(map[string]any)["name"])
+
+	bundleID := tablet["bundle_id"].(string)
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment?bundle_id="+bundleID, nil, nil)
+	require.Equal(t, 200, status, "bundle filter: %v", resp)
+	require.Len(t, resp["equipment"].([]any), 2)
+
+	// Moving to another name creates its own group; clearing hides the now
+	// empty group from the suggestions endpoint.
+	earbudsID := gift["id"].(string)
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/equipment/"+earbudsID, map[string]any{
+		"bundle_name": "Phone Kit",
+	}, nil)
+	require.Equal(t, 200, status, "move bundle: %v", resp)
+	require.NotEqual(t, tablet["bundle_id"], resp["equipment"].(map[string]any)["bundle_id"])
+
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment-bundles", nil, nil)
+	require.Equal(t, 200, status, "bundles after move: %v", resp)
+	require.Len(t, resp["bundles"].([]any), 2)
+
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/equipment/"+earbudsID, map[string]any{
+		"bundle_name": "",
+	}, nil)
+	require.Equal(t, 200, status, "leave bundle: %v", resp)
+	require.Nil(t, resp["equipment"].(map[string]any)["bundle_id"])
+	require.Equal(t, "", resp["equipment"].(map[string]any)["bundle_name"])
+
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment-bundles", nil, nil)
+	require.Equal(t, 200, status, "bundles after leave: %v", resp)
+	require.Len(t, resp["bundles"].([]any), 1)
 }

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import {
   ArchiveIcon,
+  LayersIcon,
   PencilIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -28,6 +29,7 @@ import { CategoryFilter } from "@/components/data-display/CategoryFilter";
 import { ArchivedToggle, type ArchiveScope } from "@/components/data-display/ArchivedToggle";
 import { StatusBadge } from "@/components/data-display/StatusBadge";
 import { Pagination } from "@/components/data-display/Pagination";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -70,6 +72,15 @@ const SORTS = ["purchase_desc", "daily_desc", "daily_asc", "price_desc", "name"]
 type Sort = (typeof SORTS)[number];
 
 const DEFAULT_SORT = "__default__";
+
+function bundleBadge(name?: string) {
+  return name ? (
+    <Badge variant="muted" title={name} className="max-w-48">
+      <LayersIcon aria-hidden />
+      <span className="truncate">{name}</span>
+    </Badge>
+  ) : null;
+}
 
 const statusTones: Record<string, "success" | "muted" | "info" | "warning" | "danger"> = {
   in_use: "success",
@@ -149,12 +160,14 @@ export function EquipmentPage() {
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["equipment"] });
+    void queryClient.invalidateQueries({ queryKey: ["equipment-bundles"] });
     void queryClient.invalidateQueries({ queryKey: ["analytics"] });
   };
 
   const body = (values: EquipmentFormValues) => ({
     name: values.name,
     category_id: values.category_id ?? "",
+    bundle_name: values.bundle_name ?? "",
     image_url: values.image_url ?? "",
     brand: values.brand ?? "",
     model: values.model ?? "",
@@ -488,7 +501,10 @@ export function EquipmentPage() {
               </div>
 
               <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span>{categoryLabel(e)}</span>
+                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span>{categoryLabel(e)}</span>
+                  {bundleBadge(e.bundle_name)}
+                </span>
                 <span>{e.purchase_date.slice(0, 10)}</span>
               </div>
 
@@ -533,7 +549,12 @@ export function EquipmentPage() {
                       </div>
                     </div>
                   </TableStickyCell>
-                  <TableCell>{categoryLabel(e)}</TableCell>
+                  <TableCell>
+                    <div className="flex flex-col items-start gap-1">
+                      <span>{categoryLabel(e)}</span>
+                      {bundleBadge(e.bundle_name)}
+                    </div>
+                  </TableCell>
                   <TableCell className="tabular-nums">{e.purchase_date.slice(0, 10)}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     <MoneyDisplay amount={e.purchase_price} currency={e.currency} />
@@ -674,6 +695,23 @@ function EquipmentDetail({
   const progress =
     lifespanDays > 0 ? Math.min(100, Math.round((item.days_held / lifespanDays) * 100)) : 0;
 
+  const bundleId = item.bundle_id ?? null;
+  const { data: bundleData } = useQuery({
+    queryKey: ["equipment", "bundle", bundleId],
+    enabled: !!bundleId,
+    queryFn: async () => {
+      if (!bundleId) return null;
+      const { data, error } = await api.GET("/equipment", {
+        params: { query: { bundle_id: bundleId, page_size: 100 } },
+      });
+      if (error) throw error;
+      return data as NonNullable<typeof data>;
+    },
+  });
+  const bundleMembers = (bundleData?.equipment ?? []).filter(
+    (member) => member.id !== item.id,
+  );
+
   const row = (label: string, value: ReactNode) => (
     <div className="flex justify-between gap-4 py-2.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
@@ -801,6 +839,14 @@ function EquipmentDetail({
             t("equipment.category"),
             categoryPath || item.category_name || t("equipment.noCategory"),
           )}
+                {item.bundle_name
+                  ? row(
+                      t("equipment.bundle"),
+                      <span className="flex justify-end">
+                        {bundleBadge(item.bundle_name)}
+                      </span>,
+                    )
+                  : null}
                 {item.vendor ? row(t("equipment.vendor"), item.vendor) : null}
                 {item.serial_number ? row(t("equipment.serial"), item.serial_number) : null}
                 {item.warranty_end
@@ -816,6 +862,21 @@ function EquipmentDetail({
                     )
                   : null}
               </div>
+              {bundleMembers.length > 0 ? (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-muted-foreground text-sm">
+                    {t("equipment.bundleMembers")}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {bundleMembers.map((member) => (
+                      <Badge key={member.id} variant="muted" title={member.name}>
+                        <LayersIcon aria-hidden />
+                        <span className="max-w-48 truncate">{member.name}</span>
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {/* Notes keep their own full-width line and line breaks. */}
               {item.notes ? (
                 <div className="flex flex-col gap-1">

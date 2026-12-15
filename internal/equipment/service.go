@@ -92,6 +92,11 @@ func (s *Service) List(ctx context.Context, wsID uuid.UUID, f Filter) ([]Equipme
 		default:
 			sum.Active++
 		}
+		// A gift / bundled accessory at 0 contributes no money and does not
+		// need a conversion rate.
+		if e.PurchasePrice.Sign() == 0 {
+			continue
+		}
 
 		// Money totals use the rate snapshot taken at purchase. When the
 		// item is already in the base currency the snapshot is rate 1.
@@ -157,8 +162,8 @@ func (s *Service) Create(ctx context.Context, wsID uuid.UUID, in Input) (Equipme
 		return Equipment{}, field("purchase_price", "purchase_price and currency are required")
 	}
 	m, err := money.FromString(*in.PurchasePrice, *in.Currency)
-	if err != nil || !money.Known(m.Currency) || m.Amount.Sign() <= 0 {
-		return Equipment{}, field("purchase_price", "must be a positive amount with an ISO 4217 currency")
+	if err != nil || !money.Known(m.Currency) || m.Amount.Sign() < 0 {
+		return Equipment{}, field("purchase_price", "must be zero or a positive amount with an ISO 4217 currency")
 	}
 
 	e := Equipment{
@@ -184,6 +189,9 @@ func (s *Service) Create(ctx context.Context, wsID uuid.UUID, in Input) (Equipme
 		e.CategoryID = id
 	}
 	if err := applyOptional(&e, in); err != nil {
+		return Equipment{}, err
+	}
+	if err := s.applyBundle(ctx, wsID, &e, in); err != nil {
 		return Equipment{}, err
 	}
 	if Status(e.Status).Terminal() && e.RetiredAt == nil {
@@ -265,12 +273,15 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in Input) (Equ
 			currency = *in.Currency
 		}
 		m, err := money.FromString(amount, currency)
-		if err != nil || !money.Known(m.Currency) || m.Amount.Sign() <= 0 {
-			return Equipment{}, field("purchase_price", "must be a positive amount with an ISO 4217 currency")
+		if err != nil || !money.Known(m.Currency) || m.Amount.Sign() < 0 {
+			return Equipment{}, field("purchase_price", "must be zero or a positive amount with an ISO 4217 currency")
 		}
 		e.PurchasePrice, e.Currency = m.Amount, m.Currency
 	}
 	if err := applyOptional(&e, in); err != nil {
+		return Equipment{}, err
+	}
+	if err := s.applyBundle(ctx, wsID, &e, in); err != nil {
 		return Equipment{}, err
 	}
 
@@ -302,7 +313,34 @@ func (s *Service) Delete(ctx context.Context, wsID, id uuid.UUID) error {
 	return s.repo.Delete(ctx, wsID, id)
 }
 
+// ListBundles returns the bundles that currently have members.
+func (s *Service) ListBundles(ctx context.Context, wsID uuid.UUID) ([]EquipmentBundle, error) {
+	return s.repo.ListBundles(ctx, wsID)
+}
+
 // ---------- helpers ----------
+
+// applyBundle resolves the optional bundle name on create/update. An empty
+// string clears membership; nil leaves it unchanged (PATCH semantics).
+func (s *Service) applyBundle(ctx context.Context, wsID uuid.UUID, e *Equipment, in Input) error {
+	if in.BundleName == nil {
+		return nil
+	}
+	name := strings.TrimSpace(*in.BundleName)
+	if name == "" {
+		e.BundleID = nil
+		return nil
+	}
+	if len(name) > 120 {
+		return field("bundle_name", "must be at most 120 characters")
+	}
+	bundle, err := s.repo.ResolveBundle(ctx, wsID, name)
+	if err != nil {
+		return err
+	}
+	e.BundleID = &bundle.ID
+	return nil
+}
 
 // applyOptional merges the optional fields shared by create and update.
 func applyOptional(e *Equipment, in Input) error {

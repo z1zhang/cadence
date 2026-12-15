@@ -53,6 +53,8 @@ type Equipment struct {
 	Name                   string             `gorm:"column:name"`
 	CategoryID             *uuid.UUID         `gorm:"column:category_id;type:uuid"`
 	Category               *category.Category `gorm:"foreignKey:CategoryID;references:ID"`
+	BundleID               *uuid.UUID         `gorm:"column:bundle_id;type:uuid"`
+	Bundle                 *EquipmentBundle   `gorm:"foreignKey:BundleID;references:ID"`
 	Brand                  string             `gorm:"column:brand"`
 	Model                  string             `gorm:"column:model"`
 	ImageURL               *string            `gorm:"column:image_url"`
@@ -77,11 +79,26 @@ type Equipment struct {
 // TableName pins the (prefixed) table name.
 func (Equipment) TableName() string { return "cadence_equipment" }
 
+// EquipmentBundle is a named group of items bought together. Members stay
+// independent equipment rows; the bundle only links them and carries the
+// shared name shown in lists and details.
+type EquipmentBundle struct {
+	ID          uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
+	WorkspaceID uuid.UUID `gorm:"column:workspace_id;type:uuid"`
+	Name        string    `gorm:"column:name"`
+	CreatedAt   time.Time `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt   time.Time `gorm:"column:updated_at;type:timestamptz"`
+}
+
+// TableName pins the (prefixed) table name.
+func (EquipmentBundle) TableName() string { return "cadence_equipment_bundle" }
+
 // Input is the create/update payload. PATCH semantics: nil leaves a field
 // unchanged; empty strings clear optional text.
 type Input struct {
 	Name                   *string `json:"name"`
 	CategoryID             *string `json:"category_id"`
+	BundleName             *string `json:"bundle_name"`
 	Brand                  *string `json:"brand"`
 	Model                  *string `json:"model"`
 	ImageURL               *string `json:"image_url"`

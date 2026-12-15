@@ -218,7 +218,7 @@ components:
     Equipment:
       type: object
       required: [
-        id, workspace_id, name, category_name, brand, model, serial_number, purchase_date,
+        id, workspace_id, name, category_name, bundle_name, brand, model, serial_number, purchase_date,
         purchase_price, currency, vendor, notes, status, created_at, updated_at,
         days_held, net_cost, daily_cost, monthly_cost,
       ]
@@ -231,12 +231,14 @@ components:
         name: { type: string }
         category_id: { type: [string, "null"], format: uuid }
         category_name: { type: string, description: Resolved from the category table }
+        bundle_id: { type: [string, "null"], format: uuid }
+        bundle_name: { type: string, description: Resolved bundle name (empty when not in a bundle) }
         brand: { type: string }
         model: { type: string }
         image_url: { type: [string, "null"] }
         serial_number: { type: string }
         purchase_date: { type: string, description: RFC3339 date of purchase }
-        purchase_price: { type: string, description: Decimal amount as a string }
+        purchase_price: { type: string, description: Decimal amount as a string; 0 is valid for gifts and bundled accessories }
         currency: { type: string }
         base_amount: { type: [string, "null"], description: Price in the workspace base currency, frozen at the purchase-date rate }
         base_currency: { type: [string, "null"] }
@@ -256,6 +258,13 @@ components:
         daily_cost: { type: string }
         monthly_cost: { type: string }
         residual_value: { type: [string, "null"], description: Estimated remaining value from the expected lifespan }
+
+    EquipmentBundle:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
 
     EquipmentSummary:
       type: object
@@ -1504,6 +1513,7 @@ paths:
           schema: { type: array, items: { type: string } }
           description: Filter by one or more categories (repeat the parameter); each includes its sub-categories unless exact=true
         - { name: exact, in: query, schema: { type: boolean }, description: Match category_id exactly, ignoring sub-categories }
+        - { name: bundle_id, in: query, schema: { type: string, format: uuid }, description: Filter to members of one bundle }
         - { name: archived, in: query, schema: { type: boolean }, description: "true = retired/sold/lost, false = in_use/idle, omit for all statuses" }
         - { name: q, in: query, schema: { type: string } }
         - name: sort
@@ -1539,12 +1549,13 @@ paths:
               properties:
                 name: { type: string, maxLength: 200 }
                 category_id: { type: string, format: uuid, description: Must be an equipment-scope category }
+                bundle_name: { type: string, maxLength: 120, description: Optional bundle name; matching names share a group }
                 brand: { type: string }
                 model: { type: string }
                 image_url: { type: string }
                 serial_number: { type: string }
                 purchase_date: { type: string }
-                purchase_price: { type: string }
+                purchase_price: { type: string, description: Decimal string; 0 is valid for gifts and bundled accessories }
                 currency: { type: string }
                 expected_lifespan_months: { type: integer }
                 warranty_end: { type: string }
@@ -1583,12 +1594,13 @@ paths:
               properties:
                 name: { type: string }
                 category_id: { type: string, description: Empty string clears it }
+                bundle_name: { type: string, maxLength: 120, description: Empty string clears it; matching names share a group }
                 brand: { type: string }
                 model: { type: string }
                 image_url: { type: string }
                 serial_number: { type: string }
                 purchase_date: { type: string }
-                purchase_price: { type: string }
+                purchase_price: { type: string, description: Decimal string; 0 is valid for gifts and bundled accessories }
                 currency: { type: string }
                 expected_lifespan_months: { type: integer }
                 warranty_end: { type: string }
@@ -1609,3 +1621,19 @@ paths:
       responses:
         "204": { description: Deleted }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /equipment-bundles:
+    get:
+      tags: [equipment]
+      summary: List named equipment bundles that have members
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  bundles:
+                    type: array
+                    items: { $ref: "#/components/schemas/EquipmentBundle" }

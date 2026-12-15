@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import type { Equipment } from "@/lib/api-client";
 import { useCategories, categoryTree } from "@/hooks/use-categories";
+import { useEquipmentBundles } from "@/hooks/use-equipment-bundles";
 import { useWorkspace } from "@/lib/currency";
 import { CurrencySelect } from "@/components/data-display/CurrencySelect";
 import { LogoPicker } from "@/components/data-display/LogoPicker";
@@ -30,6 +31,10 @@ function buildSchema(t: (k: string, o?: Record<string, unknown>) => string) {
   return z.object({
     name: z.string().min(1, t("errors.required")),
     category_id: z.string().optional(),
+    bundle_name: z
+      .string()
+      .max(120, t("errors.maxLength", { max: 120 }))
+      .optional(),
     image_url: z.string().optional(),
     brand: z.string().optional(),
     model: z.string().optional(),
@@ -68,6 +73,7 @@ export function EquipmentForm({
   const { t } = useTranslation();
   const { data: ws } = useWorkspace();
   const { data: categories = [] } = useCategories("equipment");
+  const { data: bundles = [] } = useEquipmentBundles();
   const categoryOptions = useMemo(() => {
     const out: { id: string; name: string; depth: number }[] = [];
     for (const parent of categoryTree(categories)) {
@@ -91,6 +97,7 @@ export function EquipmentForm({
       ? {
           name: initial.name,
           category_id: initial.category_id ?? "",
+          bundle_name: initial.bundle_name || undefined,
           image_url: initial.image_url ?? undefined,
           brand: initial.brand || undefined,
           model: initial.model || undefined,
@@ -169,6 +176,23 @@ export function EquipmentForm({
         </div>
       </div>
 
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="eq-bundle">{t("equipment.bundle")}</Label>
+        <Input
+          id="eq-bundle"
+          list="equipment-bundle-options"
+          maxLength={120}
+          placeholder={t("equipment.bundlePlaceholder")}
+          {...register("bundle_name")}
+        />
+        <datalist id="equipment-bundle-options">
+          {bundles.map((bundle) => (
+            <option key={bundle.id} value={bundle.name} />
+          ))}
+        </datalist>
+        <p className="text-muted-foreground text-xs">{t("equipment.bundleHint")}</p>
+      </div>
+
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">
           <Label htmlFor="eq-brand">{t("equipment.brand")}</Label>
@@ -240,6 +264,7 @@ export function EquipmentForm({
           </div>
         </div>
       </div>
+      <p className="text-muted-foreground -mt-2 text-xs">{t("equipment.priceGiftHint")}</p>
 
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">

@@ -32,6 +32,7 @@ func NewHandler(svc *Service, log *slog.Logger) *Handler {
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/equipment", h.list)
 	r.Post("/equipment", h.create)
+	r.Get("/equipment-bundles", h.listBundles)
 	r.Get("/equipment/{id}", h.get)
 	r.Patch("/equipment/{id}", h.update)
 	r.Delete("/equipment/{id}", h.delete)
@@ -54,6 +55,8 @@ type EquipmentDTO struct {
 	Name                   string  `json:"name"`
 	CategoryID             *string `json:"category_id"`
 	CategoryName           string  `json:"category_name"`
+	BundleID               *string `json:"bundle_id"`
+	BundleName             string  `json:"bundle_name"`
 	Brand                  string  `json:"brand"`
 	Model                  string  `json:"model"`
 	ImageURL               *string `json:"image_url"`
@@ -100,7 +103,8 @@ func toDTO(e Equipment) EquipmentDTO {
 		ID:                     e.ID.String(),
 		WorkspaceID:            e.WorkspaceID.String(),
 		Name:                   e.Name,
-		CategoryID:             categoryIDString(e.CategoryID),
+		CategoryID:             uuidPtrString(e.CategoryID),
+		BundleID:               uuidPtrString(e.BundleID),
 		Brand:                  e.Brand,
 		Model:                  e.Model,
 		ImageURL:               e.ImageURL,
@@ -121,6 +125,9 @@ func toDTO(e Equipment) EquipmentDTO {
 	}
 	if e.Category != nil {
 		dto.CategoryName = e.Category.Name
+	}
+	if e.Bundle != nil {
+		dto.BundleName = e.Bundle.Name
 	}
 	if e.BaseAmount != nil {
 		dto.BaseAmount = new(moneyString(*e.BaseAmount, derefStr(e.BaseCurrency)))
@@ -160,6 +167,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		CategoryIDs:   q["category_id"],
 		ExactCategory: q.Get("exact") == "true",
 		Q:             q.Get("q"),
+		BundleID:      q.Get("bundle_id"),
 		Archived:      archived,
 		Sort:          q.Get("sort"),
 		Page:          webutil.QueryInt(r, "page", 1),
@@ -192,6 +200,30 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		"page":      max(filter.Page, 1),
 		"page_size": filter.PageSizeClamped(),
 	})
+}
+
+// EquipmentBundleDTO is one named bundle group.
+type EquipmentBundleDTO struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (h *Handler) listBundles(w http.ResponseWriter, r *http.Request) {
+	wsID, err := h.scope(r)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	bundles, err := h.svc.ListBundles(r.Context(), wsID)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	out := make([]EquipmentBundleDTO, 0, len(bundles))
+	for i := range bundles {
+		out = append(out, EquipmentBundleDTO{ID: bundles[i].ID.String(), Name: bundles[i].Name})
+	}
+	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"bundles": out})
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -280,7 +312,7 @@ func moneyString(d decimal.Decimal, currency string) string {
 	return d.Round(exp).StringFixed(exp)
 }
 
-func categoryIDString(id *uuid.UUID) *string {
+func uuidPtrString(id *uuid.UUID) *string {
 	if id == nil {
 		return nil
 	}

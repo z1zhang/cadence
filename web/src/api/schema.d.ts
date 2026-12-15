@@ -3064,6 +3064,8 @@ export interface paths {
                     category_id?: string[];
                     /** @description Match category_id exactly */
                     exact?: boolean;
+                    /** @description Filter to members of one bundle */
+                    bundle_id?: string;
                     /** @description true = retired/sold/lost, false = in_use/idle, omit for all statuses */
                     archived?: boolean;
                     q?: string;
@@ -3113,11 +3115,14 @@ export interface paths {
                          * @description Must be an equipment-scope category
                          */
                         category_id?: string;
+                        /** @description Optional bundle name; matching names share a group */
+                        bundle_name?: string;
                         brand?: string;
                         model?: string;
                         image_url?: string;
                         serial_number?: string;
                         purchase_date: string;
+                        /** @description Decimal string; 0 is valid for gifts and bundled accessories */
                         purchase_price: string;
                         currency: string;
                         expected_lifespan_months?: number;
@@ -3254,11 +3259,14 @@ export interface paths {
                         name?: string;
                         /** @description Empty string clears it */
                         category_id?: string;
+                        /** @description Empty string clears it; matching names share a group */
+                        bundle_name?: string;
                         brand?: string;
                         model?: string;
                         image_url?: string;
                         serial_number?: string;
                         purchase_date?: string;
+                        /** @description Decimal string; 0 is valid for gifts and bundled accessories */
                         purchase_price?: string;
                         currency?: string;
                         expected_lifespan_months?: number;
@@ -3303,6 +3311,44 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/equipment-bundles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List named equipment bundles that have members */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            bundles?: components["schemas"]["EquipmentBundle"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -3517,13 +3563,17 @@ export interface components {
             category_id?: string | null;
             /** @description Resolved from the category table */
             category_name: string;
+            /** Format: uuid */
+            bundle_id?: string | null;
+            /** @description Resolved bundle name (empty when not in a bundle) */
+            bundle_name: string;
             brand: string;
             model: string;
             image_url?: string | null;
             serial_number: string;
             /** @description RFC3339 date of purchase */
             purchase_date: string;
-            /** @description Decimal amount as a string */
+            /** @description Decimal amount as a string; 0 is valid for gifts and bundled accessories */
             purchase_price: string;
             currency: string;
             /** @description Price in the workspace base currency */
@@ -3546,6 +3596,11 @@ export interface components {
             monthly_cost: string;
             /** @description Estimated remaining value from the expected lifespan */
             residual_value?: string | null;
+        };
+        EquipmentBundle: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         EquipmentSummary: {
             total: number;
