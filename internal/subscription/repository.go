@@ -17,7 +17,7 @@ type Repository interface {
 	Create(ctx context.Context, s Subscription) (Subscription, error)
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error)
 	// GetArchived fetches a business-archived subscription
-	// (status cancelled/expired, not soft-deleted).
+	// (status cancelled/expired).
 	GetArchived(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error)
 	List(ctx context.Context, workspaceID uuid.UUID, q ListQuery) ([]Subscription, error)
 	Count(ctx context.Context, workspaceID uuid.UUID, q ListQuery) (int64, error)
@@ -29,10 +29,9 @@ type Repository interface {
 	// SetArchived moves a live subscription into the business archive
 	// (status cancelled); the row stays queryable.
 	SetArchived(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
-	// SoftDelete hides a subscription from every list (deleted_at).
-	SoftDelete(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
-	// Restore clears deleted_at/archived status and returns the
-	// subscription to active.
+	// Delete permanently removes a subscription and its tag links.
+	Delete(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
+	// Restore clears the archived status and returns the subscription to active.
 	Restore(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
 }
 
@@ -70,7 +69,7 @@ func (r *GORMRepository) Create(ctx context.Context, s Subscription) (Subscripti
 func (r *GORMRepository) Get(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
 	var s Subscription
 	err := r.db.WithContext(ctx).
-		Where("id = ? AND workspace_id = ? AND deleted_at IS NULL", id, workspaceID).
+		Where("id = ? AND workspace_id = ?", id, workspaceID).
 		First(&s).Error
 	if err != nil {
 		return Subscription{}, webutil.MapDBError(err)
@@ -79,11 +78,11 @@ func (r *GORMRepository) Get(ctx context.Context, workspaceID, id uuid.UUID) (Su
 }
 
 // GetArchived fetches one business-archived subscription within the
-// workspace (cancelled/expired, not soft-deleted).
+// workspace (cancelled/expired).
 func (r *GORMRepository) GetArchived(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
 	var s Subscription
 	err := r.db.WithContext(ctx).
-		Where("id = ? AND workspace_id = ? AND deleted_at IS NULL AND status IN ('cancelled', 'expired')", id, workspaceID).
+		Where("id = ? AND workspace_id = ? AND status IN ('cancelled', 'expired')", id, workspaceID).
 		First(&s).Error
 	if err != nil {
 		return Subscription{}, webutil.MapDBError(err)
@@ -99,8 +98,7 @@ func (r *GORMRepository) GetArchived(ctx context.Context, workspaceID, id uuid.U
 func (r *GORMRepository) scoped(ctx context.Context, workspaceID uuid.UUID, q ListQuery) (*gorm.DB, error) {
 	tx := r.db.WithContext(ctx).
 		Model(&Subscription{}).
-		Where("workspace_id = ?", workspaceID).
-		Where("deleted_at IS NULL")
+		Where("workspace_id = ?", workspaceID)
 	if q.Archived {
 		tx = tx.Where("status IN ('cancelled', 'expired')")
 	} else if !q.IncludeArchived {
@@ -280,7 +278,7 @@ func (r *GORMRepository) SetArchived(ctx context.Context, workspaceID, id uuid.U
 	now := time.Now().UTC()
 	res := r.db.WithContext(ctx).
 		Model(&Subscription{}).
-		Where("id = ? AND workspace_id = ? AND deleted_at IS NULL AND status NOT IN ('cancelled', 'expired')", id, workspaceID).
+		Where("id = ? AND workspace_id = ? AND status NOT IN ('cancelled', 'expired')", id, workspaceID).
 		Updates(map[string]any{
 			"status":     string(StatusCancelled),
 			"updated_at": now,
@@ -291,31 +289,38 @@ func (r *GORMRepository) SetArchived(ctx context.Context, workspaceID, id uuid.U
 	return res.RowsAffected, nil
 }
 
-// SoftDelete hides the subscription from every list.
-func (r *GORMRepository) SoftDelete(ctx context.Context, workspaceID, id uuid.UUID) (int64, error) {
-	now := time.Now().UTC()
-	res := r.db.WithContext(ctx).
-		Model(&Subscription{}).
-		Where("id = ? AND workspace_id = ? AND deleted_at IS NULL", id, workspaceID).
-		Updates(map[string]any{
-			"deleted_at": now,
-			"updated_at": now,
-		})
-	if res.Error != nil {
-		return 0, webutil.MapDBError(res.Error)
+// Delete permanently removes a subscription and its tag links.
+func (r *GORMRepository) Delete(ctx context.Context, workspaceID, id uuid.UUID) (int64, error) {
+	var affected int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(
+			`DELETE FROM cadence_tag WHERE workspace_id = ? AND target_type = 'subscription' AND target_id = ?`,
+			workspaceID, id,
+		).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
+		res := tx.Where("id = ? AND workspace_id = ?", id, workspaceID).
+			Delete(&Subscription{})
+		if res.Error != nil {
+			return webutil.MapDBError(res.Error)
+		}
+		affected = res.RowsAffected
+		return nil
+	})
+	if err != nil {
+		return 0, err
 	}
-	return res.RowsAffected, nil
+	return affected, nil
 }
 
-// Restore un-archives a subscription: clear deleted_at, cancel the
-// scheduled cancellation and make it active again.
+// Restore un-archives a subscription: cancel the scheduled cancellation and
+// make it active again.
 func (r *GORMRepository) Restore(ctx context.Context, workspaceID, id uuid.UUID) (int64, error) {
 	now := time.Now().UTC()
 	res := r.db.WithContext(ctx).
 		Model(&Subscription{}).
-		Where("id = ? AND workspace_id = ? AND (deleted_at IS NOT NULL OR status IN ('cancelled', 'expired'))", id, workspaceID).
+		Where("id = ? AND workspace_id = ? AND status IN ('cancelled', 'expired')", id, workspaceID).
 		Updates(map[string]any{
-			"deleted_at":           nil,
 			"status":               string(StatusActive),
 			"cancel_at_period_end": false,
 			"updated_at":           now,

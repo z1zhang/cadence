@@ -88,7 +88,7 @@
     "archive": "归档",
     "restore": "恢复",
     "delete": "删除",
-    "deleteHint": "删除后会从所有列表中移除（含\"已归档\"），无法在界面中恢复",
+    "deleteHint": "删除后订阅会被永久移除，无法恢复；历史付款记录会保留但不再关联该订阅",
     "archivedBadge": "已归档",
     "filterActive": "活跃中",
     "filterArchived": "已归档",
@@ -256,7 +256,7 @@
       "delete": "删除"
     },
     "archiveHint": "归档后将移出默认列表与仪表盘；可在\"已归档\"中找回",
-    "deleteHint": "删除后会从所有列表中移除（含\"已归档\"），无法在界面中恢复",
+    "deleteHint": "删除后订阅会被永久移除，无法恢复；历史付款记录会保留但不再关联该订阅",
     "trialDaysLeft": "还剩 {{days}} 天",
     "everyN": "每 {{count}} {{unit}}",
     "units": {

@@ -518,15 +518,15 @@ func (s *Service) Archive(ctx context.Context, workspaceID, id uuid.UUID) (Subsc
 	}
 	if n == 0 {
 		return Subscription{}, pkgerrors.ErrConflict.WithDetails(
-			pkgerrors.Field("status", "subscription is already archived or deleted"))
+			pkgerrors.Field("status", "subscription is already archived"))
 	}
 	return s.repo.Get(ctx, workspaceID, id)
 }
 
-// Delete soft-deletes the subscription: it disappears from every list,
-// including the archive view.
+// Delete permanently removes the subscription, its tag links and notifications;
+// existing payment records stay but lose their subscription reference.
 func (s *Service) Delete(ctx context.Context, workspaceID, id uuid.UUID) error {
-	n, err := s.repo.SoftDelete(ctx, workspaceID, id)
+	n, err := s.repo.Delete(ctx, workspaceID, id)
 	if err != nil {
 		return err
 	}

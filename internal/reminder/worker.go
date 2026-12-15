@@ -53,8 +53,7 @@ func TickAdvance(ctx context.Context, db *gorm.DB) (advanced, expired int, err e
 
 	res := db.WithContext(ctx).
 		Table("cadence_subscription").
-		Where(`deleted_at IS NULL
-			AND status IN ('trial', 'active')
+		Where(`status IN ('trial', 'active')
 			AND current_period_end IS NOT NULL
 			AND current_period_end < now()
 			AND (next_billing_date IS NULL OR next_billing_date <= now())`).
@@ -81,8 +80,7 @@ func TickNotify(ctx context.Context, db *gorm.DB) (notified int, err error) {
 		FROM cadence_subscription s
 		JOIN cadence_reminder_rule r
 		  ON r.workspace_id = s.workspace_id AND r.enabled
-		WHERE s.deleted_at IS NULL
-		  AND s.status IN ('trial', 'active')
+		WHERE s.status IN ('trial', 'active')
 		  AND s.current_period_end IS NOT NULL
 		  AND s.current_period_end > now()
 		  AND s.current_period_end <= now() + make_interval(days => r.offset_days)
@@ -120,8 +118,7 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 		Select(`id, workspace_id, next_billing_date, current_period_start,
 		        current_period_end, anchor_date, billing_interval, billing_unit,
 		        status, auto_renew, cancel_at_period_end`).
-		Where(`deleted_at IS NULL
-			AND status IN ('trial', 'active')
+		Where(`status IN ('trial', 'active')
 			AND next_billing_date IS NOT NULL
 			AND next_billing_date <= ?`, now).
 		Order("next_billing_date").

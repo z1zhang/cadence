@@ -126,8 +126,7 @@ const itemCountExpr = `CASE di.kind
     WHEN 'subscription_category' THEN (
         SELECT COUNT(*) FROM cadence_subscription s
         WHERE s.category_id = di.id
-          AND s.workspace_id = di.workspace_id
-          AND s.deleted_at IS NULL)
+          AND s.workspace_id = di.workspace_id)
     WHEN 'equipment_category' THEN (
         SELECT COUNT(*) FROM cadence_equipment e
         WHERE e.category_id = di.id
@@ -149,8 +148,7 @@ const itemCountExpr = `CASE di.kind
          JOIN cadence_subscription s
            ON s.id = ct.target_id AND s.workspace_id = ct.workspace_id
          WHERE ct.tag_id = di.id AND ct.workspace_id = di.workspace_id
-           AND ct.target_type = 'subscription'
-           AND s.deleted_at IS NULL)
+           AND ct.target_type = 'subscription')
         + (SELECT COUNT(*) FROM cadence_tag ct
            WHERE ct.tag_id = di.id AND ct.workspace_id = di.workspace_id
              AND ct.target_type = 'equipment'))

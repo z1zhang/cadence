@@ -74,7 +74,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 
 	var subs []subscription.Subscription
 	if err := h.db.WithContext(ctx).
-		Where("workspace_id = ? AND deleted_at IS NULL", wsID).
+		Where("workspace_id = ?", wsID).
 		Order("created_at").
 		Find(&subs).Error; err != nil {
 		httpserver.RespondError(w, r, h.log, err)

@@ -99,7 +99,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 	var live int64
 	if err := s.db.WithContext(ctx).
 		Table("cadence_subscription").
-		Where("workspace_id = ? AND deleted_at IS NULL AND status IN ('trial', 'active')", wsID).
+		Where("workspace_id = ? AND status IN ('trial', 'active')", wsID).
 		Count(&live).Error; err != nil {
 		return out, err
 	}
@@ -109,7 +109,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 	var expiring int64
 	if err := s.db.WithContext(ctx).
 		Table("cadence_subscription").
-		Where(`workspace_id = ? AND deleted_at IS NULL
+		Where(`workspace_id = ?
 			AND status IN ('trial', 'active')
 			AND current_period_end IS NOT NULL
 			AND current_period_end >= ? AND current_period_end < ?`,
@@ -243,7 +243,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		SELECT amount, currency, billing_interval, billing_unit,
 		       anchor_date, auto_renew, cancel_at_period_end
 		FROM cadence_subscription
-		WHERE workspace_id = ? AND deleted_at IS NULL AND status IN ('trial', 'active')`,
+		WHERE workspace_id = ? AND status IN ('trial', 'active')`,
 		wsID).Scan(&costs).Error; err != nil {
 		return out, err
 	}

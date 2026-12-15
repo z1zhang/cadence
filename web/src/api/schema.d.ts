@@ -1901,7 +1901,7 @@ export interface paths {
                     exact?: boolean;
                     /** @description Case-insensitive substring match on the name */
                     q?: string;
-                    /** @description Return business-archived rows only (status cancelled or expired); soft-deleted rows are never listed */
+                    /** @description Return business-archived rows only (status cancelled or expired) */
                     archived?: boolean;
                     /** @description Include both live and business-archived rows (ignored when archived=true) */
                     include_archived?: boolean;
@@ -2020,7 +2020,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Delete (soft delete) a subscription — hidden from every list */
+        /** Permanently delete a subscription (payments are kept but unlinked) */
         delete: {
             parameters: {
                 query?: never;
@@ -2124,7 +2124,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Already archived or deleted */
+                /** @description Already archived */
                 409: {
                     headers: {
                         [name: string]: unknown;

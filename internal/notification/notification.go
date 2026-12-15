@@ -94,7 +94,7 @@ func (s *Service) List(ctx context.Context, wsID uuid.UUID) ([]Notification, err
 		Select(`n.id, n.workspace_id, n.subscription_id, n.period_end,
 		        n.rule_offset_days, n.amount, n.currency, n.created_at, n.read_at,
 		        s.name AS subscription_name`).
-		Joins("JOIN cadence_subscription AS s ON s.id = n.subscription_id AND s.deleted_at IS NULL").
+		Joins("JOIN cadence_subscription AS s ON s.id = n.subscription_id").
 		Where("n.workspace_id = ?", wsID).
 		Order("n.created_at DESC").
 		Limit(listLimit).
@@ -124,7 +124,7 @@ func (s *Service) CountUnread(ctx context.Context, wsID uuid.UUID) (int64, error
 	var n int64
 	err := s.db.WithContext(ctx).
 		Table("cadence_notification_log AS n").
-		Joins("JOIN cadence_subscription AS s ON s.id = n.subscription_id AND s.deleted_at IS NULL").
+		Joins("JOIN cadence_subscription AS s ON s.id = n.subscription_id").
 		Where("n.workspace_id = ? AND n.read_at IS NULL", wsID).
 		Count(&n).Error
 	if err != nil {

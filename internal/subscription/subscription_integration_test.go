@@ -120,7 +120,7 @@ func TestSubscriptionStatusTransitions(t *testing.T) {
 	status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/uncancel", nil, nil)
 	require.Equal(t, 409, status, "double uncancel: %v", resp)
 
-	// Archive is a business state (cancelled), not a soft delete.
+	// Archive is a business state (cancelled), not a delete.
 	status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/archive", nil, nil)
 	require.Equal(t, 200, status, "archive: %v", resp)
 	require.Equal(t, "cancelled", resp["subscription"].(map[string]any)["status"])
@@ -164,9 +164,11 @@ func TestSubscriptionStatusTransitions(t *testing.T) {
 	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
 	require.Equal(t, 200, status, "restored detail: %v", resp)
 
-	// Delete is a soft delete: gone from the live list and the archive.
+	// Delete is a hard delete: the row is gone and cannot be restored.
 	status, resp = c.Do("DELETE", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
 	require.Equal(t, 200, status, "delete: %v", resp)
+	status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/restore", nil, nil)
+	require.Equal(t, 404, status, "restore after delete: %v", resp)
 	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
 	require.Equal(t, 404, status, "deleted detail: %v", resp)
 	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions/"+id+"?archived=true", nil, nil)
@@ -412,4 +414,48 @@ func TestSubscriptionUnknownCurrencyRejected(t *testing.T) {
 	// Known codes still pass.
 	sub2 := mustCreate(t, c, s, validCreate("OK2", "2025-01-31", 1, "month", "10.00", "CNY"))
 	require.Equal(t, "CNY", sub2["currency"])
+}
+
+// TestSubscriptionHardDeleteKeepsPaymentsAndRemovesTags verifies that a hard
+// delete physically removes the subscription row, unlinks its payment history
+// and removes its polymorphic tag links.
+func TestSubscriptionHardDeleteKeepsPaymentsAndRemovesTags(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+
+	body := validCreate("Delete Me", "2025-01-01", 1, "month", "50.00", "USD")
+	body["tags"] = []string{"sub-delete-tag"}
+	sub := mustCreate(t, c, s, body)
+	id := sub["id"].(string)
+
+	status, tagResp := c.Do("GET", s.URL+"/api/v1/dictionary?kind=tag", nil, nil)
+	require.Equal(t, 200, status, "tags before delete: %v", tagResp)
+	require.Equal(t, float64(1), tagCount(tagResp, "sub-delete-tag"))
+
+	status, payResp := c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": id, "amount": "50.00", "currency": "USD", "paid_at": "2025-01-01",
+	}, nil)
+	require.Equal(t, 201, status, "payment: %v", payResp)
+	paymentID := payResp["payment"].(map[string]any)["id"].(string)
+
+	status, _ = c.Do("DELETE", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
+	require.Equal(t, 200, status)
+
+	status, payResp = c.Do("GET", s.URL+"/api/v1/payments/"+paymentID, nil, nil)
+	require.Equal(t, 200, status, "payment history after delete: %v", payResp)
+	require.Nil(t, payResp["payment"].(map[string]any)["subscription_id"])
+
+	status, tagResp = c.Do("GET", s.URL+"/api/v1/dictionary?kind=tag", nil, nil)
+	require.Equal(t, 200, status, "tags after delete: %v", tagResp)
+	require.Equal(t, float64(0), tagCount(tagResp, "sub-delete-tag"))
+}
+
+func tagCount(body map[string]any, name string) float64 {
+	for _, raw := range body["items"].([]any) {
+		item := raw.(map[string]any)
+		if item["name"] == name {
+			return item["item_count"].(float64)
+		}
+	}
+	return -1
 }

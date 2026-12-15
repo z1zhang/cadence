@@ -1117,7 +1117,7 @@ paths:
           description: Filter by one or more categories (repeat the parameter); each includes its sub-categories unless exact=true
         - { name: exact, in: query, schema: { type: boolean }, description: Match category_id exactly, ignoring sub-categories }
         - { name: q, in: query, schema: { type: string }, description: Case-insensitive substring match on the name, applied to every page }
-        - { name: archived, in: query, schema: { type: boolean }, description: Return business-archived rows only (status cancelled or expired); soft-deleted rows are never listed }
+        - { name: archived, in: query, schema: { type: boolean }, description: Return business-archived rows only (status cancelled or expired) }
         - { name: include_archived, in: query, schema: { type: boolean }, description: Include both live and business-archived rows (ignored when archived=true) }
         - { name: sort_by, in: query, schema: { type: string } }
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
@@ -1173,7 +1173,7 @@ paths:
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
     delete:
       tags: [subscriptions]
-      summary: Delete (soft delete) a subscription — hidden from every list
+      summary: Permanently delete a subscription (payments are kept but unlinked)
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1188,7 +1188,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: Archived, content: { application/json: { schema: { type: object, properties: { subscription: { $ref: "#/components/schemas/Subscription" } } } } } }
-        "409": { description: Already archived or deleted, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: Already archived, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /subscriptions/{id}/restore:
     post:

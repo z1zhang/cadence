@@ -88,7 +88,7 @@
     "archive": "Archive",
     "restore": "Restore",
     "delete": "Delete",
-    "deleteHint": "After deletion, the subscription is removed from every list, including \"Archived\", and cannot be restored here",
+    "deleteHint": "Deletion permanently removes the subscription and cannot be undone; existing payments are kept but no longer linked to it",
     "archivedBadge": "Archived",
     "filterActive": "Active",
     "filterArchived": "Archived",
@@ -256,7 +256,7 @@
       "delete": "Delete"
     },
     "archiveHint": "After archiving, it leaves the default list and dashboard; find it under \"Archived\"",
-    "deleteHint": "After deletion, the subscription is removed from every list, including \"Archived\", and cannot be restored here",
+    "deleteHint": "Deletion permanently removes the subscription and cannot be undone; existing payments are kept but no longer linked to it",
     "trialDaysLeft": "{{days}} days left",
     "everyN": "every {{count}} {{unit}}",
     "units": {
