@@ -60,9 +60,9 @@ import {
 } from "@/components/ui/table";
 import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
-import { PaymentsPage } from "@/features/payments/PaymentsPage";
+import { PaymentPage } from "@/features/payments/PaymentPage";
 
-export function SubscriptionsPage() {
+export function SubscriptionPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   // The detail dialog is local UI state: clicking a row must not rewrite
@@ -420,7 +420,7 @@ export function SubscriptionsPage() {
       </div>
 
       {activeTab === "payments" ? (
-        <PaymentsPage />
+        <PaymentPage />
       ) : (
         <>
           <div className="flex items-center justify-end gap-2">
@@ -695,4 +695,4 @@ export function SubscriptionsPage() {
   );
 }
 
-export const Component = SubscriptionsPage;
+export const Component = SubscriptionPage;

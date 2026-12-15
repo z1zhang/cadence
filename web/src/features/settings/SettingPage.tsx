@@ -5,9 +5,9 @@ import type { LucideIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CurrencySection } from "./CurrencySettingsPage";
-import { DataSection } from "./DataSettingsPage";
-import { DataSourcesSection } from "./DataSourcesSettingsPage";
+import { CurrencySection } from "./CurrencySettingPage";
+import { DataSection } from "./DataSettingPage";
+import { DataSourceSection } from "./DataSourceSettingPage";
 
 type TabKey = "currency" | "sources" | "data";
 
@@ -22,7 +22,7 @@ const TABS: { key: TabKey; icon: LucideIcon }[] = [
  * currency, conversion, rate table), data sources, and import/export.
  * The active tab lives in ?tab= so a refresh keeps the same view.
  */
-export function SettingsPage() {
+export function SettingPage() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
 
@@ -55,11 +55,11 @@ export function SettingsPage() {
 
       <div role="tabpanel" id={`panel-${active}`} aria-labelledby={active}>
         {active === "currency" ? <CurrencySection /> : null}
-        {active === "sources" ? <DataSourcesSection /> : null}
+        {active === "sources" ? <DataSourceSection /> : null}
         {active === "data" ? <DataSection /> : null}
       </div>
     </div>
   );
 }
 
-export const Component = SettingsPage;
+export const Component = SettingPage;

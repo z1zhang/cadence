@@ -239,7 +239,7 @@ function CategoryDialog({
 
 // ---------- page ----------
 
-export function CategoriesPage() {
+export function CategoryPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<{ open: boolean; editing: Category | null }>({
@@ -474,4 +474,4 @@ export function CategoriesPage() {
   );
 }
 
-export const Component = CategoriesPage;
+export const Component = CategoryPage;

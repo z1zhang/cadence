@@ -31,7 +31,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 // the running server, so the page renders one card per registered
 // provider and configures it in place — no add/remove. One source per
 // kind can be enabled at a time; the server enforces the same rule.
-export function DataSourcesSection() {
+export function DataSourceSection() {
   const { t } = useTranslation();
 
   return (

@@ -548,7 +548,7 @@ function EditDialog({
 
 // ---------- page ----------
 
-export function PaymentsPage() {
+export function PaymentPage() {
   const { t } = useTranslation();
   const { page, pageSize, setPage, setPageSize } = usePagination();
   const [recordType, setRecordType] = useState<string>("");
@@ -823,4 +823,4 @@ export function PaymentsPage() {
   );
 }
 
-export const Component = PaymentsPage;
+export const Component = PaymentPage;
