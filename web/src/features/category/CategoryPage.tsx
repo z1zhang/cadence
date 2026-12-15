@@ -435,7 +435,7 @@ export function CategoryPage() {
                           }
                         />
                       ) : null}
-                      <span className={row.depth === 1 ? "text-muted-foreground" : "font-medium"}>
+                      <span className={row.depth === 1 ? "text-muted-foreground" : undefined}>
                         {row.item.name}
                       </span>
                       {row.childCount > 0 ? (

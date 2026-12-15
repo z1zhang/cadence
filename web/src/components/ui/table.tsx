@@ -148,7 +148,13 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   return (
     <tbody
       data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0", className)}
+      className={cn(
+        "[&_tr:last-child]:border-0",
+        // The first data column is a label, not a heading: keep its text
+        // weight consistent across every table (headers stay bold).
+        "[&>tr>:first-child]:font-normal [&>tr>:first-child_*]:font-normal",
+        className,
+      )}
       {...props}
     />
   );
