@@ -195,9 +195,9 @@
     "viewEquipment": "查看「{{name}}」下的装备"
   },
   "subscriptionDetail": {
-    "billing": "订阅信息",
+    "billing": "信息",
     "amount": "金额",
-    "details": "备注与链接",
+    "details": "详情",
     "category": "分类",
     "uncategorized": "未分类",
     "startDate": "开始日期",
@@ -237,7 +237,7 @@
     "daysElapsed": "已过 {{elapsed}} / {{total}} 天",
     "daysLeft": "还有 {{days}} 天",
     "overdue": "已过期 {{days}} 天",
-    "payments": "付款记录",
+    "payments": "账单",
     "noPayments": "还没有付款记录",
     "paymentsSummary": "共 {{count}} 笔",
     "netSpent": "净支出",

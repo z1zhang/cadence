@@ -195,9 +195,9 @@
     "viewEquipment": "View equipment in “{{name}}”"
   },
   "subscriptionDetail": {
-    "billing": "Subscription",
+    "billing": "Info",
     "amount": "Amount",
-    "details": "Notes & links",
+    "details": "Details",
     "category": "Category",
     "uncategorized": "Uncategorized",
     "startDate": "Start date",
@@ -237,7 +237,7 @@
     "daysElapsed": "{{elapsed}} of {{total}} days",
     "daysLeft": "{{days}} days left",
     "overdue": "{{days}} days overdue",
-    "payments": "Payments",
+    "payments": "Billing",
     "noPayments": "No payments recorded yet",
     "paymentsSummary": "{{count}} records",
     "netSpent": "net",
