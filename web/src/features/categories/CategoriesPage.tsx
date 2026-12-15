@@ -401,7 +401,7 @@ export function CategoriesPage() {
                             ? `/subscriptions?category=${row.cat.id}`
                             : `/equipment?category=${row.cat.id}`
                         }
-                        className="text-primary underline-offset-4 hover:underline"
+                        className="bg-muted text-foreground hover:bg-accent inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors"
                         title={
                           scope === "subscription"
                             ? t("categories.viewSubscriptions", { name: row.cat.name })
@@ -411,7 +411,9 @@ export function CategoriesPage() {
                         {row.count}
                       </Link>
                     ) : (
-                      <span className="text-muted-foreground">0</span>
+                      <span className="bg-muted/60 text-muted-foreground inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums">
+                        0
+                      </span>
                     )}
                   </TableCell>
                   <TableActionCell corner={i === rows.length - 1 ? "br" : undefined}>
