@@ -408,7 +408,8 @@ function SubscriptionDetailBody({
         {s.description ? <DialogDescription>{s.description}</DialogDescription> : null}
       </DialogHeader>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2 border-b pb-4">
+        <div className="flex flex-wrap items-center gap-2">
         {archived ? (
           <Button
             variant="outline"
@@ -488,9 +489,11 @@ function SubscriptionDetailBody({
             </Button>
           </>
         )}
+        </div>
         <Button
           variant="destructive-outline"
           size="sm"
+          className="ml-auto"
           disabled={remove.isPending}
           onClick={() => setConfirmDelete(true)}
         >
