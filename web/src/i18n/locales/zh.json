@@ -5,8 +5,8 @@
     "cancel": "取消",
     "save": "保存",
     "delete": "删除",
-    "confirmDelete": "删除“{{name}}”？",
-    "confirmArchive": "归档“{{name}}”？",
+    "confirmDelete": "删除\"{{name}}\"?",
+    "confirmArchive": "归档\"{{name}}\"?",
     "notFound": "未找到该订阅",
     "total": "共 {{count}} 条",
     "yes": "是",
@@ -16,7 +16,7 @@
     "refresh": "刷新",
     "collapse": "折叠",
     "statusFilter": "状态筛选",
-    "confirmRemove": "移除“{{name}}”？"
+    "confirmRemove": "移除\"{{name}}\"?"
   },
   "errors": {
     "required": "此项为必填项",
@@ -85,7 +85,7 @@
     "archive": "归档",
     "restore": "恢复",
     "delete": "删除",
-    "deleteHint": "删除后会从所有列表中移除（含「已归档」），无法在界面中恢复",
+    "deleteHint": "删除后会从所有列表中移除（含\"已归档\"），无法在界面中恢复",
     "archivedBadge": "已归档",
     "filterActive": "进行中",
     "filterArchived": "已归档",
@@ -150,7 +150,7 @@
     "saving": "保存中…",
     "save": "保存",
     "void": "作废",
-    "voidConfirm": "作废这笔 {{currency}} {{amount}} 的记录？",
+    "voidConfirm": "作废这笔 {{currency}} {{amount}} 的记录?",
     "voidHint": "作废后不再计入统计；含未作废退款的付款需先作废退款",
     "edit": "编辑",
     "editTitle": "编辑付款信息",
@@ -188,13 +188,13 @@
     "hasChildrenHint": "该分类下有子分类，先把子分类移走，才能挂到别的分类下",
     "childCount": "{{count}} 个子分类",
     "chooseIcon": "选择图标",
-    "viewSubscriptions": "查看「{{name}}」下的订阅",
+    "viewSubscriptions": "查看\"{{name}}\"下的订阅",
     "scope": {
       "subscription": "订阅分类",
       "equipment": "装备分类"
     },
     "items": "装备数",
-    "viewEquipment": "查看「{{name}}」下的装备"
+    "viewEquipment": "查看\"{{name}}\"下的装备"
   },
   "subscriptionDetail": {
     "billing": "信息",
@@ -224,8 +224,8 @@
       "restore": "恢复",
       "delete": "删除"
     },
-    "archiveHint": "归档后将移出默认列表与仪表盘；可在「已归档」中找回",
-    "deleteHint": "删除后会从所有列表中移除（含「已归档」），无法在界面中恢复",
+    "archiveHint": "归档后将移出默认列表与仪表盘；可在\"已归档\"中找回",
+    "deleteHint": "删除后会从所有列表中移除（含\"已归档\"），无法在界面中恢复",
     "trialDaysLeft": "还剩 {{days}} 天",
     "everyN": "每 {{count}} {{unit}}",
     "units": {
@@ -439,7 +439,7 @@
     "edit": "编辑",
     "delete": "删除",
     "deleted": "数据源已删除",
-    "confirmDelete": "删除“{{name}}”？",
+    "confirmDelete": "删除\"{{name}}\"?",
     "deleteHint": "已记录的汇率历史不受影响",
     "empty": "当前没有可用的数据源",
     "memberHint": "只有所有者或管理员可以修改数据源",
@@ -545,7 +545,7 @@
       "desc": "每天在指定时间拉取一次汇率数据源",
       "at": "每天同步时间（UTC）",
       "dailyAt": "每天 {{at}} 执行",
-      "hint": "时间是 UTC；检测频率决定多久检查一次是否到点。点「立即执行」会忽略“今天已同步”的限制，强制拉取一次"
+      "hint": "时间是 UTC；检测频率决定多久检查一次是否到点。点\"立即执行\"会忽略\"今天已同步\"的限制，强制拉取一次"
     },
     "everyMinutes": "每 {{n}} 分钟",
     "everyHours": "每 {{n}} 小时"
@@ -636,7 +636,7 @@
     "filterActive": "活跃中",
     "filterArchived": "已归档",
     "emptyArchived": "没有已归档的装备",
-    "reactivateTitle": "重新启用“{{name}}”？",
+    "reactivateTitle": "重新启用\"{{name}}\"?",
     "reactivateDesc": "重新启用后会回到活跃中；成本按原购入日期继续累计"
   },
   "view": {

@@ -16,7 +16,7 @@
     "refresh": "Refresh",
     "collapse": "Collapse",
     "statusFilter": "Status filter",
-    "confirmRemove": "Remove “{{name}}”?"
+    "confirmRemove": "Remove \"{{name}}\"?"
   },
   "errors": {
     "required": "This field is required",
@@ -85,7 +85,7 @@
     "archive": "Archive",
     "restore": "Restore",
     "delete": "Delete",
-    "deleteHint": "After deletion, the subscription is removed from every list, including “Archived”, and cannot be restored here",
+    "deleteHint": "After deletion, the subscription is removed from every list, including \"Archived\", and cannot be restored here",
     "archivedBadge": "Archived",
     "filterActive": "Active",
     "filterArchived": "Archived",
@@ -188,13 +188,13 @@
     "hasChildrenHint": "This category has sub-categories; move them out before nesting it",
     "childCount": "{{count}} sub-categories",
     "chooseIcon": "Choose icon",
-    "viewSubscriptions": "View subscriptions in “{{name}}”",
+    "viewSubscriptions": "View subscriptions in \"{{name}}\"",
     "scope": {
       "subscription": "Subscription",
       "equipment": "Equipment"
     },
     "items": "Items",
-    "viewEquipment": "View equipment in “{{name}}”"
+    "viewEquipment": "View equipment in \"{{name}}\""
   },
   "subscriptionDetail": {
     "billing": "Info",
@@ -224,8 +224,8 @@
       "restore": "Restore",
       "delete": "Delete"
     },
-    "archiveHint": "After archiving, it leaves the default list and dashboard; find it under “Archived”",
-    "deleteHint": "After deletion, the subscription is removed from every list, including “Archived”, and cannot be restored here",
+    "archiveHint": "After archiving, it leaves the default list and dashboard; find it under \"Archived\"",
+    "deleteHint": "After deletion, the subscription is removed from every list, including \"Archived\", and cannot be restored here",
     "trialDaysLeft": "{{days}} days left",
     "everyN": "every {{count}} {{unit}}",
     "units": {
@@ -439,7 +439,7 @@
     "edit": "Edit",
     "delete": "Delete",
     "deleted": "Data source deleted",
-    "confirmDelete": "Delete “{{name}}”?",
+    "confirmDelete": "Delete \"{{name}}\"?",
     "deleteHint": "Recorded rate history is not affected",
     "empty": "No data sources available",
     "memberHint": "Only owners and admins can change data sources",
@@ -545,7 +545,7 @@
       "desc": "Fetch exchange-rate sources once a day at the chosen time",
       "at": "Daily sync time (UTC)",
       "dailyAt": "daily at {{at}}",
-      "hint": "Time is UTC; the interval is how often the job checks whether it is due. “Run now” ignores the once-a-day rule and syncs immediately"
+      "hint": "Time is UTC; the interval is how often the job checks whether it is due. \"Run now\" ignores the once-a-day rule and syncs immediately"
     },
     "everyMinutes": "every {{n}} min",
     "everyHours": "every {{n}} h"
@@ -640,7 +640,7 @@
     "filterActive": "Active",
     "filterArchived": "Archived",
     "emptyArchived": "No archived equipment",
-    "reactivateTitle": "Reactivate “{{name}}”?",
+    "reactivateTitle": "Reactivate \"{{name}}\"?",
     "reactivateDesc": "After reactivating, the item returns to Active; cost keeps accruing from the purchase date"
   },
   "view": {
