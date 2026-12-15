@@ -42,7 +42,7 @@ function CalendarDropdown({
       >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="max-h-72">
+      <SelectContent className="max-h-72 data-[state=open]:animate-none data-[state=closed]:animate-none">
         {options?.map((option) => (
           <SelectItem key={option.value} value={String(option.value)} disabled={option.disabled}>
             {option.label}
@@ -68,14 +68,16 @@ function Calendar({
       classNames={{
         months: "relative flex flex-col gap-2 sm:flex-row",
         month: "flex flex-col gap-4",
-        nav: "absolute inset-x-3 top-3 flex items-center justify-between",
+        // The nav overlays the caption; keep its empty middle click-through
+        // so it cannot steal clicks from the month/year selects.
+        nav: "pointer-events-none absolute inset-x-3 top-0 flex h-9 items-center justify-between",
         button_previous:
-          "flex size-8 items-center justify-center rounded-md border border-transparent transition-colors hover:bg-accent aria-disabled:opacity-50",
+          "pointer-events-auto flex size-8 items-center justify-center rounded-md border border-transparent transition-colors hover:bg-accent aria-disabled:opacity-50",
         button_next:
-          "flex size-8 items-center justify-center rounded-md border border-transparent transition-colors hover:bg-accent aria-disabled:opacity-50",
+          "pointer-events-auto flex size-8 items-center justify-center rounded-md border border-transparent transition-colors hover:bg-accent aria-disabled:opacity-50",
         month_caption: "flex h-9 w-full items-center justify-center px-9",
         caption_label: "text-sm font-medium",
-        dropdowns: "flex h-9 items-center justify-center gap-1.5 text-sm font-medium",
+        dropdowns: "relative z-10 flex h-9 items-center justify-center gap-1.5 text-sm font-medium",
         months_dropdown: "text-sm",
         years_dropdown: "text-sm",
         month_grid: "w-full border-collapse space-y-1",
