@@ -103,6 +103,55 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	assertTablesExist(t, conn, wantTables)
 }
 
+// TestInitScriptCanBeImportedManually verifies that the single bootstrap SQL
+// can be executed directly (e.g. by 1Panel/psql) and that the application's
+// startup migration then treats the schema as already current.
+func TestInitScriptCanBeImportedManually(t *testing.T) {
+	baseURL := config.Env("DATABASE_URL")
+	if baseURL == "" {
+		t.Skip("CADENCE_DATABASE_URL not set; skipping integration test")
+	}
+	ctx := context.Background()
+
+	maintURL, err := maintenanceURL(baseURL)
+	require.NoError(t, err)
+	maint, err := pgx.Connect(ctx, maintURL)
+	require.NoError(t, err)
+	defer maint.Close(ctx)
+
+	scratchName := fmt.Sprintf("cadence_init_%d", time.Now().UnixNano())
+	_, err = maint.Exec(ctx, "CREATE DATABASE "+scratchName)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = maint.Exec(ctx, "DROP DATABASE IF EXISTS "+scratchName)
+	})
+	scratchURL, err := withDatabase(baseURL, scratchName)
+	require.NoError(t, err)
+
+	initSQL, err := os.ReadFile(migrationRelPath + "/0001_init.up.sql")
+	require.NoError(t, err)
+	conn, err := pgx.Connect(ctx, scratchURL)
+	require.NoError(t, err)
+	defer conn.Close(ctx)
+	_, err = conn.PgConn().Exec(ctx, string(initSQL)).ReadAll()
+	require.NoError(t, err, "apply bootstrap SQL directly")
+
+	source, err := iofs.New(os.DirFS(migrationRelPath), ".")
+	require.NoError(t, err)
+	m, err := migrate.NewWithSourceInstance("iofs", source, scratchURL)
+	require.NoError(t, err)
+	defer m.Close()
+	require.ErrorIs(t, m.Up(), migrate.ErrNoChange, "bootstrap SQL already records version 1")
+
+	version, dirty, err := m.Version()
+	require.NoError(t, err)
+	require.Equal(t, uint(1), version)
+	require.False(t, dirty)
+	assertTablesExist(t, conn, []string{
+		"cadence_dictionary_item", "cadence_equipment", "schema_migrations",
+	})
+}
+
 func assertTablesExist(t *testing.T, conn *pgx.Conn, tables []string) {
 	t.Helper()
 	for _, name := range tables {
