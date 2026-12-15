@@ -292,6 +292,19 @@ export function EquipmentPage() {
         title={t("equipment.title")}
         actions={
           <>
+            <div className="relative w-56">
+              <SearchIcon
+                className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+                aria-hidden
+              />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t("equipment.search")}
+                className="pl-8"
+                aria-label={t("equipment.search")}
+              />
+            </div>
             <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
             <Button size="sm" onClick={() => setCreateOpen(true)}>
               <PlusIcon />
@@ -301,42 +314,27 @@ export function EquipmentPage() {
         }
       />
 
-      <div className="flex items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <SearchIcon
-            className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
-            aria-hidden
-          />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("equipment.search")}
-            className="pl-8"
-            aria-label={t("equipment.search")}
-          />
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <CategoryFilter
-            categories={categories}
-            value={categoryIds}
-            onChange={setCategoryIds}
-            label={t("equipment.category")}
-          />
-          <Select value={sort} onValueChange={setSort}>
-            <SelectTrigger className="w-44" aria-label={t("equipment.sortLabel")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={DEFAULT_SORT}>{t("equipment.sort.purchase_desc")}</SelectItem>
-              {SORTS.filter((s) => s !== "purchase_desc").map((s) => (
-                <SelectItem key={s} value={s}>
-                  {t(`equipment.sort.${s}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <ViewModeToggle value={view} onChange={setView} />
-        </div>
+      <div className="flex items-center justify-end gap-2">
+      <CategoryFilter
+          categories={categories}
+          value={categoryIds}
+          onChange={setCategoryIds}
+          label={t("equipment.category")}
+        />
+        <Select value={sort} onValueChange={setSort}>
+          <SelectTrigger className="w-44" aria-label={t("equipment.sortLabel")}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={DEFAULT_SORT}>{t("equipment.sort.purchase_desc")}</SelectItem>
+            {SORTS.filter((s) => s !== "purchase_desc").map((s) => (
+              <SelectItem key={s} value={s}>
+                {t(`equipment.sort.${s}`)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <ViewModeToggle value={view} onChange={setView} />
       </div>
 
       {/* List or cards, depending on the remembered preference. */}

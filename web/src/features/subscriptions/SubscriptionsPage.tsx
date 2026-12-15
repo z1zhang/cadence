@@ -344,66 +344,57 @@ export function SubscriptionsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => selectTab(value as "subscriptions" | "payments")}
-      >
-        <TabsList>
-          <TabsTrigger value="subscriptions">
-            <CreditCardIcon className="size-4 shrink-0" aria-hidden />
-            {t("nav.subscriptions")}
-          </TabsTrigger>
-          <TabsTrigger value="payments">
-            <ReceiptTextIcon className="size-4 shrink-0" aria-hidden />
-            {t("nav.payments")}
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      {activeTab === "payments" ? (
-        <PaymentsPage />
-      ) : (
-        <>
       <PageHeader
         title={t("subscriptions.title")}
         actions={
-          <>
-            <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
-            {!archived && (
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <PlusIcon />
-                {t("subscriptions.new")}
-              </Button>
-            )}
-          </>
+          activeTab === "subscriptions" ? (
+            <>
+              <div className="relative w-56">
+                <SearchIcon
+                  className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+                  aria-hidden
+                />
+                <Input
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder={t("subscriptions.search")}
+                  className="pl-8"
+                  aria-label={t("subscriptions.search")}
+                />
+              </div>
+              <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
+              {!archived && (
+                <Button size="sm" onClick={() => setCreateOpen(true)}>
+                  <PlusIcon />
+                  {t("subscriptions.new")}
+                </Button>
+              )}
+            </>
+          ) : undefined
         }
       />
 
-      <div className="flex items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <SearchIcon
-            className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
-            aria-hidden
-          />
-          <Input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder={t("subscriptions.search")}
-            className="pl-8"
-            aria-label={t("subscriptions.search")}
-          />
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <CategoryFilter
-            categories={categories}
-            value={categoryIds}
-            onChange={setCategoryIds}
-            label={t("subscriptions.categoryFilter")}
-          />
-          <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => selectTab(value as "subscriptions" | "payments")}
+        >
+          <TabsList>
+            <TabsTrigger value="subscriptions">
+              <CreditCardIcon className="size-4 shrink-0" aria-hidden />
+              {t("nav.subscriptions")}
+            </TabsTrigger>
+            <TabsTrigger value="payments">
+              <ReceiptTextIcon className="size-4 shrink-0" aria-hidden />
+              {t("nav.payments")}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {activeTab === "subscriptions" ? (
+          <div className="ml-auto flex items-center gap-1">
             <Button
               size="sm"
               variant={archived ? "ghost" : "secondary"}
@@ -425,9 +416,22 @@ export function SubscriptionsPage() {
               {t("subscriptions.filterArchived")}
             </Button>
           </div>
-          <ViewModeToggle value={view} onChange={setView} />
-        </div>
+        ) : null}
       </div>
+
+      {activeTab === "payments" ? (
+        <PaymentsPage />
+      ) : (
+        <>
+          <div className="flex items-center justify-end gap-2">
+            <CategoryFilter
+              categories={categories}
+              value={categoryIds}
+              onChange={setCategoryIds}
+              label={t("subscriptions.categoryFilter")}
+            />
+            <ViewModeToggle value={view} onChange={setView} />
+          </div>
 
       {/* List or cards, depending on the remembered preference. */}
       {isPending ? (
