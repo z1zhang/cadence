@@ -396,7 +396,7 @@
     "methodRemoved": "付款方式已删除"
   },
   "pagination": {
-    "range": "{{start}}-{{end}} / 共 {{total}}",
+    "range": "{{start}}-{{end}} / 共 {{total}} 条",
     "size": "每页条数",
     "page": "页",
     "prev": "上一页",
