@@ -26,11 +26,11 @@ CREATE TABLE "cadence_data_source" (
     "enabled" boolean DEFAULT false NOT NULL,
     "config" jsonb DEFAULT '{}'::jsonb NOT NULL,
     "encrypted_secret" text,
+    "last_sync_started_at" timestamp with time zone,
     "last_sync_at" timestamp with time zone,
     "last_success_at" timestamp with time zone,
     "last_sync_status" character varying(16),
     "last_sync_error" text,
-    "last_sync_started_at" timestamp with time zone,
     "sync_failures" integer DEFAULT 0 NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
@@ -39,15 +39,15 @@ CREATE TABLE "cadence_data_source" (
 CREATE TABLE "cadence_dictionary_item" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "workspace_id" uuid NOT NULL,
+    "kind" character varying(32) DEFAULT 'subscription'::character varying NOT NULL,
+    "parent_id" uuid,
     "name" character varying(160) NOT NULL,
     "icon" character varying(100) DEFAULT ''::character varying NOT NULL,
     "color" character varying(20) DEFAULT ''::character varying NOT NULL,
     "sort_order" integer DEFAULT 0 NOT NULL,
     "is_system" boolean DEFAULT false NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "parent_id" uuid,
-    "kind" character varying(32) DEFAULT 'subscription'::character varying NOT NULL
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE "cadence_equipment" (
@@ -55,6 +55,10 @@ CREATE TABLE "cadence_equipment" (
     "workspace_id" uuid NOT NULL,
     "name" character varying(200) NOT NULL,
     "model" character varying(120) DEFAULT ''::character varying NOT NULL,
+    "category_id" uuid,
+    "brand_id" uuid,
+    "purchase_channel_id" uuid,
+    "bundle_id" uuid,
     "image_url" text,
     "serial_number" character varying(120) DEFAULT ''::character varying NOT NULL,
     "purchase_date" timestamp with time zone NOT NULL,
@@ -65,16 +69,12 @@ CREATE TABLE "cadence_equipment" (
     "exchange_rate" numeric(20,10),
     "expected_lifespan_months" integer,
     "warranty_end" timestamp with time zone,
-    "notes" text DEFAULT ''::text NOT NULL,
     "status" character varying(16) DEFAULT 'in_use'::character varying NOT NULL,
     "retired_at" timestamp with time zone,
     "resale_amount" numeric(20,6),
+    "notes" text DEFAULT ''::text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "category_id" uuid,
-    "bundle_id" uuid,
-    "brand_id" uuid,
-    "purchase_channel_id" uuid
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE "cadence_exchange_rate" (
@@ -127,8 +127,8 @@ CREATE TABLE "cadence_notification_log" (
     "rule_offset_days" integer NOT NULL,
     "amount" numeric NOT NULL,
     "currency" character(3) NOT NULL,
-    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "read_at" timestamp with time zone
+    "read_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE "cadence_payment_record" (
@@ -140,15 +140,15 @@ CREATE TABLE "cadence_payment_record" (
     "amount" numeric(20,6) NOT NULL,
     "currency" character(3) NOT NULL,
     "paid_at" timestamp with time zone NOT NULL,
+    "status" character varying(20) DEFAULT 'confirmed'::character varying NOT NULL,
+    "voided_at" timestamp with time zone,
     "transaction_id" character varying(255),
     "billing_period_start" timestamp with time zone,
     "billing_period_end" timestamp with time zone,
-    "status" character varying(20) DEFAULT 'confirmed'::character varying NOT NULL,
-    "notes" text DEFAULT ''::text NOT NULL,
     "base_amount" numeric(20,6),
     "base_currency" character(3),
     "exchange_rate" numeric(30,12),
-    "voided_at" timestamp with time zone,
+    "notes" text DEFAULT ''::text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -166,28 +166,31 @@ CREATE TABLE "cadence_session" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "user_id" uuid NOT NULL,
     "token_hash" character(64) NOT NULL,
-    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "expires_at" timestamp with time zone NOT NULL,
     "revoked_at" timestamp with time zone,
     "last_seen_at" timestamp with time zone,
     "ip" inet,
-    "user_agent" character varying(512)
+    "user_agent" character varying(512),
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE "cadence_subscription" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "workspace_id" uuid NOT NULL,
     "name" character varying(200) NOT NULL,
+    "category_id" uuid,
     "logo_url" character varying(2048),
+    "logo_provider" character varying(64),
+    "logo_slug" character varying(200),
     "website_url" character varying(2048),
     "management_url" character varying(2048),
     "description" text DEFAULT ''::text NOT NULL,
-    "category_id" uuid,
     "amount" numeric(20,6) NOT NULL,
     "currency" character(3) NOT NULL,
     "billing_interval" integer NOT NULL,
     "billing_unit" character varying(10) NOT NULL,
     "start_date" timestamp with time zone NOT NULL,
+    "anchor_date" timestamp with time zone NOT NULL,
     "current_period_start" timestamp with time zone,
     "current_period_end" timestamp with time zone,
     "next_billing_date" timestamp with time zone,
@@ -197,10 +200,7 @@ CREATE TABLE "cadence_subscription" (
     "status" character varying(20) DEFAULT 'active'::character varying NOT NULL,
     "notes" text DEFAULT ''::text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "anchor_date" timestamp with time zone NOT NULL,
-    "logo_provider" character varying(64),
-    "logo_slug" character varying(200)
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE "cadence_tag" (
@@ -214,8 +214,8 @@ CREATE TABLE "cadence_tag" (
 CREATE TABLE "cadence_user" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "email" character varying(320) NOT NULL,
-    "password_hash" text NOT NULL,
     "display_name" character varying(100) DEFAULT ''::character varying NOT NULL,
+    "password_hash" text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -226,9 +226,9 @@ CREATE TABLE "cadence_workspace" (
     "type" character varying(20) DEFAULT 'personal'::character varying NOT NULL,
     "base_currency" character(3) DEFAULT 'USD'::bpchar NOT NULL,
     "timezone" character varying(64) DEFAULT 'UTC'::character varying NOT NULL,
+    "display_converted" boolean DEFAULT false NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "display_converted" boolean DEFAULT false NOT NULL
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE "cadence_workspace_currency" (

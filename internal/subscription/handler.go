@@ -67,13 +67,13 @@ type SubscriptionDTO struct {
 	ID              string  `json:"id"`
 	WorkspaceID     string  `json:"workspace_id"`
 	Name            string  `json:"name"`
+	CategoryID      *string `json:"category_id"`
 	LogoURL         *string `json:"logo_url"`
 	LogoProvider    *string `json:"logo_provider"`
 	LogoSlug        *string `json:"logo_slug"`
 	WebsiteURL      *string `json:"website_url"`
 	ManagementURL   *string `json:"management_url"`
 	Description     string  `json:"description"`
-	CategoryID      *string `json:"category_id"`
 	Amount          string  `json:"amount"`
 	Currency        string  `json:"currency"`
 	BillingInterval int     `json:"billing_interval"`

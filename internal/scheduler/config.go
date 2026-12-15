@@ -11,10 +11,9 @@ import (
 
 // Config is the persisted schedule of one job.
 type Config struct {
-	Name     string    `gorm:"column:name;primaryKey"`
-	Interval int       `gorm:"column:interval_seconds"`
-	DailyAt  *string   `gorm:"column:daily_at"`
-	Updated  time.Time `gorm:"column:updated_at;type:timestamptz"`
+	Name     string  `gorm:"column:name;primaryKey"`
+	Interval int     `gorm:"column:interval_seconds"`
+	DailyAt  *string `gorm:"column:daily_at"`
 
 	// Manual is set for runs triggered by the user (RunNow) rather than the
 	// timer loop, so a job can bypass "already done today" filters.
@@ -22,6 +21,8 @@ type Config struct {
 	// WorkspaceID scopes a manual run to the caller's workspace. The
 	// scheduled runs leave it nil (they cover every workspace).
 	WorkspaceID *uuid.UUID `gorm:"-"`
+
+	Updated time.Time `gorm:"column:updated_at;type:timestamptz"`
 }
 
 // TableName pins the singular table name.

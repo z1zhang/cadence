@@ -43,15 +43,15 @@ type Payment struct {
 	Amount             decimal.Decimal  `gorm:"column:amount;type:numeric(20,6)"`
 	Currency           string           `gorm:"column:currency"`
 	PaidAt             time.Time        `gorm:"column:paid_at;type:timestamptz"`
+	Status             string           `gorm:"column:status"`
+	VoidedAt           *time.Time       `gorm:"column:voided_at;type:timestamptz"`
 	TransactionID      *string          `gorm:"column:transaction_id"`
 	BillingPeriodStart *time.Time       `gorm:"column:billing_period_start;type:timestamptz"`
 	BillingPeriodEnd   *time.Time       `gorm:"column:billing_period_end;type:timestamptz"`
-	Status             string           `gorm:"column:status"`
-	Notes              string           `gorm:"column:notes"`
 	BaseAmount         *decimal.Decimal `gorm:"column:base_amount;type:numeric"`
 	BaseCurrency       *string          `gorm:"column:base_currency"`
 	ExchangeRate       *decimal.Decimal `gorm:"column:exchange_rate;type:numeric"`
-	VoidedAt           *time.Time       `gorm:"column:voided_at;type:timestamptz"`
+	Notes              string           `gorm:"column:notes"`
 	CreatedAt          time.Time        `gorm:"column:created_at;type:timestamptz"`
 	UpdatedAt          time.Time        `gorm:"column:updated_at;type:timestamptz"`
 }

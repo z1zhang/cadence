@@ -260,11 +260,11 @@ func (seedWorkspaceMember) TableName() string { return "cadence_workspace_member
 type seedCategory struct {
 	ID          uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
 	WorkspaceID uuid.UUID `gorm:"column:workspace_id;type:uuid"`
+	Kind        string    `gorm:"column:kind"`
 	Name        string    `gorm:"column:name"`
 	Icon        string    `gorm:"column:icon"`
 	SortOrder   int       `gorm:"column:sort_order"`
 	IsSystem    bool      `gorm:"column:is_system"`
-	Kind        string    `gorm:"column:kind"`
 }
 
 func (seedCategory) TableName() string { return "cadence_dictionary_item" }

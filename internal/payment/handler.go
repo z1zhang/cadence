@@ -59,15 +59,15 @@ type PaymentDTO struct {
 	Amount             string  `json:"amount"`
 	Currency           string  `json:"currency"`
 	PaidAt             string  `json:"paid_at"`
+	Status             string  `json:"status"`
+	VoidedAt           *string `json:"voided_at,omitempty"`
 	TransactionID      *string `json:"transaction_id"`
 	BillingPeriodStart *string `json:"billing_period_start"`
 	BillingPeriodEnd   *string `json:"billing_period_end"`
-	Status             string  `json:"status"`
-	Notes              string  `json:"notes"`
 	BaseAmount         *string `json:"base_amount"`
 	BaseCurrency       *string `json:"base_currency"`
 	ExchangeRate       *string `json:"exchange_rate"`
-	VoidedAt           *string `json:"voided_at,omitempty"`
+	Notes              string  `json:"notes"`
 	CreatedAt          string  `json:"created_at"`
 	UpdatedAt          string  `json:"updated_at"`
 }

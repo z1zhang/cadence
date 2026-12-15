@@ -51,15 +51,11 @@ type Equipment struct {
 	ID                     uuid.UUID        `gorm:"column:id;type:uuid;primaryKey"`
 	WorkspaceID            uuid.UUID        `gorm:"column:workspace_id;type:uuid"`
 	Name                   string           `gorm:"column:name"`
-	CategoryID             *uuid.UUID       `gorm:"column:category_id;type:uuid"`
-	Category               *dictionary.Item `gorm:"foreignKey:CategoryID;references:ID"`
-	BrandID                *uuid.UUID       `gorm:"column:brand_id;type:uuid"`
-	Brand                  *dictionary.Item `gorm:"foreignKey:BrandID;references:ID"`
-	PurchaseChannelID      *uuid.UUID       `gorm:"column:purchase_channel_id;type:uuid"`
-	PurchaseChannel        *dictionary.Item `gorm:"foreignKey:PurchaseChannelID;references:ID"`
-	BundleID               *uuid.UUID       `gorm:"column:bundle_id;type:uuid"`
-	Bundle                 *dictionary.Item `gorm:"foreignKey:BundleID;references:ID"`
 	Model                  string           `gorm:"column:model"`
+	CategoryID             *uuid.UUID       `gorm:"column:category_id;type:uuid"`
+	BrandID                *uuid.UUID       `gorm:"column:brand_id;type:uuid"`
+	PurchaseChannelID      *uuid.UUID       `gorm:"column:purchase_channel_id;type:uuid"`
+	BundleID               *uuid.UUID       `gorm:"column:bundle_id;type:uuid"`
 	ImageURL               *string          `gorm:"column:image_url"`
 	SerialNumber           string           `gorm:"column:serial_number"`
 	PurchaseDate           time.Time        `gorm:"column:purchase_date;type:timestamptz"`
@@ -70,12 +66,18 @@ type Equipment struct {
 	ExchangeRate           *decimal.Decimal `gorm:"column:exchange_rate;type:numeric(20,10)"`
 	ExpectedLifespanMonths *int             `gorm:"column:expected_lifespan_months"`
 	WarrantyEnd            *time.Time       `gorm:"column:warranty_end;type:timestamptz"`
-	Notes                  string           `gorm:"column:notes"`
 	Status                 string           `gorm:"column:status"`
 	RetiredAt              *time.Time       `gorm:"column:retired_at;type:timestamptz"`
 	ResaleAmount           *decimal.Decimal `gorm:"column:resale_amount;type:numeric(20,6)"`
-	CreatedAt              time.Time        `gorm:"column:created_at;type:timestamptz"`
-	UpdatedAt              time.Time        `gorm:"column:updated_at;type:timestamptz"`
+	Notes                  string           `gorm:"column:notes"`
+
+	Category        *dictionary.Item `gorm:"foreignKey:CategoryID;references:ID"`
+	Brand           *dictionary.Item `gorm:"foreignKey:BrandID;references:ID"`
+	PurchaseChannel *dictionary.Item `gorm:"foreignKey:PurchaseChannelID;references:ID"`
+	Bundle          *dictionary.Item `gorm:"foreignKey:BundleID;references:ID"`
+
+	CreatedAt time.Time `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt time.Time `gorm:"column:updated_at;type:timestamptz"`
 }
 
 // TableName pins the (prefixed) table name.

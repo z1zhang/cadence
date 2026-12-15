@@ -44,13 +44,13 @@ type Subscription struct {
 	ID                 uuid.UUID       `gorm:"column:id;type:uuid;primaryKey"`
 	WorkspaceID        uuid.UUID       `gorm:"column:workspace_id;type:uuid"`
 	Name               string          `gorm:"column:name"`
+	CategoryID         *uuid.UUID      `gorm:"column:category_id;type:uuid"`
 	LogoURL            *string         `gorm:"column:logo_url"`
 	LogoProvider       *string         `gorm:"column:logo_provider"`
 	LogoSlug           *string         `gorm:"column:logo_slug"`
 	WebsiteURL         *string         `gorm:"column:website_url"`
 	ManagementURL      *string         `gorm:"column:management_url"`
 	Description        string          `gorm:"column:description"`
-	CategoryID         *uuid.UUID      `gorm:"column:category_id;type:uuid"`
 	Amount             decimal.Decimal `gorm:"column:amount;type:numeric(20,6)"`
 	Currency           string          `gorm:"column:currency"`
 	BillingInterval    int             `gorm:"column:billing_interval"`

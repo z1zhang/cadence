@@ -60,12 +60,13 @@ type EquipmentDTO struct {
 	ID                     string   `json:"id"`
 	WorkspaceID            string   `json:"workspace_id"`
 	Name                   string   `json:"name"`
+	Model                  string   `json:"model"`
 	CategoryID             *string  `json:"category_id"`
 	CategoryName           string   `json:"category_name"`
+	Brand                  string   `json:"brand"`
+	Vendor                 string   `json:"vendor"`
 	BundleID               *string  `json:"bundle_id"`
 	BundleName             string   `json:"bundle_name"`
-	Brand                  string   `json:"brand"`
-	Model                  string   `json:"model"`
 	ImageURL               *string  `json:"image_url"`
 	SerialNumber           string   `json:"serial_number"`
 	PurchaseDate           string   `json:"purchase_date"`
@@ -75,14 +76,11 @@ type EquipmentDTO struct {
 	BaseCurrency           *string  `json:"base_currency"`
 	ExpectedLifespanMonths *int     `json:"expected_lifespan_months"`
 	WarrantyEnd            *string  `json:"warranty_end"`
-	Vendor                 string   `json:"vendor"`
-	Notes                  string   `json:"notes"`
 	Status                 string   `json:"status"`
 	RetiredAt              *string  `json:"retired_at"`
 	ResaleAmount           *string  `json:"resale_amount"`
+	Notes                  string   `json:"notes"`
 	Tags                   []string `json:"tags"`
-	CreatedAt              string   `json:"created_at"`
-	UpdatedAt              string   `json:"updated_at"`
 
 	// Derived (never stored): the reason this page exists.
 	DaysHeld      int     `json:"days_held"`
@@ -90,6 +88,9 @@ type EquipmentDTO struct {
 	DailyCost     string  `json:"daily_cost"`
 	MonthlyCost   string  `json:"monthly_cost"`
 	ResidualValue *string `json:"residual_value"`
+
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 // SummaryDTO is the aggregate shown above the list.

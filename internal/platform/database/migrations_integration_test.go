@@ -81,6 +81,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	}
 	assertTablesExist(t, conn, wantTables)
 	assertTablesMissing(t, conn, []string{"cadence_equipment_tag", "cadence_subscription_tag"})
+	assertTimestampsLast(t, conn)
 
 	// 5. Assert the key v1.1 constraints are really in the database —
 	// not just in our SQL text.
@@ -151,6 +152,52 @@ func TestInitScriptCanBeImportedManually(t *testing.T) {
 	assertTablesExist(t, conn, []string{
 		"cadence_dictionary_item", "cadence_equipment", "cadence_tag", "schema_migrations",
 	})
+	assertTimestampsLast(t, conn)
+}
+
+func assertTimestampsLast(t *testing.T, conn *pgx.Conn) {
+	t.Helper()
+	rows, err := conn.Query(context.Background(), `
+		SELECT c.relname, a.attname
+		FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		JOIN pg_attribute a ON a.attrelid = c.oid
+		WHERE n.nspname = 'public' AND c.relkind = 'r'
+		  AND c.relname <> 'schema_migrations'
+		  AND a.attnum > 0 AND NOT a.attisdropped
+		ORDER BY c.relname, a.attnum`)
+	require.NoError(t, err)
+	defer rows.Close()
+
+	columns := map[string][]string{}
+	for rows.Next() {
+		var table, column string
+		require.NoError(t, rows.Scan(&table, &column))
+		columns[table] = append(columns[table], column)
+	}
+	require.NoError(t, rows.Err())
+
+	for table, cols := range columns {
+		hasCreated := false
+		hasUpdated := false
+		for _, column := range cols {
+			if column == "created_at" {
+				hasCreated = true
+			}
+			if column == "updated_at" {
+				hasUpdated = true
+			}
+		}
+		switch {
+		case hasCreated && hasUpdated:
+			require.GreaterOrEqual(t, len(cols), 2, "table %q", table)
+			require.Equal(t, []string{"created_at", "updated_at"}, cols[len(cols)-2:], "table %q", table)
+		case hasCreated:
+			require.Equal(t, "created_at", cols[len(cols)-1], "table %q", table)
+		case hasUpdated:
+			require.Equal(t, "updated_at", cols[len(cols)-1], "table %q", table)
+		}
+	}
 }
 
 func assertTablesExist(t *testing.T, conn *pgx.Conn, tables []string) {

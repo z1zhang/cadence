@@ -31,24 +31,22 @@ var ErrNotConfigured = pkgerrors.New(
 
 // Source is one configured data source.
 type Source struct {
-	ID              uuid.UUID      `gorm:"column:id;type:uuid;primaryKey"`
-	WorkspaceID     uuid.UUID      `gorm:"column:workspace_id;type:uuid"`
-	Kind            string         `gorm:"column:kind"`
-	Driver          string         `gorm:"column:driver"`
-	Name            string         `gorm:"column:name"`
-	Enabled         bool           `gorm:"column:enabled"`
-	Config          datatypes.JSON `gorm:"column:config;type:jsonb"`
-	EncryptedSecret *string        `gorm:"column:encrypted_secret"`
-
-	LastSyncAt        *time.Time `gorm:"column:last_sync_at;type:timestamptz"`
-	LastSuccessAt     *time.Time `gorm:"column:last_success_at;type:timestamptz"`
-	LastSyncStatus    *string    `gorm:"column:last_sync_status"`
-	LastSyncError     *string    `gorm:"column:last_sync_error"`
-	LastSyncStartedAt *time.Time `gorm:"column:last_sync_started_at;type:timestamptz"`
-	SyncFailures      int        `gorm:"column:sync_failures"`
-
-	CreatedAt time.Time `gorm:"column:created_at;type:timestamptz"`
-	UpdatedAt time.Time `gorm:"column:updated_at;type:timestamptz"`
+	ID                uuid.UUID      `gorm:"column:id;type:uuid;primaryKey"`
+	WorkspaceID       uuid.UUID      `gorm:"column:workspace_id;type:uuid"`
+	Kind              string         `gorm:"column:kind"`
+	Driver            string         `gorm:"column:driver"`
+	Name              string         `gorm:"column:name"`
+	Enabled           bool           `gorm:"column:enabled"`
+	Config            datatypes.JSON `gorm:"column:config;type:jsonb"`
+	EncryptedSecret   *string        `gorm:"column:encrypted_secret"`
+	LastSyncStartedAt *time.Time     `gorm:"column:last_sync_started_at;type:timestamptz"`
+	LastSyncAt        *time.Time     `gorm:"column:last_sync_at;type:timestamptz"`
+	LastSuccessAt     *time.Time     `gorm:"column:last_success_at;type:timestamptz"`
+	LastSyncStatus    *string        `gorm:"column:last_sync_status"`
+	LastSyncError     *string        `gorm:"column:last_sync_error"`
+	SyncFailures      int            `gorm:"column:sync_failures"`
+	CreatedAt         time.Time      `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt         time.Time      `gorm:"column:updated_at;type:timestamptz"`
 }
 
 // TableName pins the singular table name.
@@ -106,11 +104,11 @@ type SourceDTO struct {
 	Enabled           bool           `json:"enabled"`
 	Config            map[string]any `json:"config"`
 	HasSecret         bool           `json:"has_secret"`
+	LastSyncStartedAt *string        `json:"last_sync_started_at"`
 	LastSyncAt        *string        `json:"last_sync_at"`
 	LastSuccessAt     *string        `json:"last_success_at"`
 	LastSyncStatus    *string        `json:"last_sync_status"`
 	LastSyncError     *string        `json:"last_sync_error"`
-	LastSyncStartedAt *string        `json:"last_sync_started_at"`
 	SyncFailures      int            `json:"sync_failures"`
 	CreatedAt         string         `json:"created_at"`
 	UpdatedAt         string         `json:"updated_at"`

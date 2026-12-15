@@ -33,8 +33,8 @@ type Notification struct {
 	RuleOffsetDays   int
 	Amount           decimal.Decimal
 	Currency         string
-	CreatedAt        time.Time
 	ReadAt           *time.Time
+	CreatedAt        time.Time
 }
 
 // Rule is a per-workspace lead-days reminder rule.
@@ -57,8 +57,8 @@ type notificationRow struct {
 	RuleOffsetDays   int             `gorm:"column:rule_offset_days"`
 	Amount           decimal.Decimal `gorm:"column:amount"`
 	Currency         string          `gorm:"column:currency"`
-	CreatedAt        time.Time       `gorm:"column:created_at"`
 	ReadAt           *time.Time      `gorm:"column:read_at"`
+	CreatedAt        time.Time       `gorm:"column:created_at"`
 }
 
 // reminderRule is the reminder_rule row.
@@ -282,8 +282,8 @@ type NotificationDTO struct {
 	RuleOffsetDays   int     `json:"rule_offset_days"`
 	Amount           string  `json:"amount"`
 	Currency         string  `json:"currency"`
-	CreatedAt        string  `json:"created_at"`
 	ReadAt           *string `json:"read_at"`
+	CreatedAt        string  `json:"created_at"`
 }
 
 func toDTO(n Notification) NotificationDTO {

@@ -69,11 +69,11 @@ type Item struct {
 	Color       string     `gorm:"column:color"`
 	SortOrder   int        `gorm:"column:sort_order"`
 	IsSystem    bool       `gorm:"column:is_system"`
-	CreatedAt   time.Time  `gorm:"column:created_at;type:timestamptz"`
-	UpdatedAt   time.Time  `gorm:"column:updated_at;type:timestamptz"`
 
 	// ItemCount is a read-only aggregate filled by List/Get.
-	ItemCount int64 `gorm:"column:item_count;->"`
+	ItemCount int64     `gorm:"column:item_count;->"`
+	CreatedAt time.Time `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt time.Time `gorm:"column:updated_at;type:timestamptz"`
 }
 
 // TableName pins the singular, prefixed table name.
@@ -613,9 +613,9 @@ type ItemDTO struct {
 	Color       string  `json:"color"`
 	SortOrder   int     `json:"sort_order"`
 	IsSystem    bool    `json:"is_system"`
+	ItemCount   int64   `json:"item_count"`
 	CreatedAt   string  `json:"created_at"`
 	UpdatedAt   string  `json:"updated_at"`
-	ItemCount   int64   `json:"item_count"`
 }
 
 func toDTO(item Item) ItemDTO {
@@ -662,9 +662,9 @@ type CategoryDTO struct {
 	SortOrder   int     `json:"sort_order"`
 	Scope       string  `json:"scope"`
 	IsSystem    bool    `json:"is_system"`
+	ItemCount   int64   `json:"item_count"`
 	CreatedAt   string  `json:"created_at"`
 	UpdatedAt   string  `json:"updated_at"`
-	ItemCount   int64   `json:"item_count"`
 }
 
 type categoryInput struct {
