@@ -616,10 +616,8 @@ function EquipmentDetail({
               {/* Notes keep their own full-width line and line breaks. */}
               {item.notes ? (
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
-                    {t("equipment.notes")}
-                  </span>
-                  <p className="whitespace-pre-wrap break-words">{item.notes}</p>
+                  <span className="text-muted-foreground text-sm">{t("equipment.notes")}</span>
+                  <p className="whitespace-pre-wrap break-words text-sm">{item.notes}</p>
                 </div>
               ) : null}
             </CardContent>
