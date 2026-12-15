@@ -623,7 +623,6 @@ export function PaymentsPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={t("payments.title")}
-        description={total > 0 ? t("common.total", { count: total }) : undefined}
         actions={
           <>
             <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
