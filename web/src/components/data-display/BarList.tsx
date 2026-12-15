@@ -8,6 +8,7 @@ export type BarListItem = {
   name: string;
   value: number;
   display: ReactNode;
+  description?: ReactNode;
   color?: string;
   icon?: ReactNode;
   href?: string;
@@ -46,6 +47,11 @@ export function BarList({
                 {item.display}
               </span>
             </div>
+            {item.description ? (
+              <div className="text-muted-foreground text-xs leading-snug">
+                {item.description}
+              </div>
+            ) : null}
             <div className="bg-muted h-2 w-full overflow-hidden rounded-full">
               <div
                 className="h-full rounded-full transition-[width]"

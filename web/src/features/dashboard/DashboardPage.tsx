@@ -62,6 +62,7 @@ type LegendEntry = {
   name: string;
   color: string;
   amount: string;
+  description?: ReactNode;
   icon?: ReactNode;
   href?: string;
 };
@@ -305,9 +306,11 @@ export function DashboardPage() {
     .filter((row) => Number(row.total) > 0)
     .sort((a, b) => Number(b.total) - Number(a.total));
   const topCategories = positiveCategories.slice(0, 5);
-  const otherCategoryTotal = positiveCategories
-    .slice(5)
-    .reduce((sum, row) => sum + Number(row.total), 0);
+  const otherCategories = positiveCategories.slice(5);
+  const otherCategoryTotal = otherCategories.reduce(
+    (sum, row) => sum + Number(row.total),
+    0,
+  );
 
   const categoryCenter = (
     <span className="flex flex-col items-center">
@@ -347,11 +350,18 @@ export function DashboardPage() {
     href: row.id ? `/subscriptions?category=${row.id}` : undefined,
   }));
   if (otherCategoryTotal > 0) {
+    const names = otherCategories
+      .map(
+        (row) =>
+          `${categoryLabel(row)} (${baseCurrency} ${row.total})`,
+      )
+      .join(" · ");
     categoryLegend.push({
       key: "other",
       name: t("dashboard.other"),
       color: "var(--muted-foreground)",
       amount: otherCategoryTotal.toFixed(minorUnits(baseCurrency)),
+      description: t("dashboard.otherIncludes", { names }),
     });
   }
 
@@ -421,15 +431,18 @@ export function DashboardPage() {
       icon: <CategoryIcon name={group.icon} className="text-muted-foreground size-3.5" />,
       href: group.href,
     }));
-  const otherEquipmentCount = sortedEquipmentCategories
-    .slice(8)
-    .reduce((sum, group) => sum + group.count, 0);
+  const otherEquipmentGroups = sortedEquipmentCategories.slice(8);
+  const otherEquipmentCount = otherEquipmentGroups.reduce((sum, group) => sum + group.count, 0);
   if (otherEquipmentCount > 0) {
+    const names = otherEquipmentGroups
+      .map((group) => `${group.name} (${t("dashboard.itemCount", { count: group.count })})`)
+      .join(" · ");
     equipmentCategoryItems.push({
       key: "__other__",
       name: t("dashboard.other"),
       value: otherEquipmentCount,
       display: t("dashboard.itemCount", { count: otherEquipmentCount }),
+      description: t("dashboard.otherIncludes", { names }),
     });
   }
 
@@ -635,10 +648,8 @@ export function DashboardPage() {
                 <DonutChart data={categorySlices} center={categoryCenter} height={220} />
                 <div className="flex flex-col gap-2">
                   {categoryLegend.map((entry) => (
-                    <div
-                      key={entry.key}
-                      className="flex items-center justify-between gap-3"
-                    >
+                    <div key={entry.key} className="flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-3">
                       {entry.href ? (
                         <Link
                           to={entry.href}
@@ -671,6 +682,12 @@ export function DashboardPage() {
                         currency={baseCurrency}
                         className="text-muted-foreground shrink-0 text-sm tabular-nums"
                       />
+                      </div>
+                      {entry.description ? (
+                        <div className="text-muted-foreground text-xs leading-snug">
+                          {entry.description}
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                 </div>

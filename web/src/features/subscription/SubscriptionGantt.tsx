@@ -47,6 +47,7 @@ type GanttBar = {
   billed: boolean;
   current: boolean;
   billCount?: number;
+  notes?: string[];
 };
 
 type VisibleBar = {
@@ -67,6 +68,7 @@ type BilledPeriod = {
   start: Date;
   end: Date;
   count: number;
+  notes: string[];
 };
 
 function periodKey(start: Date, end: Date): string {
@@ -154,6 +156,7 @@ function barsForSubscription(
       billed: true,
       current: false,
       billCount: period.count,
+      notes: period.notes,
     });
   }
   if (subscription.permanent) return sortedBars(bars);
@@ -263,11 +266,20 @@ export function SubscriptionGantt({
         result.set(payment.subscription_id, periods);
       }
       const key = periodKey(start, end);
+      const note = payment.notes?.trim();
       const existing = periods.get(key);
       if (existing) {
         existing.count += 1;
+        if (note && !existing.notes.includes(note)) {
+          existing.notes.push(note);
+        }
       } else {
-        periods.set(key, { start, end, count: 1 });
+        periods.set(key, {
+          start,
+          end,
+          count: 1,
+          notes: note ? [note] : [],
+        });
       }
     }
     return result;
@@ -435,25 +447,6 @@ export function SubscriptionGantt({
         </div>
       </div>
 
-      {compact && subscriptions.some((subscription) => subscription.notes?.trim()) ? (
-        <div className="flex flex-col gap-1">
-          {subscriptions.map((subscription) => {
-            const notes = subscription.notes?.trim();
-            if (!notes) return null;
-            return (
-              <div key={subscription.id} className="flex items-start gap-1.5 text-xs">
-                <span className="text-muted-foreground shrink-0">
-                  {t("subscriptionDetail.notes")}
-                </span>
-                <span className="text-muted-foreground line-clamp-2 min-w-0 whitespace-pre-wrap">
-                  {notes}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-
       <div ref={scrollRef} className="overflow-x-auto rounded-lg border">
         <div className="min-w-max">
           <div className="bg-muted flex border-b">
@@ -589,11 +582,6 @@ export function SubscriptionGantt({
                       <span aria-hidden>·</span>
                         <span className="truncate">{cycleLabel}</span>
                       </span>
-                      {subscription.notes?.trim() ? (
-                        <span className="text-muted-foreground truncate text-[11px]">
-                          {subscription.notes.trim()}
-                        </span>
-                      ) : null}
                     </span>
                   </button>
                 ) : null}
@@ -716,6 +704,21 @@ export function SubscriptionGantt({
                                 {t("subscriptionDetail.paymentsSummary", {
                                   count: bar.billCount,
                                 })}
+                              </span>
+                            ) : null}
+                            {bar.notes && bar.notes.length > 0 ? (
+                              <span className="flex flex-col gap-0.5 border-t pt-1">
+                                <span className="text-muted-foreground">
+                                  {t("payments.notes")}
+                                </span>
+                                {bar.notes.map((note, noteIndex) => (
+                                  <span
+                                    key={`${noteIndex}-${note}`}
+                                    className="text-muted-foreground whitespace-pre-wrap"
+                                  >
+                                    {note}
+                                  </span>
+                                ))}
                               </span>
                             ) : null}
                           </div>

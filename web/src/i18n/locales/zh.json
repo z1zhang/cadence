@@ -441,6 +441,7 @@
     "lifespanEmpty": "没有设置预计寿命的活跃装备",
     "lifespanCaption": "{{count}} 件有预计寿命",
     "other": "其他",
+    "otherIncludes": "包含：{{names}}",
     "itemCount": "{{count}} 件",
     "equipmentTotal": "装备总数",
     "equipmentActive": "活跃中",

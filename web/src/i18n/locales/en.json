@@ -441,6 +441,7 @@
     "lifespanEmpty": "No active items with an expected lifespan",
     "lifespanCaption": "{{count}} items with a lifespan",
     "other": "Other",
+    "otherIncludes": "Includes: {{names}}",
     "itemCount": "{{count}} items",
     "equipmentTotal": "Items",
     "equipmentActive": "Active",
