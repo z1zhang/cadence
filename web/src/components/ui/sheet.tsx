@@ -93,8 +93,16 @@ function SheetContent({
       />
       <SheetPrimitive.Content
         ref={contentRef}
+        tabIndex={-1}
+        onOpenAutoFocus={(event) => {
+          // Radix focuses the first focusable control by default. Prefer the
+          // dialog container so opening a drawer does not visibly select a
+          // random action button (and Tab still reaches the first control).
+          event.preventDefault();
+          contentRef.current?.focus({ preventScroll: true });
+        }}
         className={cn(
-          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-500 fixed inset-y-0 z-50 flex h-full w-64 shadow-lg transition ease-in-out",
+          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-500 fixed inset-y-0 z-50 flex h-full w-64 shadow-lg transition ease-in-out focus:outline-none",
           side === "left" &&
             "left-0 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
           side === "right" &&

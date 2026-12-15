@@ -19,6 +19,7 @@ import { MinusIcon, PlusIcon } from "lucide-react";
 
 import type { Subscription } from "@/lib/api-client";
 import { fetchAllPayments } from "@/lib/payments";
+import { useDictionary } from "@/hooks/use-dictionary";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { MoneyDisplay } from "@/components/data-display/money";
 import { SubscriptionStatusBadge } from "@/components/data-display/StatusBadge";
@@ -229,8 +230,18 @@ export function SubscriptionGantt({
   compact?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const { data: dictionary = [] } = useDictionary();
   const [monthWidth, setMonthWidth] = useState(MONTH_WIDTH);
   const labelWidth = compact ? 0 : LABEL_WIDTH;
+  const categoryIconById = useMemo(
+    () =>
+      new Map(
+        dictionary
+          .filter((item) => item.kind === "subscription_category")
+          .map((item) => [item.id, item.icon]),
+      ),
+    [dictionary],
+  );
   const { data: paymentData } = useQuery({
     queryKey: ["payments", "gantt", "all"],
     enabled: subscriptions.length > 0,
@@ -424,6 +435,25 @@ export function SubscriptionGantt({
         </div>
       </div>
 
+      {compact && subscriptions.some((subscription) => subscription.notes?.trim()) ? (
+        <div className="flex flex-col gap-1">
+          {subscriptions.map((subscription) => {
+            const notes = subscription.notes?.trim();
+            if (!notes) return null;
+            return (
+              <div key={subscription.id} className="flex items-start gap-1.5 text-xs">
+                <span className="text-muted-foreground shrink-0">
+                  {t("subscriptionDetail.notes")}
+                </span>
+                <span className="text-muted-foreground line-clamp-2 min-w-0 whitespace-pre-wrap">
+                  {notes}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
       <div ref={scrollRef} className="overflow-x-auto rounded-lg border">
         <div className="min-w-max">
           <div className="bg-muted flex border-b">
@@ -544,7 +574,11 @@ export function SubscriptionGantt({
                   className="bg-background hover:bg-muted sticky left-0 z-30 flex shrink-0 items-center gap-2 border-r px-3 text-left transition-colors"
                   style={{ width: LABEL_WIDTH, height: rowHeight }}
                 >
-                  <EntityIcon src={subscription.logo_url} className="size-7 shrink-0" />
+                  <EntityIcon
+                    src={subscription.logo_url}
+                    categoryIcon={categoryIconById.get(subscription.category_id ?? "")}
+                    className="size-7 shrink-0"
+                  />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate text-sm font-medium">{subscription.name}</span>
@@ -553,9 +587,14 @@ export function SubscriptionGantt({
                     <span className="text-muted-foreground flex items-center gap-1 text-xs">
                       <MoneyDisplay amount={subscription.amount} currency={subscription.currency} />
                       <span aria-hidden>·</span>
-                      <span className="truncate">{cycleLabel}</span>
+                        <span className="truncate">{cycleLabel}</span>
+                      </span>
+                      {subscription.notes?.trim() ? (
+                        <span className="text-muted-foreground truncate text-[11px]">
+                          {subscription.notes.trim()}
+                        </span>
+                      ) : null}
                     </span>
-                  </span>
                   </button>
                 ) : null}
 
