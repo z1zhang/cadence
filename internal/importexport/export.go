@@ -100,10 +100,14 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range categories {
 		c := categories[i]
-		data.Categories = append(data.Categories, map[string]any{
-			"id": c.ID.String(), "name": c.Name, "icon": c.Icon, "color": c.Color,
-			"sort_order": c.SortOrder, "is_system": c.IsSystem,
-		})
+		row := map[string]any{
+			"id": c.ID.String(), "name": c.Name, "scope": c.Scope, "icon": c.Icon,
+			"color": c.Color, "sort_order": c.SortOrder, "is_system": c.IsSystem,
+		}
+		if c.ParentID != nil {
+			row["parent_id"] = c.ParentID.String()
+		}
+		data.Categories = append(data.Categories, row)
 	}
 	for i := range subs {
 		s := subs[i]

@@ -146,8 +146,8 @@ func TestRegisterCreatesUserWorkspaceAndDefaults(t *testing.T) {
 	var nCat int
 	require.NoError(t, pool.QueryRow(t.Context(),
 		`SELECT count(*) FROM cadence_category WHERE workspace_id = $1`, wsID).Scan(&nCat))
-	// 9 subscription categories + 7 equipment categories share the table.
-	require.Equal(t, 16, nCat, "default categories (plan §4.5)")
+	// 9 subscription categories + 9 equipment categories share the table.
+	require.Equal(t, 18, nCat, "default categories (plan §4.5)")
 }
 
 func TestRegisterDuplicateEmail(t *testing.T) {

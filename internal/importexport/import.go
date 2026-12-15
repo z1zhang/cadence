@@ -45,11 +45,13 @@ type importWorkspace struct {
 }
 
 type importCategory struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Icon      string `json:"icon"`
-	Color     string `json:"color"`
-	SortOrder int    `json:"sort_order"`
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Scope     string  `json:"scope"`
+	ParentRef *string `json:"parent_id"`
+	Icon      string  `json:"icon"`
+	Color     string  `json:"color"`
+	SortOrder int     `json:"sort_order"`
 }
 
 type importSub struct {
@@ -116,6 +118,14 @@ func parseImport(raw []byte) (importPayload, error) {
 		if name := strings.TrimSpace(p.Categories[i].Name); name == "" || len(name) > 100 {
 			return importPayload{}, webutil.Field("categories",
 				fmt.Sprintf("categories[%d].name must be 1-100 characters", i))
+		}
+		if p.Categories[i].Scope == "" {
+			// Older exports predate scopes; they only had subscriptions.
+			p.Categories[i].Scope = category.ScopeSubscription
+		}
+		if !category.ValidScope(p.Categories[i].Scope) {
+			return importPayload{}, webutil.Field("categories",
+				fmt.Sprintf("categories[%d].scope must be subscription or equipment", i))
 		}
 	}
 	for i := range p.Subscriptions {
@@ -186,46 +196,88 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 		// Reference data matches BY NAME: re-imports and imports into a
 		// workspace that already has the (seeded) defaults reuse rows
 		// instead of duplicating them.
+		// Categories match by (scope, name): the two scopes share default
+		// names ("Other"), so a name alone is ambiguous.
 		exportCatName := map[string]string{} // export id -> name
-		catIDByName := map[string]uuid.UUID{}
+		exportCatScope := map[string]string{}
+		catKey := func(scope, name string) string { return scope + "\x00" + name }
+		catIDByKey := map[string]uuid.UUID{}
+		createdKey := map[string]bool{}
+		type parentLink struct {
+			scope    string
+			childKey string
+			parentID string
+		}
+		var parentLinks []parentLink
 		for i := range p.Categories {
 			c := p.Categories[i]
 			name := strings.TrimSpace(c.Name)
+			scope := c.Scope
 			exportCatName[c.ID] = name
+			exportCatScope[c.ID] = scope
+			key := catKey(scope, name)
 
 			var existing category.Category
-			findErr := tx.Where("workspace_id = ? AND name = ?", wsID, name).First(&existing).Error
+			findErr := tx.Where("workspace_id = ? AND name = ? AND scope = ?", wsID, name, scope).
+				First(&existing).Error
 			if findErr == nil {
-				catIDByName[name] = existing.ID
+				catIDByKey[key] = existing.ID
 				counts.CategoriesMatched++
-				continue
-			}
-			if findErr != gorm.ErrRecordNotFound {
+			} else if findErr != gorm.ErrRecordNotFound {
 				return fmt.Errorf("matching category %q: %w", c.Name, findErr)
+			} else {
+				row := category.Category{
+					ID:          uuid.New(),
+					WorkspaceID: wsID,
+					Name:        name,
+					Scope:       scope,
+					Icon:        c.Icon,
+					Color:       c.Color,
+					SortOrder:   c.SortOrder,
+				}
+				if err := tx.Create(&row).Error; err != nil {
+					return fmt.Errorf("creating category %q: %w", c.Name, err)
+				}
+				catIDByKey[key] = row.ID
+				createdKey[key] = true
+				counts.CategoriesNew++
 			}
-
-			row := category.Category{
-				ID:          uuid.New(),
-				WorkspaceID: wsID,
-				Name:        name,
-				Icon:        c.Icon,
-				Color:       c.Color,
-				SortOrder:   c.SortOrder,
+			if c.ParentRef != nil && strings.TrimSpace(*c.ParentRef) != "" {
+				parentLinks = append(parentLinks, parentLink{
+					scope: scope, childKey: key, parentID: strings.TrimSpace(*c.ParentRef),
+				})
 			}
-			if err := tx.Create(&row).Error; err != nil {
-				return fmt.Errorf("creating category %q: %w", c.Name, err)
-			}
-			catIDByName[name] = row.ID
-			counts.CategoriesNew++
 		}
 
-		// name -> new ID for FK resolution.
+		// Resolve parent references after all categories exist; a parent must
+		// live in the same scope and be top level (one level of nesting).
+		for _, link := range parentLinks {
+			if !createdKey[link.childKey] {
+				continue
+			}
+			parentScope, ok := exportCatScope[link.parentID]
+			if !ok || parentScope != link.scope {
+				continue
+			}
+			parentID, ok := catIDByKey[catKey(parentScope, exportCatName[link.parentID])]
+			if !ok {
+				continue
+			}
+			childID := catIDByKey[link.childKey]
+			if err := tx.Model(&category.Category{}).
+				Where("id = ?", childID).
+				Update("parent_id", parentID).Error; err != nil {
+				return fmt.Errorf("setting parent for category %q: %w", link.childKey, err)
+			}
+		}
+
+		// export id -> new ID for FK resolution.
 		newCategoryID := func(exportID string) (uuid.UUID, bool) {
-			name, ok := exportCatName[exportID]
+			scope, ok := exportCatScope[exportID]
 			if !ok {
 				return uuid.Nil, false
 			}
-			id, ok := catIDByName[name]
+			id, ok := catIDByKey[catKey(scope, exportCatName[exportID])]
 			return id, ok
 		}
 
@@ -458,9 +510,13 @@ func previewCounts(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPay
 	var counts importCounts
 
 	for i := range p.Categories {
+		scope := p.Categories[i].Scope
+		if scope == "" {
+			scope = category.ScopeSubscription
+		}
 		var n int64
 		if err := db.WithContext(ctx).Model(&category.Category{}).
-			Where("workspace_id = ? AND name = ?", wsID, strings.TrimSpace(p.Categories[i].Name)).
+			Where("workspace_id = ? AND name = ? AND scope = ?", wsID, strings.TrimSpace(p.Categories[i].Name), scope).
 			Count(&n).Error; err != nil {
 			return counts, err
 		}

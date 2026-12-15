@@ -15,15 +15,15 @@ func TestCategoryCRUD(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
-	// Seeded defaults are visible: 9 subscription + 7 equipment.
+	// Seeded defaults are visible: 9 subscription + 9 equipment.
 	status, body := c.Do("GET", s.URL+"/api/v1/categories", nil, nil)
 	require.Equal(t, 200, status, "body: %v", body)
 	list := body["categories"].([]any)
-	require.Len(t, list, 16, "default categories (both scopes)")
+	require.Len(t, list, 18, "default categories (9 per scope)")
 
 	status, body = c.Do("GET", s.URL+"/api/v1/categories?scope=equipment", nil, nil)
 	require.Equal(t, 200, status, "equipment scope: %v", body)
-	require.Len(t, body["categories"].([]any), 7, "default equipment categories")
+	require.Len(t, body["categories"].([]any), 9, "default equipment categories")
 
 	status, body = c.Do("GET", s.URL+"/api/v1/categories?scope=subscription", nil, nil)
 	require.Equal(t, 200, status, "subscription scope: %v", body)
@@ -95,10 +95,10 @@ func TestCategoryCRUD(t *testing.T) {
 	status, body = c.Do("DELETE", s.URL+"/api/v1/categories/"+id, nil, nil)
 	require.Equal(t, 404, status, "second delete: %v", body)
 
-	// Back to the seeded 16 (both scopes).
+	// Back to the seeded 18 (both scopes).
 	status, body = c.Do("GET", s.URL+"/api/v1/categories", nil, nil)
 	require.Equal(t, 200, status)
-	require.Len(t, body["categories"].([]any), 16)
+	require.Len(t, body["categories"].([]any), 18)
 }
 
 // TestCategoryWorkspaceIsolation is the plan's top-priority test (§11):
