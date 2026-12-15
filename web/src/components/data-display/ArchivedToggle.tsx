@@ -38,14 +38,27 @@ export function ArchivedToggle({
       variant="outline"
       size="sm"
       aria-label={t("common.statusFilter")}
+      className="shrink-0"
     >
-      <ToggleGroupItem value="all" title={t("common.allStatuses")}>
+      <ToggleGroupItem
+        value="all"
+        title={t("common.allStatuses")}
+        className="flex-none whitespace-nowrap px-3"
+      >
         {allLabel}
       </ToggleGroupItem>
-      <ToggleGroupItem value="active" title={activeHint}>
+      <ToggleGroupItem
+        value="active"
+        title={activeHint}
+        className="flex-none whitespace-nowrap px-3"
+      >
         {activeLabel}
       </ToggleGroupItem>
-      <ToggleGroupItem value="archived" title={archivedHint}>
+      <ToggleGroupItem
+        value="archived"
+        title={archivedHint}
+        className="flex-none whitespace-nowrap px-3"
+      >
         {archivedLabel}
       </ToggleGroupItem>
     </ToggleGroup>
