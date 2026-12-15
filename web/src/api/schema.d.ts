@@ -1726,6 +1726,8 @@ export interface paths {
                     q?: string;
                     /** @description Return business-archived rows only (status cancelled or expired); soft-deleted rows are never listed */
                     archived?: boolean;
+                    /** @description Include both live and business-archived rows (ignored when archived=true) */
+                    include_archived?: boolean;
                     sort_by?: string;
                     page?: number;
                     page_size?: number;

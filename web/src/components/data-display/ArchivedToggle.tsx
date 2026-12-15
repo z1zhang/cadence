@@ -2,38 +2,52 @@ import { useTranslation } from "react-i18next";
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
+export type ArchiveScope = "all" | "active" | "archived";
+
 /**
- * Active / archived segmented switch shared by the subscription and equipment
- * lists, styled like the other shadcn toggles so the primary Tabs row stays
- * navigation-only.
+ * Status scope segmented switch shared by the subscription and equipment
+ * lists. "active" is the umbrella for every non-archived state; the title
+ * hints spell out exactly which statuses it contains.
  */
 export function ArchivedToggle({
-  archived,
+  value,
   onChange,
+  allLabel,
   activeLabel,
   archivedLabel,
+  activeHint,
+  archivedHint,
 }: {
-  archived: boolean;
-  onChange: (archived: boolean) => void;
+  value: ArchiveScope;
+  onChange: (scope: ArchiveScope) => void;
+  allLabel: string;
   activeLabel: string;
   archivedLabel: string;
+  activeHint?: string;
+  archivedHint?: string;
 }) {
   const { t } = useTranslation();
 
   return (
     <ToggleGroup
       type="single"
-      value={archived ? "archived" : "active"}
+      value={value}
       onValueChange={(next) => {
-        if (next === "active") onChange(false);
-        else if (next === "archived") onChange(true);
+        if (next === "all" || next === "active" || next === "archived") onChange(next);
       }}
       variant="outline"
       size="sm"
       aria-label={t("common.statusFilter")}
     >
-      <ToggleGroupItem value="active">{activeLabel}</ToggleGroupItem>
-      <ToggleGroupItem value="archived">{archivedLabel}</ToggleGroupItem>
+      <ToggleGroupItem value="all" title={t("common.allStatuses")}>
+        {allLabel}
+      </ToggleGroupItem>
+      <ToggleGroupItem value="active" title={activeHint}>
+        {activeLabel}
+      </ToggleGroupItem>
+      <ToggleGroupItem value="archived" title={archivedHint}>
+        {archivedLabel}
+      </ToggleGroupItem>
     </ToggleGroup>
   );
 }

@@ -66,13 +66,10 @@ function scaledToDecimal(n: bigint): string {
 /** Subscription details as a dialog (the list is the only entry point). */
 export function SubscriptionDetailDialog({
   subscriptionId,
-  archived = false,
   onOpenChange,
 }: {
   /** null keeps the dialog closed. */
   subscriptionId: string | null;
-  /** Read a soft-deleted row (opened from the archive filter). */
-  archived?: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   return (
@@ -81,7 +78,6 @@ export function SubscriptionDetailDialog({
         {subscriptionId ? (
           <SubscriptionDetailBody
             id={subscriptionId}
-            archived={archived}
             onClose={() => onOpenChange(false)}
           />
         ) : null}
@@ -92,11 +88,9 @@ export function SubscriptionDetailDialog({
 
 function SubscriptionDetailBody({
   id,
-  archived,
   onClose,
 }: {
   id: string;
-  archived: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -112,13 +106,10 @@ function SubscriptionDetailBody({
   // user asks for the individual records.
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["subscriptions", id, archived],
+    queryKey: ["subscriptions", id],
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions/{id}", {
-        params: {
-          path: { id },
-          query: archived ? { archived: true } : {},
-        },
+        params: { path: { id } },
       });
       if (error) throw error;
       return data;
@@ -315,6 +306,7 @@ function SubscriptionDetailBody({
   }
 
   const s = data.subscription;
+  const archived = s.status === "cancelled" || s.status === "expired";
   const live = s.status === "active" || s.status === "trial";
   const trialDaysLeft = s.trial_end
     ? differenceInCalendarDays(parseISO(s.trial_end), new Date())

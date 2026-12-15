@@ -164,14 +164,15 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := ListQuery{
-		Status:        webutil.QueryValue(r, "status"),
-		CategoryIDs:   r.URL.Query()["category_id"],
-		ExactCategory: r.URL.Query().Get("exact") == "true",
-		Search:        webutil.QueryValue(r, "q"),
-		Archived:      r.URL.Query().Get("archived") == "true",
-		SortBy:        r.URL.Query().Get("sort_by"),
-		Page:          webutil.QueryInt(r, "page", 1),
-		PageSize:      webutil.QueryInt(r, "page_size", 50),
+		Status:          webutil.QueryValue(r, "status"),
+		CategoryIDs:     r.URL.Query()["category_id"],
+		ExactCategory:   r.URL.Query().Get("exact") == "true",
+		Search:          webutil.QueryValue(r, "q"),
+		Archived:        r.URL.Query().Get("archived") == "true",
+		IncludeArchived: r.URL.Query().Get("include_archived") == "true",
+		SortBy:          r.URL.Query().Get("sort_by"),
+		Page:            webutil.QueryInt(r, "page", 1),
+		PageSize:        webutil.QueryInt(r, "page_size", 50),
 	}
 	subs, total, err := h.svc.List(r.Context(), wsID, q)
 	if err != nil {

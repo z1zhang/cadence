@@ -125,6 +125,9 @@ func TestSubscriptionStatusTransitions(t *testing.T) {
 	require.Equal(t, 200, status, "archive: %v", resp)
 	require.Equal(t, "cancelled", resp["subscription"].(map[string]any)["status"])
 
+	// A live row so include_archived proves it unions the live and archive sets.
+	mustCreate(t, c, s, validCreate("Live One", start, 1, "month", "8.00", "USD"))
+
 	// Hidden from the default list, visible in the archive view.
 	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions", nil, nil)
 	require.Equal(t, 200, status, "list: %v", resp)
@@ -140,6 +143,11 @@ func TestSubscriptionStatusTransitions(t *testing.T) {
 		}
 	}
 	require.True(t, found, "archived subscription missing from the archive view")
+
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions?include_archived=true", nil, nil)
+	require.Equal(t, 200, status, "include archived list: %v", resp)
+	require.Len(t, resp["subscriptions"].([]any), 2, "include_archived unions live and archived")
+	require.Equal(t, 2, int(resp["total"].(float64)))
 
 	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions/"+id+"?archived=true", nil, nil)
 	require.Equal(t, 200, status, "archived detail: %v", resp)
@@ -167,6 +175,11 @@ func TestSubscriptionStatusTransitions(t *testing.T) {
 	require.Equal(t, 200, status, "archived list after delete: %v", resp)
 	for _, raw := range resp["subscriptions"].([]any) {
 		require.NotEqual(t, id, raw.(map[string]any)["id"], "deleted subscription still in the archive view")
+	}
+	status, resp = c.Do("GET", s.URL+"/api/v1/subscriptions?include_archived=true", nil, nil)
+	require.Equal(t, 200, status, "include archived list after delete: %v", resp)
+	for _, raw := range resp["subscriptions"].([]any) {
+		require.NotEqual(t, id, raw.(map[string]any)["id"], "deleted subscription still in the all view")
 	}
 }
 

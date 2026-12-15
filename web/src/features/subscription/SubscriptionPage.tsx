@@ -30,7 +30,7 @@ import { ViewModeToggle } from "@/components/data-display/ViewModeToggle";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { CategoryFilter } from "@/components/data-display/CategoryFilter";
-import { ArchivedToggle } from "@/components/data-display/ArchivedToggle";
+import { ArchivedToggle, type ArchiveScope } from "@/components/data-display/ArchivedToggle";
 import { useViewMode } from "@/hooks/use-view-mode";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
@@ -85,7 +85,8 @@ export function SubscriptionPage() {
   }, [searchParams]);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim());
-  const [archived, setArchived] = useState(false);
+  const [statusScope, setStatusScope] = useState<ArchiveScope>("active");
+  const archivedOnly = statusScope === "archived";
   // Deep link from the categories page / dashboard: ?category=<id>. The
   // filter is multi-select, so the parameter repeats for extra ids.
   const categoryIds = searchParams.getAll("category");
@@ -121,7 +122,7 @@ export function SubscriptionPage() {
   const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["subscriptions", page, pageSize, archived, debouncedSearch, categoryIds],
+    queryKey: ["subscriptions", page, pageSize, statusScope, debouncedSearch, categoryIds],
     enabled: activeTab === "subscriptions",
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions", {
@@ -130,7 +131,11 @@ export function SubscriptionPage() {
             sort_by: "next_billing_date",
             page,
             page_size: pageSize,
-            ...(archived ? { archived: true } : {}),
+            ...(statusScope === "archived"
+              ? { archived: true }
+              : statusScope === "all"
+                ? { include_archived: true }
+                : {}),
             ...(debouncedSearch ? { q: debouncedSearch } : {}),
             ...(categoryIds.length ? { category_id: categoryIds } : {}),
           },
@@ -267,10 +272,13 @@ export function SubscriptionPage() {
     onError: (err) => toast.error(errorText(err)),
   });
 
+  const isArchivedStatus = (s: Subscription) =>
+    s.status === "cancelled" || s.status === "expired";
+
   // Shared by the table rows and the card view.
   const actionsFor = (s: Subscription) => (
 <div className="flex justify-end gap-1">
-  {!archived && (
+  {!isArchivedStatus(s) && (
     <>
       <Tooltip>
         <TooltipTrigger asChild>
@@ -307,7 +315,7 @@ export function SubscriptionPage() {
       </Tooltip>
     </>
   )}
-  {archived && (
+  {isArchivedStatus(s) && (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
@@ -354,7 +362,7 @@ export function SubscriptionPage() {
           activeTab === "subscriptions" ? (
             <>
               <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
-              {!archived && (
+              {!archivedOnly && (
                 <Button size="sm" onClick={() => setCreateOpen(true)}>
                   <PlusIcon />
                   {t("subscriptions.new")}
@@ -418,13 +426,16 @@ export function SubscriptionPage() {
             </div>
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               <ArchivedToggle
-                archived={archived}
+                value={statusScope}
                 onChange={(next) => {
-                  setArchived(next);
+                  setStatusScope(next);
                   setPage(1);
                 }}
+                allLabel={t("common.all")}
                 activeLabel={t("subscriptions.filterActive")}
                 archivedLabel={t("subscriptions.filterArchived")}
+                activeHint={t("subscriptions.filterActiveHint")}
+                archivedHint={t("subscriptions.filterArchivedHint")}
               />
               <CategoryFilter
                 categories={categories}
@@ -461,15 +472,15 @@ export function SubscriptionPage() {
           <EmptyState
             icon={<CreditCardIcon />}
             title={
-              debouncedSearch
+              debouncedSearch || categoryIds.length > 0
                 ? t("subscriptions.noMatches")
-                : archived
+                : archivedOnly
                   ? t("subscriptions.emptyArchived")
                   : t("subscriptions.empty")
             }
             bordered={false}
             action={
-              archived || debouncedSearch ? undefined : (
+              archivedOnly || debouncedSearch || categoryIds.length > 0 ? undefined : (
                 <Button variant="outline" size="sm" onClick={() => setCreateOpen(true)}>
                   {t("subscriptions.new")}
                 </Button>
@@ -663,7 +674,6 @@ export function SubscriptionPage() {
       {/* Row click opens details in a dialog without touching the URL. */}
       <SubscriptionDetailDialog
         subscriptionId={detailId}
-        archived={archived}
         onOpenChange={(open) => {
           if (!open) setDetailId(null);
         }}

@@ -118,9 +118,12 @@ type ListQuery struct {
 	// Archived selects business-archived rows (status cancelled/expired)
 	// instead of live ones.
 	Archived bool
-	SortBy   string
-	Page     int // 1-based
-	PageSize int
+	// IncludeArchived lists live and business-archived rows together.
+	// Ignored when Archived is set.
+	IncludeArchived bool
+	SortBy          string
+	Page            int // 1-based
+	PageSize        int
 }
 
 // PageSize clamps the page size to the allowed range.

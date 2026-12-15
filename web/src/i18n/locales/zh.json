@@ -16,7 +16,9 @@
     "refresh": "刷新",
     "collapse": "折叠",
     "statusFilter": "状态筛选",
-    "confirmRemove": "移除\"{{name}}\"?"
+    "confirmRemove": "移除\"{{name}}\"?",
+    "all": "全部",
+    "allStatuses": "全部状态"
   },
   "errors": {
     "required": "此项为必填项",
@@ -87,12 +89,14 @@
     "delete": "删除",
     "deleteHint": "删除后会从所有列表中移除（含\"已归档\"），无法在界面中恢复",
     "archivedBadge": "已归档",
-    "filterActive": "进行中",
+    "filterActive": "使用中",
     "filterArchived": "已归档",
     "manual": "手动",
     "categoryFilter": "按分类筛选",
     "allCategories": "全部分类",
-    "auto": "自动"
+    "auto": "自动",
+    "filterActiveHint": "生效中、试用中、已暂停",
+    "filterArchivedHint": "已取消、已过期"
   },
   "subscriptionForm": {
     "title": "新建订阅",
@@ -660,11 +664,13 @@
     "allCategories": "全部分类",
     "monthsUnit": "月",
     "perDay": "每天",
-    "filterActive": "活跃中",
+    "filterActive": "使用中",
     "filterArchived": "已归档",
     "emptyArchived": "没有已归档的装备",
     "reactivateTitle": "重新启用\"{{name}}\"?",
-    "reactivateDesc": "重新启用后会回到活跃中；成本按原购入日期继续累计"
+    "reactivateDesc": "重新启用后会回到活跃中；成本按原购入日期继续累计",
+    "filterActiveHint": "活跃中、闲置",
+    "filterArchivedHint": "已退役、已出售、已丢失"
   },
   "view": {
     "list": "列表",

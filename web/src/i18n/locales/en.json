@@ -16,7 +16,9 @@
     "refresh": "Refresh",
     "collapse": "Collapse",
     "statusFilter": "Status filter",
-    "confirmRemove": "Remove \"{{name}}\"?"
+    "confirmRemove": "Remove \"{{name}}\"?",
+    "all": "All",
+    "allStatuses": "All statuses"
   },
   "errors": {
     "required": "This field is required",
@@ -87,12 +89,14 @@
     "delete": "Delete",
     "deleteHint": "After deletion, the subscription is removed from every list, including \"Archived\", and cannot be restored here",
     "archivedBadge": "Archived",
-    "filterActive": "Active",
+    "filterActive": "In use",
     "filterArchived": "Archived",
     "manual": "manual",
     "categoryFilter": "Filter by category",
     "allCategories": "All categories",
-    "auto": "auto"
+    "auto": "auto",
+    "filterActiveHint": "Active, trial and paused",
+    "filterArchivedHint": "Cancelled and expired"
   },
   "subscriptionForm": {
     "title": "New subscription",
@@ -664,11 +668,13 @@
     "allCategories": "All categories",
     "monthsUnit": "months",
     "perDay": "per day",
-    "filterActive": "Active",
+    "filterActive": "In use",
     "filterArchived": "Archived",
     "emptyArchived": "No archived equipment",
     "reactivateTitle": "Reactivate \"{{name}}\"?",
-    "reactivateDesc": "After reactivating, the item returns to Active; cost keeps accruing from the purchase date"
+    "reactivateDesc": "After reactivating, the item returns to Active; cost keeps accruing from the purchase date",
+    "filterActiveHint": "Active and idle",
+    "filterArchivedHint": "Retired, sold and lost"
   },
   "view": {
     "list": "List",

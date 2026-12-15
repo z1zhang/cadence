@@ -99,11 +99,12 @@ func (r *GORMRepository) GetArchived(ctx context.Context, workspaceID, id uuid.U
 func (r *GORMRepository) scoped(ctx context.Context, workspaceID uuid.UUID, q ListQuery) (*gorm.DB, error) {
 	tx := r.db.WithContext(ctx).
 		Model(&Subscription{}).
-		Where("workspace_id = ?", workspaceID)
+		Where("workspace_id = ?", workspaceID).
+		Where("deleted_at IS NULL")
 	if q.Archived {
-		tx = tx.Where("deleted_at IS NULL AND status IN ('cancelled', 'expired')")
-	} else {
-		tx = tx.Where("deleted_at IS NULL AND status NOT IN ('cancelled', 'expired')")
+		tx = tx.Where("status IN ('cancelled', 'expired')")
+	} else if !q.IncludeArchived {
+		tx = tx.Where("status NOT IN ('cancelled', 'expired')")
 	}
 
 	if q.Status != nil && *q.Status != "" {

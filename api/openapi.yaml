@@ -1010,6 +1010,7 @@ paths:
         - { name: exact, in: query, schema: { type: boolean }, description: Match category_id exactly, ignoring sub-categories }
         - { name: q, in: query, schema: { type: string }, description: Case-insensitive substring match on the name, applied to every page }
         - { name: archived, in: query, schema: { type: boolean }, description: Return business-archived rows only (status cancelled or expired); soft-deleted rows are never listed }
+        - { name: include_archived, in: query, schema: { type: boolean }, description: Include both live and business-archived rows (ignored when archived=true) }
         - { name: sort_by, in: query, schema: { type: string } }
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
         - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
