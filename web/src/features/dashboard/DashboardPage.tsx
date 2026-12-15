@@ -7,6 +7,7 @@ import {
   AlertTriangleIcon,
   ArrowRightIcon,
   BoxesIcon,
+  CalendarRangeIcon,
   CoinsIcon,
   CreditCardIcon,
   PackageIcon,
@@ -29,6 +30,7 @@ import { RadialProgress } from "@/components/data-display/RadialProgress";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard } from "@/components/data-display/StatCard";
 import { AutoRenewBadge, ManualRenewBadge } from "@/components/data-display/StatusBadge";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -523,6 +525,12 @@ export function DashboardPage() {
           <ChartCard
             className="lg:col-span-8"
             title={t("dashboard.actualByMonth")}
+            action={
+              <Badge variant="muted">
+                <CalendarRangeIcon aria-hidden />
+                {t("dashboard.last12Months")}
+              </Badge>
+            }
             description={
               data
                 ? t("dashboard.actualHint", { currency: data.actual.base_currency })
@@ -551,6 +559,12 @@ export function DashboardPage() {
           <ChartCard
             className="lg:col-span-8"
             title={t("dashboard.forecastByMonth")}
+            action={
+              <Badge variant="muted">
+                <CalendarRangeIcon aria-hidden />
+                {t("dashboard.next12Months")}
+              </Badge>
+            }
             description={t("dashboard.forecastHint")}
           >
             {isLoading ? (
