@@ -632,5 +632,10 @@
     "allCategories": "全部分类",
     "monthsUnit": "月",
     "perDay": "每天"
+  },
+  "view": {
+    "list": "列表",
+    "cards": "卡片",
+    "mode": "显示方式"
   }
 }

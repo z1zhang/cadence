@@ -636,5 +636,10 @@
     "allCategories": "All categories",
     "monthsUnit": "months",
     "perDay": "per day"
+  },
+  "view": {
+    "list": "List",
+    "cards": "Cards",
+    "mode": "Display"
   }
 }

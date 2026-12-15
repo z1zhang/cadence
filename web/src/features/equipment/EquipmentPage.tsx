@@ -25,6 +25,7 @@ import { CategoryIcon } from "@/components/data-display/CategoryIcon";
 import { StatusBadge } from "@/components/data-display/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
@@ -55,6 +56,8 @@ import {
   TableStickyCell,
 } from "@/components/ui/table";
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
+import { ViewModeToggle } from "@/components/data-display/ViewModeToggle";
+import { useViewMode } from "@/hooks/use-view-mode";
 
 import { EquipmentForm, type EquipmentFormValues } from "./EquipmentForm";
 
@@ -87,6 +90,8 @@ export function EquipmentPage() {
   const [detailTarget, setDetailTarget] = useState<Equipment | null>(null);
   const [retireTarget, setRetireTarget] = useState<Equipment | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Equipment | null>(null);
+  // List vs cards; the choice is remembered per page.
+  const [view, setView] = useViewMode("equipment");
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["equipment", categoryId, sort, q],
@@ -228,6 +233,45 @@ export function EquipmentPage() {
     <StatusBadge tone={statusTones[s] ?? "info"} label={t(`equipment.status.${s}`, s)} />
   );
 
+  // Shared by the table rows and the card view.
+  const actionsFor = (e: Equipment) => (
+<div className="flex justify-end gap-1">
+  <Button
+    variant="ghost"
+    size="icon-sm"
+    aria-label={t("equipment.edit")}
+    onClick={(ev) => {
+      ev.stopPropagation();
+      setEditTarget(e);
+    }}
+  >
+    <PencilIcon />
+  </Button>
+  <Button
+    variant="ghost"
+    size="icon-sm"
+    aria-label={t("equipment.retireAction")}
+    onClick={(ev) => {
+      ev.stopPropagation();
+      setRetireTarget(e);
+    }}
+  >
+    <ArchiveIcon />
+  </Button>
+  <Button
+    variant="destructive-ghost"
+    size="icon-sm"
+    aria-label={t("equipment.delete")}
+    onClick={(ev) => {
+      ev.stopPropagation();
+      setDeleteTarget(e);
+    }}
+  >
+    <Trash2Icon />
+  </Button>
+</div>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -283,17 +327,33 @@ export function EquipmentPage() {
             ))}
           </SelectContent>
         </Select>
+        <div className="ml-auto">
+          <ViewModeToggle value={view} onChange={setView} />
+        </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border">
-        {isPending ? (
-          <TableSkeleton cols={7} />
-        ) : isError ? (
+      {/* List or cards, depending on the remembered preference. */}
+      {isPending ? (
+        view === "cards" ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-40 rounded-xl" />
+            ))}
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-lg border">
+            <TableSkeleton cols={7} />
+          </div>
+        )
+      ) : isError ? (
+        <div className="overflow-hidden rounded-lg border">
           <ErrorState
             message={String((error as { error?: { msg?: string } })?.error?.msg ?? error)}
             onRetry={() => void refetch()}
           />
-        ) : items.length === 0 ? (
+        </div>
+      ) : items.length === 0 ? (
+        <div className="overflow-hidden rounded-lg border">
           <EmptyState
             icon={<SmartphoneIcon />}
             title={q || categoryId !== ALL_CATEGORIES ? t("equipment.noMatches") : t("equipment.empty")}
@@ -307,7 +367,70 @@ export function EquipmentPage() {
               )
             }
           />
-        ) : (
+        </div>
+      ) : view === "cards" ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((e) => (
+            <Card
+              key={e.id}
+              data-testid="equipment-card"
+              className="cursor-pointer gap-3 px-4 py-4 transition-colors"
+              onClick={() => setDetailTarget(e)}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {e.image_url ? (
+                    <img
+                      src={e.image_url}
+                      alt=""
+                      className="size-10 shrink-0 rounded object-contain"
+                    />
+                  ) : (
+                    <span className="bg-muted flex size-10 shrink-0 items-center justify-center rounded">
+                      <CategoryIcon
+                        name={categoryIconById.get(e.category_id ?? "")}
+                        className="text-muted-foreground size-5"
+                      />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{e.name}</p>
+                    <p className="text-muted-foreground truncate text-xs">
+                      {[e.brand, e.model].filter(Boolean).join(" · ") || categoryLabel(e)}
+                    </p>
+                  </div>
+                </div>
+                {statusPill(e.status)}
+              </div>
+
+              <div className="flex items-end justify-between gap-2">
+                <div className="flex flex-col">
+                  <span className="text-muted-foreground text-xs">{t("equipment.dailyCost")}</span>
+                  <MoneyDisplay
+                    amount={e.daily_cost}
+                    currency={e.currency}
+                    className="text-base font-semibold tabular-nums"
+                  />
+                </div>
+                <div className="flex flex-col text-right">
+                  <span className="text-muted-foreground text-xs">{t("equipment.daysHeld")}</span>
+                  <span className="text-sm tabular-nums">
+                    {t("equipment.daysUnit", { count: e.days_held ?? 0 })}
+                  </span>
+                </div>
+              </div>
+
+              <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span>{categoryLabel(e)}</span>
+                <span>{e.purchase_date.slice(0, 10)}</span>
+              </div>
+
+              <div className="border-t pt-2">{actionsFor(e)}</div>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow data-head="true">
@@ -361,48 +484,14 @@ export function EquipmentPage() {
                   </TableCell>
                   <TableCell>{statusPill(e.status)}</TableCell>
                   <TableActionCell corner="br">
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("equipment.edit")}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          setEditTarget(e);
-                        }}
-                      >
-                        <PencilIcon />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("equipment.retireAction")}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          setRetireTarget(e);
-                        }}
-                      >
-                        <ArchiveIcon />
-                      </Button>
-                      <Button
-                        variant="destructive-ghost"
-                        size="icon-sm"
-                        aria-label={t("equipment.delete")}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          setDeleteTarget(e);
-                        }}
-                      >
-                        <Trash2Icon />
-                      </Button>
-                    </div>
+                    {actionsFor(e)}
                   </TableActionCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Create / edit */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

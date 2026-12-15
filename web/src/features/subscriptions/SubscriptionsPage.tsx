@@ -26,6 +26,8 @@ import {
 } from "@/components/data-display/StatusBadge";
 import { Pagination } from "@/components/data-display/Pagination";
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
+import { ViewModeToggle } from "@/components/data-display/ViewModeToggle";
+import { useViewMode } from "@/hooks/use-view-mode";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -33,6 +35,8 @@ import { ErrorState } from "@/components/feedback/ErrorState";
 import { RefreshButton } from "@/components/feedback/RefreshButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -104,6 +108,8 @@ export function SubscriptionsPage() {
   const [archiveTarget, setArchiveTarget] = useState<Subscription | null>(null);
   const queryClient = useQueryClient();
   const { page, pageSize, setPage, setPageSize } = usePagination();
+  // List vs cards; the choice is remembered per page.
+  const [view, setView] = useViewMode("subscriptions");
   const { data: categories = [] } = useCategories("subscription");
   const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
   const tree = categoryTree(categories);
@@ -255,6 +261,85 @@ export function SubscriptionsPage() {
     onError: (err) => toast.error(errorText(err)),
   });
 
+  // Shared by the table rows and the card view.
+  const actionsFor = (s: Subscription) => (
+<div className="flex justify-end gap-1">
+  {!archived && (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("subscriptions.edit")}
+            onClick={(e) => {
+              e.stopPropagation();
+              setEditTarget(s);
+            }}
+          >
+            <PencilIcon className="size-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{t("subscriptions.edit")}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={archive.isPending}
+            aria-label={t("subscriptions.archive")}
+            onClick={(e) => {
+              e.stopPropagation();
+              setArchiveTarget(s);
+            }}
+          >
+            <ArchiveIcon className="size-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{t("subscriptions.archive")}</TooltipContent>
+      </Tooltip>
+    </>
+  )}
+  {archived && (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={restore.isPending}
+          aria-label={t("subscriptions.restore")}
+          onClick={(e) => {
+            e.stopPropagation();
+            restore.mutate(s.id);
+          }}
+        >
+          <RotateCcwIcon className="size-4" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{t("subscriptions.restore")}</TooltipContent>
+    </Tooltip>
+  )}
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <Button
+        variant="destructive-ghost"
+        size="icon-sm"
+        disabled={remove.isPending}
+        aria-label={t("subscriptions.delete")}
+        onClick={(e) => {
+          e.stopPropagation();
+          setDeleteTarget(s);
+        }}
+      >
+        <Trash2Icon />
+      </Button>
+    </TooltipTrigger>
+    <TooltipContent>{t("subscriptions.delete")}</TooltipContent>
+  </Tooltip>
+</div>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <div role="tablist" aria-label={t("nav.subscriptions")} className="bg-muted/60 flex w-fit gap-1 rounded-lg p-1">
@@ -380,19 +465,32 @@ export function SubscriptionsPage() {
               {t("subscriptions.filterArchived")}
             </Button>
           </div>
+          <ViewModeToggle value={view} onChange={setView} />
         </div>
       </div>
 
-      {/* Four mutually exclusive states in one bordered box (§6). */}
-      <div className="overflow-hidden rounded-lg border">
-        {isPending ? (
-          <TableSkeleton cols={7} />
-        ) : isError ? (
+      {/* List or cards, depending on the remembered preference. */}
+      {isPending ? (
+        view === "cards" ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-44 rounded-xl" />
+            ))}
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-lg border">
+            <TableSkeleton cols={7} />
+          </div>
+        )
+      ) : isError ? (
+        <div className="overflow-hidden rounded-lg border">
           <ErrorState
             message={String((error as { error?: { msg?: string } })?.error?.msg ?? error)}
             onRetry={() => void refetch()}
           />
-        ) : subs.length === 0 ? (
+        </div>
+      ) : subs.length === 0 ? (
+        <div className="overflow-hidden rounded-lg border">
           <EmptyState
             icon={<CreditCardIcon />}
             title={
@@ -411,7 +509,76 @@ export function SubscriptionsPage() {
               )
             }
           />
-        ) : (
+        </div>
+      ) : view === "cards" ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {subs.map((s) => {
+            const nextAt = s.next_billing_date ?? s.current_period_end;
+            return (
+              <Card
+                key={s.id}
+                data-testid="subscription-card"
+                className="cursor-pointer gap-3 px-4 py-4 transition-colors"
+                onClick={() => setDetailId(s.id)}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {s.logo_url ? (
+                      <img
+                        src={s.logo_url}
+                        alt=""
+                        className="size-8 shrink-0 rounded object-contain"
+                      />
+                    ) : (
+                      <span className="bg-muted flex size-8 shrink-0 items-center justify-center rounded">
+                        <CreditCardIcon className="text-muted-foreground size-4" />
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{s.name}</p>
+                      <p className="text-muted-foreground truncate text-xs">
+                        {s.category_id
+                          ? (categoryNames.get(s.category_id) ?? "—")
+                          : t("subscriptions.none")}
+                      </p>
+                    </div>
+                  </div>
+                  <SubscriptionStatusBadge status={s.status} />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-baseline gap-1.5">
+                    <MoneyDisplay
+                      amount={s.amount}
+                      currency={s.currency}
+                      className="text-base font-semibold tabular-nums"
+                    />
+                    <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
+                  </span>
+                  {s.cancel_at_period_end ? (
+                    <span className="text-xs text-amber-600 dark:text-amber-400">
+                      {t("subscriptions.cancelsAtPeriodEnd")}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
+                  {nextAt ? (
+                    <span className="flex items-center gap-1.5">
+                      <DateFormat date={nextAt} />
+                      {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
+                    </span>
+                  ) : (
+                    <span>{t("subscriptions.none")}</span>
+                  )}
+                  {actionsFor(s)}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow data-head="true">
@@ -477,88 +644,14 @@ export function SubscriptionsPage() {
                     <SubscriptionStatusBadge status={s.status} />
                   </TableCell>
                   <TableActionCell corner={i === subs.length - 1 ? "br" : undefined}>
-                    <div className="flex justify-end gap-1">
-                      {!archived && (
-                        <>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={t("subscriptions.edit")}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setEditTarget(s);
-                                }}
-                              >
-                                <PencilIcon className="size-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>{t("subscriptions.edit")}</TooltipContent>
-                          </Tooltip>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                disabled={archive.isPending}
-                                aria-label={t("subscriptions.archive")}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setArchiveTarget(s);
-                                }}
-                              >
-                                <ArchiveIcon className="size-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>{t("subscriptions.archive")}</TooltipContent>
-                          </Tooltip>
-                        </>
-                      )}
-                      {archived && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              disabled={restore.isPending}
-                              aria-label={t("subscriptions.restore")}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                restore.mutate(s.id);
-                              }}
-                            >
-                              <RotateCcwIcon className="size-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t("subscriptions.restore")}</TooltipContent>
-                        </Tooltip>
-                      )}
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="destructive-ghost"
-                            size="icon-sm"
-                            disabled={remove.isPending}
-                            aria-label={t("subscriptions.delete")}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setDeleteTarget(s);
-                            }}
-                          >
-                            <Trash2Icon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t("subscriptions.delete")}</TooltipContent>
-                      </Tooltip>
-                    </div>
+                    {actionsFor(s)}
                   </TableActionCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        )}
-      </div>
+        </div>
+      )}
 
       {total > 0 && (
         <Pagination
