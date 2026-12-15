@@ -8,6 +8,8 @@ package config
 import (
 	"encoding/base64"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -46,6 +48,12 @@ type HTTP struct {
 
 type Database struct {
 	URL      string `koanf:"url"`
+	Host     string `koanf:"host"`
+	Port     int    `koanf:"port"`
+	User     string `koanf:"user"`
+	Password string `koanf:"password"`
+	Name     string `koanf:"name"`
+	SSLMode  string `koanf:"sslmode"`
 	MaxConns int32  `koanf:"max_conns"`
 }
 
@@ -148,6 +156,7 @@ func Load() (Config, error) {
 	if err := k.Unmarshal("", &cfg); err != nil {
 		return Config{}, fmt.Errorf("unmarshalling config: %w", err)
 	}
+	cfg.Database.resolveURL()
 
 	if err := cfg.validate(); err != nil {
 		return Config{}, fmt.Errorf("invalid config: %w", err)
@@ -162,6 +171,10 @@ func defaults() Config {
 		},
 		Database: Database{
 			URL:      "postgres://dev:dev@localhost:5432/cadence?sslmode=disable",
+			Port:     5432,
+			User:     "cadence",
+			Name:     "cadence",
+			SSLMode:  "disable",
 			MaxConns: 10,
 		},
 		Log: Log{
@@ -181,6 +194,41 @@ func defaults() Config {
 		Login:  Login{RateLimit: "10/5m"},
 		Worker: Worker{Embedded: true},
 	}
+}
+
+// resolveURL builds the connection URL from the discrete CADENCE_DATABASE_*
+// fields used by 1Panel-style deployments. When HOST is set it takes
+// precedence over DATABASE_URL, and the password is escaped safely.
+func (d *Database) resolveURL() {
+	host := strings.TrimSpace(d.Host)
+	if host == "" {
+		return
+	}
+	port := d.Port
+	if port <= 0 {
+		port = 5432
+	}
+	user := strings.TrimSpace(d.User)
+	if user == "" {
+		user = "cadence"
+	}
+	name := strings.TrimSpace(d.Name)
+	if name == "" {
+		name = "cadence"
+	}
+	sslMode := strings.TrimSpace(d.SSLMode)
+	if sslMode == "" {
+		sslMode = "disable"
+	}
+	query := url.Values{}
+	query.Set("sslmode", sslMode)
+	d.URL = (&url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(user, d.Password),
+		Host:     net.JoinHostPort(host, strconv.Itoa(port)),
+		Path:     "/" + name,
+		RawQuery: query.Encode(),
+	}).String()
 }
 
 func (c Config) validate() error {

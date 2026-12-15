@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/url"
 	"testing"
 	"time"
 )
@@ -45,6 +46,35 @@ func TestLoadRejectsBadValues(t *testing.T) {
 	t.Setenv("CADENCE_LOG_LEVEL", "loud")
 	if _, err := Load(); err == nil {
 		t.Error("expected error for invalid log.level, got nil")
+	}
+}
+
+func TestLoadDatabaseFromParts(t *testing.T) {
+	t.Setenv("CADENCE_DATABASE_URL", "")
+	t.Setenv("CADENCE_DATABASE_HOST", "db.example")
+	t.Setenv("CADENCE_DATABASE_PORT", "5433")
+	t.Setenv("CADENCE_DATABASE_USER", "cadence_user")
+	t.Setenv("CADENCE_DATABASE_PASSWORD", "p@ss:word/!")
+	t.Setenv("CADENCE_DATABASE_NAME", "cadence_db")
+	t.Setenv("CADENCE_DATABASE_SSLMODE", "require")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load(): %v", err)
+	}
+	u, err := url.Parse(cfg.Database.URL)
+	if err != nil {
+		t.Fatalf("parse database.url: %v", err)
+	}
+	if u.Scheme != "postgres" || u.Host != "db.example:5433" || u.Path != "/cadence_db" {
+		t.Fatalf("database.url = %q, want postgres://...@db.example:5433/cadence_db", cfg.Database.URL)
+	}
+	if u.Query().Get("sslmode") != "require" {
+		t.Fatalf("sslmode = %q, want require", u.Query().Get("sslmode"))
+	}
+	password, ok := u.User.Password()
+	if !ok || u.User.Username() != "cadence_user" || password != "p@ss:word/!" {
+		t.Fatalf("credentials = %q/%q, want cadence_user/p@ss:word/!", u.User.Username(), password)
 	}
 }
 

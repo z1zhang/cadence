@@ -1,15 +1,32 @@
-# Cadence self-hosted deployment (development plan §5.6).
-# Copy .env.example to .env and set the secrets, then:
+# Cadence full-stack self-hosted deployment.
+#
+#   cd deploy
+#   cp .env.example .env     # fill in secrets
 #   docker compose up -d --build
+#
+# The app image also boots the single initialization migration automatically.
+# Mounting the same SQL into PostgreSQL keeps fresh volumes initialized even
+# before the app starts; the schema_migrations marker makes it safe.
 services:
   cadence:
-    build: .
+    build:
+      context: ..
+      dockerfile: Dockerfile
     ports:
-      - "8080:8080"
+      - "${CADENCE_HTTP_PORT:-8080}:8080"
     environment:
-      CADENCE_DATABASE_URL: postgres://cadence:${CADENCE_DB_PASSWORD:?set in .env}@postgres:5432/cadence?sslmode=disable
+      CADENCE_DATABASE_HOST: postgres
+      CADENCE_DATABASE_PORT: 5432
+      CADENCE_DATABASE_USER: cadence
+      CADENCE_DATABASE_PASSWORD: "${CADENCE_DB_PASSWORD:?set CADENCE_DB_PASSWORD in deploy/.env}"
+      CADENCE_DATABASE_NAME: cadence
+      CADENCE_DATABASE_SSLMODE: disable
       CADENCE_SESSION_COOKIE_NAME: cadence_session
+      CADENCE_SESSION_SECURE: ${CADENCE_SESSION_SECURE:-true}
+      CADENCE_SECRET_KEY: "${CADENCE_SECRET_KEY:-}"
       CADENCE_LOG_FORMAT: prod
+      CADENCE_LOG_LEVEL: info
+      CADENCE_WORKER_EMBEDDED: "true"
     depends_on:
       postgres:
         condition: service_healthy
@@ -19,10 +36,11 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: cadence
-      POSTGRES_PASSWORD: ${CADENCE_DB_PASSWORD:?set in .env}
+      POSTGRES_PASSWORD: "${CADENCE_DB_PASSWORD:?set CADENCE_DB_PASSWORD in deploy/.env}"
       POSTGRES_DB: cadence
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ../db/migrations/0001_init.up.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cadence -d cadence"]
       interval: 5s

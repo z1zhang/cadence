@@ -52,14 +52,22 @@ cmd/worker       background loops only (reminders, billing, rate sync)
 cmd/migrate      migration runner
 internal/<domain>  one package per domain (domain/repository/service/handler
                    for write-heavy domains, single file for reference data)
-db/migrations    schema source of truth (golang-migrate)
+db/migrations    single bootstrap schema (0001_init.up.sql)
 api/openapi.yaml API contract; `npm run generate` builds the TS client types
 web/             React app
 pkg/             money + recurrence primitives
+deploy/          Docker Compose, image build script, 1Panel app package
 ```
 
 ## Deployment
 
-Single image (`Dockerfile`) runs migrations on boot, then serves the API and
-the built SPA. `compose.yaml` brings up the app plus PostgreSQL:
-`docker compose up -d --build`.
+The latest schema lives in one file, `db/migrations/0001_init.up.sql`. The
+single image (`Dockerfile`) applies it on boot, then serves the API and the
+built SPA. The same file can also be imported directly (for example in 1Panel);
+it records the `schema_migrations` version, so a later boot won't recreate the
+tables.
+
+- Full stack (app + PostgreSQL): `cd deploy && cp .env.example .env`, fill in
+  the values, then `docker compose up -d --build`.
+- 1Panel: import `deploy/1panel` as a local app and follow its README.
+- Build and push the image: `bash deploy/build.sh v1.0.0`.

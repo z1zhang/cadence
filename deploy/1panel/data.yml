@@ -1,0 +1,23 @@
+name: Cadence
+tags:
+  - Tool
+title: Cadence 月律
+description: 个人订阅与装备生命周期账本
+additionalProperties:
+  key: cadence
+  name: Cadence
+  tags:
+    - Tool
+  shortDescZh: 个人订阅与装备生命周期账本
+  shortDescEn: Personal subscription and equipment lifecycle ledger
+  type: tool
+  crossVersionUpdate: true
+  limit: 0
+  website: https://github.com/z1zhang/cadence
+  github: https://github.com/z1zhang/cadence
+  document: https://github.com/z1zhang/cadence
+  architectures:
+    - amd64
+  description:
+    en: Track subscription renewals, spending, and the real cost of physical equipment over time.
+    zh: 记录订阅续费、支出，以及实体装备随时间的真实使用成本。

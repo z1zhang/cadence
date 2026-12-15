@@ -6,7 +6,8 @@
 //	migrate -url postgres://... down N    # roll back N versions
 //	migrate -url postgres://... version   # show current version
 //
-// The database URL defaults to CADENCE_DATABASE_URL (SUBTRACK_ still works).
+// The database URL defaults to CADENCE_DATABASE_URL (SUBTRACK_ still works),
+// or is assembled from CADENCE_DATABASE_HOST/PORT/USER/PASSWORD/NAME/SSLMODE.
 package main
 
 import (
@@ -24,7 +25,7 @@ import (
 )
 
 func main() {
-	url := config.Env("DATABASE_URL")
+	explicitURL := ""
 	command := "up"
 
 	args := os.Args[1:]
@@ -33,7 +34,7 @@ func main() {
 			if i+1 >= len(args) {
 				fatal(errors.New("-url requires a value"))
 			}
-			url = args[i+1]
+			explicitURL = args[i+1]
 			i++
 			continue
 		}
@@ -43,6 +44,15 @@ func main() {
 				command = args[i]
 			}
 		}
+	}
+
+	url := explicitURL
+	if url == "" {
+		cfg, err := config.Load()
+		if err != nil {
+			fatal(fmt.Errorf("load config: %w", err))
+		}
+		url = cfg.Database.URL
 	}
 
 	source, err := iofs.New(os.DirFS("db/migrations"), ".")

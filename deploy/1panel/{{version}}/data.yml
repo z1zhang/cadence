@@ -1,0 +1,94 @@
+additionalProperties:
+  formFields:
+    - default: 8080
+      edit: true
+      envKey: PANEL_APP_PORT_HTTP
+      labelEn: HTTP Port
+      labelZh: HTTP 端口
+      required: true
+      rule: paramPort
+      type: number
+    - default: ""
+      edit: true
+      envKey: CADENCE_SECRET_KEY
+      labelEn: "Secret key (generate with: openssl rand -base64 32)"
+      labelZh: "加密主密钥（生成命令：openssl rand -base64 32）"
+      description:
+        zh: 用于加密数据源凭据；请妥善保存，丢失已保存的凭据将无法解密
+        en: Encrypts data-source credentials; keep this key safe, saved secrets cannot be decrypted without it
+      required: true
+      type: password
+    - default: "true"
+      edit: true
+      envKey: CADENCE_SESSION_SECURE
+      labelEn: "Secure session cookie (true behind HTTPS, false for plain HTTP)"
+      labelZh: "安全会话 Cookie（HTTPS 填 true，纯 HTTP 填 false）"
+      required: true
+      type: select
+      values:
+        - label: "true (HTTPS)"
+          value: "true"
+        - label: "false (HTTP)"
+          value: "false"
+    # type: apps 触发 1Panel 自动创建数据库/用户/密码
+    - type: apps
+      default: postgres
+      edit: false
+      envKey: PANEL_DB_TYPE
+      labelEn: Database Service
+      labelZh: 数据库服务
+      description:
+        zh: 选择已部署的 PostgreSQL 服务实例（需提前在 1Panel 中部署 PostgreSQL）
+        en: Select a deployed PostgreSQL service instance (deploy PostgreSQL in 1Panel in advance)
+      required: true
+      values:
+        - label: PostgreSQL
+          value: postgres
+      child:
+        type: service
+        default: ""
+        envKey: PANEL_DB_HOST
+        required: true
+    - default: 5432
+      edit: true
+      envKey: PANEL_DB_PORT
+      labelEn: Database Port
+      labelZh: 数据库端口
+      required: true
+      rule: paramPort
+      type: number
+    - default: cadence
+      edit: false
+      envKey: PANEL_DB_NAME
+      labelEn: Database Name
+      labelZh: 数据库名
+      description:
+        zh: 将在所选 PostgreSQL 实例中自动创建
+        en: Will be created automatically in the selected PostgreSQL instance
+      random: true
+      required: true
+      rule: paramCommon
+      type: text
+    - default: cadence
+      edit: false
+      envKey: PANEL_DB_USER
+      labelEn: Database User
+      labelZh: 数据库用户
+      description:
+        zh: 应用访问数据库的专用用户，将自动创建
+        en: Dedicated database user for the app, will be created automatically
+      random: true
+      required: true
+      rule: paramCommon
+      type: text
+    - default: ""
+      edit: false
+      envKey: PANEL_DB_USER_PASSWORD
+      labelEn: Database Password
+      labelZh: 数据库密码
+      description:
+        zh: 自动生成高强度随机密码，无需手动输入
+        en: High-strength random password generated automatically
+      random: true
+      required: true
+      type: password

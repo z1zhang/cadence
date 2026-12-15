@@ -1,8 +1,17 @@
 # Cadence — single-image build: Go API + embedded React build.
 # The container runs migrations on startup, then serves the app.
 
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG GOPROXY=https://goproxy.cn,https://proxy.golang.org,direct
+ARG NPM_CONFIG_REGISTRY=https://registry.npmmirror.com
+
 # ---------- 1. Backend ----------
 FROM golang:1.26-alpine AS backend
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG GOPROXY
+ENV HTTP_PROXY=${HTTP_PROXY} HTTPS_PROXY=${HTTPS_PROXY} GOPROXY=${GOPROXY}
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -12,6 +21,10 @@ RUN CGO_ENABLED=0 go build -o /out/api ./cmd/api \
 
 # ---------- 2. Frontend ----------
 FROM node:22-alpine AS frontend
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG NPM_CONFIG_REGISTRY
+ENV HTTP_PROXY=${HTTP_PROXY} HTTPS_PROXY=${HTTPS_PROXY} NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -37,4 +50,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
   CMD curl -fsS http://localhost:8080/healthz || exit 1
 
 # Run migrations then start the API.
-ENTRYPOINT ["/bin/sh", "-c", "/app/migrate -url \"$CADENCE_DATABASE_URL\" up && exec /app/api"]
+ENTRYPOINT ["/bin/sh", "-c", "/app/migrate up && exec /app/api"]
