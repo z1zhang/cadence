@@ -256,10 +256,10 @@
     "renewPaidFailed": "周期已续期，但付款记录失败：{{message}}"
   },
   "cycle": {
-    "day": "按日",
-    "week": "按周",
-    "month": "按月",
-    "year": "按年",
+    "day": "每日",
+    "week": "每周",
+    "month": "每月",
+    "year": "每年",
     "every": "每 {{interval}} {{unit}}"
   },
   "status": {
