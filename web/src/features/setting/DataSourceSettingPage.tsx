@@ -16,7 +16,7 @@ import {
   useDataSourceProviders,
   useDataSources,
   type DataSourceKind,
-} from "@/lib/datasources";
+} from "@/lib/datasource";
 import { DateFormat } from "@/components/data-display/money";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { Badge } from "@/components/ui/badge";

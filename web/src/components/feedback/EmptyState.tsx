@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { InboxIcon } from "lucide-react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/util";
 
 /** Centered empty placeholder for tables and lists. */
 export function EmptyState({

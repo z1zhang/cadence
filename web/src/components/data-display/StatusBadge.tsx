@@ -2,7 +2,7 @@ import { HandIcon, RepeatIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/util";
 
 /** Semantic tint levels for status pills (blueprint §8). */
 type Tone = "success" | "info" | "warning" | "danger" | "muted";

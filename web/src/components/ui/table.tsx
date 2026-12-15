@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/util";
 
 /**
  * Table with frozen first/last columns and runtime-measured edge

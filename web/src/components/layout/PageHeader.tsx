@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/util";
 
 /** Standard page hero (blueprint §6): title + description + actions. */
 export function PageHeader({

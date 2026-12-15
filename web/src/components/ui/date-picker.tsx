@@ -7,7 +7,7 @@ import { enUS, zhCN } from "react-day-picker/locale";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/util";
 
 // DatePicker is the blueprint-mandated UI date field (no raw
 // <input type="date">). Value is the canonical "yyyy-MM-dd" string.

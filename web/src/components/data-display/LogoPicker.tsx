@@ -5,7 +5,7 @@ import { ImageIcon, SearchIcon, UploadIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { errorText, type IconSearchResult } from "@/lib/api-client";
-import { useIconSearch } from "@/lib/datasources";
+import { useIconSearch } from "@/lib/datasource";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

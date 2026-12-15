@@ -1,5 +1,5 @@
 import { CategoryIcon } from "@/components/data-display/CategoryIcon";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/util";
 
 /**
  * One logo slot for both subscriptions and equipment: the chosen image when

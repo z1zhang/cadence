@@ -30,7 +30,7 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { setLanguage } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/util";
 
 type NavItem = {
   to: string;
