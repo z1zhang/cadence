@@ -680,7 +680,7 @@
     "noBundle": "无套装组",
     "bundleNew": "新建套装组…",
     "noVendor": "未指定",
-    "vendorCustom": "自定义…",
+    "vendorCustom": "自定义",
     "vendorCustomPlaceholder": "输入购买渠道",
     "vendorPreset": {
       "jd": "京东",

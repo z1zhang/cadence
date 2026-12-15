@@ -310,7 +310,7 @@ export function EquipmentForm({
       </div>
 
       <div className="grid grid-cols-2 gap-4">
-        <div className="flex flex-col gap-2">
+        <div className="order-2 flex flex-col gap-2">
           <Label htmlFor="eq-vendor">{t("equipment.vendor")}</Label>
           <Controller
             control={control}
@@ -322,7 +322,7 @@ export function EquipmentForm({
                 options.push({ value: current, labelKey: "" });
               }
               return (
-                <>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <Select
                     value={customVendor ? CUSTOM_VENDOR : current || NO_VENDOR}
                     onValueChange={(value) => {
@@ -335,7 +335,11 @@ export function EquipmentForm({
                       field.onChange(value === NO_VENDOR ? "" : value);
                     }}
                   >
-                    <SelectTrigger id="eq-vendor" aria-label={t("equipment.vendor")}>
+                    <SelectTrigger
+                      id="eq-vendor"
+                      aria-label={t("equipment.vendor")}
+                      className="w-32 shrink-0"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -357,14 +361,15 @@ export function EquipmentForm({
                       aria-label={t("equipment.vendorCustomPlaceholder")}
                       value={current}
                       onChange={(event) => field.onChange(event.target.value)}
+                      className="w-auto min-w-0 flex-1 basis-24"
                     />
                   ) : null}
-                </>
+                </div>
               );
             }}
           />
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="order-1 flex flex-col gap-2">
           <Label>{t("equipment.bundle")}</Label>
           <Controller
           control={control}

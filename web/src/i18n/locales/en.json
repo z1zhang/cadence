@@ -684,7 +684,7 @@
     "noBundle": "No bundle",
     "bundleNew": "New bundle…",
     "noVendor": "Not set",
-    "vendorCustom": "Custom…",
+    "vendorCustom": "Custom",
     "vendorCustomPlaceholder": "Enter purchase channel",
     "vendorPreset": {
       "jd": "JD.com",
