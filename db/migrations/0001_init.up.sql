@@ -77,12 +77,6 @@ CREATE TABLE "cadence_equipment" (
     "purchase_channel_id" uuid
 );
 
-CREATE TABLE "cadence_equipment_tag" (
-    "equipment_id" uuid NOT NULL,
-    "tag_id" uuid NOT NULL,
-    "workspace_id" uuid NOT NULL
-);
-
 CREATE TABLE "cadence_exchange_rate" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "workspace_id" uuid NOT NULL,
@@ -210,10 +204,12 @@ CREATE TABLE "cadence_subscription" (
     "logo_slug" character varying(200)
 );
 
-CREATE TABLE "cadence_subscription_tag" (
-    "subscription_id" uuid NOT NULL,
+CREATE TABLE "cadence_tag" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "workspace_id" uuid NOT NULL,
     "tag_id" uuid NOT NULL,
-    "workspace_id" uuid NOT NULL
+    "subscription_id" uuid,
+    "equipment_id" uuid
 );
 
 CREATE TABLE "cadence_user" (
@@ -270,8 +266,6 @@ ALTER TABLE "cadence_equipment" ADD CONSTRAINT "equipment_price_check" CHECK (pu
 ALTER TABLE "cadence_equipment" ADD CONSTRAINT "equipment_resale_check" CHECK (resale_amount IS NULL OR resale_amount >= 0::numeric);
 ALTER TABLE "cadence_equipment" ADD CONSTRAINT "equipment_status_check" CHECK (status::text = ANY (ARRAY['in_use'::character varying, 'idle'::character varying, 'retired'::character varying, 'sold'::character varying, 'lost'::character varying]::text[]));
 
-ALTER TABLE "cadence_equipment_tag" ADD CONSTRAINT "cadence_equipment_tag_pkey" PRIMARY KEY (equipment_id, tag_id);
-
 ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_pkey" PRIMARY KEY (id);
 ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_workspace_id_base_currency_quote_currency_ra_key" UNIQUE (workspace_id, base_currency, quote_currency, rate_date);
 ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_rate_check" CHECK (rate > 0::numeric);
@@ -310,7 +304,10 @@ ALTER TABLE "cadence_subscription" ADD CONSTRAINT "subscriptions_billing_interva
 ALTER TABLE "cadence_subscription" ADD CONSTRAINT "subscriptions_billing_unit_check" CHECK (billing_unit::text = ANY (ARRAY['day'::character varying, 'week'::character varying, 'month'::character varying, 'year'::character varying]::text[]));
 ALTER TABLE "cadence_subscription" ADD CONSTRAINT "subscriptions_status_check" CHECK (status::text = ANY (ARRAY['trial'::character varying, 'active'::character varying, 'paused'::character varying, 'cancelled'::character varying, 'expired'::character varying]::text[]));
 
-ALTER TABLE "cadence_subscription_tag" ADD CONSTRAINT "cadence_subscription_tag_pkey" PRIMARY KEY (subscription_id, tag_id);
+ALTER TABLE "cadence_tag" ADD CONSTRAINT "cadence_tag_pkey" PRIMARY KEY (id);
+ALTER TABLE "cadence_tag" ADD CONSTRAINT "cadence_tag_target_check" CHECK ((subscription_id IS NOT NULL) <> (equipment_id IS NOT NULL));
+ALTER TABLE "cadence_tag" ADD CONSTRAINT "cadence_tag_subscription_unique" UNIQUE (workspace_id, tag_id, subscription_id);
+ALTER TABLE "cadence_tag" ADD CONSTRAINT "cadence_tag_equipment_unique" UNIQUE (workspace_id, tag_id, equipment_id);
 
 ALTER TABLE "cadence_user" ADD CONSTRAINT "users_pkey" PRIMARY KEY (id);
 
@@ -329,9 +326,10 @@ CREATE INDEX cadence_equipment_bundle_idx ON public.cadence_equipment USING btre
 CREATE INDEX cadence_equipment_category_idx ON public.cadence_equipment USING btree (category_id);
 CREATE INDEX cadence_equipment_purchase_channel_idx ON public.cadence_equipment USING btree (purchase_channel_id);
 CREATE INDEX cadence_equipment_status_idx ON public.cadence_equipment USING btree (workspace_id, status);
-CREATE INDEX cadence_equipment_tag_tag_idx ON public.cadence_equipment_tag USING btree (tag_id, workspace_id);
 CREATE INDEX cadence_equipment_workspace_idx ON public.cadence_equipment USING btree (workspace_id);
-CREATE INDEX cadence_subscription_tag_tag_idx ON public.cadence_subscription_tag USING btree (tag_id, workspace_id);
+CREATE INDEX cadence_tag_equipment_idx ON public.cadence_tag USING btree (workspace_id, equipment_id);
+CREATE INDEX cadence_tag_subscription_idx ON public.cadence_tag USING btree (workspace_id, subscription_id);
+CREATE INDEX cadence_tag_tag_idx ON public.cadence_tag USING btree (workspace_id, tag_id);
 CREATE INDEX data_source_due_idx ON public.cadence_data_source USING btree (workspace_id, last_sync_at) WHERE (enabled AND ((kind)::text = 'exchange_rate'::text));
 CREATE INDEX dictionary_kind_idx ON public.cadence_dictionary_item USING btree (workspace_id, kind);
 CREATE INDEX dictionary_parent_idx ON public.cadence_dictionary_item USING btree (workspace_id, parent_id);
@@ -362,8 +360,6 @@ ALTER TABLE "cadence_equipment" ADD CONSTRAINT "equipment_brand_workspace_fkey" 
 ALTER TABLE "cadence_equipment" ADD CONSTRAINT "equipment_bundle_workspace_fkey" FOREIGN KEY (bundle_id, workspace_id) REFERENCES cadence_dictionary_item(id, workspace_id) ON DELETE SET NULL (bundle_id);
 ALTER TABLE "cadence_equipment" ADD CONSTRAINT "equipment_category_workspace_fkey" FOREIGN KEY (category_id, workspace_id) REFERENCES cadence_dictionary_item(id, workspace_id) ON DELETE SET NULL (category_id);
 ALTER TABLE "cadence_equipment" ADD CONSTRAINT "equipment_purchase_channel_workspace_fkey" FOREIGN KEY (purchase_channel_id, workspace_id) REFERENCES cadence_dictionary_item(id, workspace_id) ON DELETE SET NULL (purchase_channel_id);
-ALTER TABLE "cadence_equipment_tag" ADD CONSTRAINT "equipment_tag_equipment_workspace_fkey" FOREIGN KEY (equipment_id, workspace_id) REFERENCES cadence_equipment(id, workspace_id) ON DELETE CASCADE;
-ALTER TABLE "cadence_equipment_tag" ADD CONSTRAINT "equipment_tag_tag_workspace_fkey" FOREIGN KEY (tag_id, workspace_id) REFERENCES cadence_dictionary_item(id, workspace_id) ON DELETE CASCADE;
 ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_icon_search_cache" ADD CONSTRAINT "icon_search_cache_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_notification_log" ADD CONSTRAINT "notification_logs_subscription_id_fkey" FOREIGN KEY (subscription_id) REFERENCES cadence_subscription(id) ON DELETE CASCADE;
@@ -375,8 +371,9 @@ ALTER TABLE "cadence_reminder_rule" ADD CONSTRAINT "reminder_rules_workspace_id_
 ALTER TABLE "cadence_session" ADD CONSTRAINT "sessions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES cadence_user(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_subscription" ADD CONSTRAINT "subscription_category_workspace_fkey" FOREIGN KEY (category_id, workspace_id) REFERENCES cadence_dictionary_item(id, workspace_id) ON DELETE SET NULL (category_id);
 ALTER TABLE "cadence_subscription" ADD CONSTRAINT "subscriptions_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
-ALTER TABLE "cadence_subscription_tag" ADD CONSTRAINT "subscription_tag_subscription_workspace_fkey" FOREIGN KEY (subscription_id, workspace_id) REFERENCES cadence_subscription(id, workspace_id) ON DELETE CASCADE;
-ALTER TABLE "cadence_subscription_tag" ADD CONSTRAINT "subscription_tag_tag_workspace_fkey" FOREIGN KEY (tag_id, workspace_id) REFERENCES cadence_dictionary_item(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE "cadence_tag" ADD CONSTRAINT "cadence_tag_equipment_workspace_fkey" FOREIGN KEY (equipment_id, workspace_id) REFERENCES cadence_equipment(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE "cadence_tag" ADD CONSTRAINT "cadence_tag_item_workspace_fkey" FOREIGN KEY (tag_id, workspace_id) REFERENCES cadence_dictionary_item(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE "cadence_tag" ADD CONSTRAINT "cadence_tag_subscription_workspace_fkey" FOREIGN KEY (subscription_id, workspace_id) REFERENCES cadence_subscription(id, workspace_id) ON DELETE CASCADE;
 ALTER TABLE "cadence_workspace_currency" ADD CONSTRAINT "workspace_currencies_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_workspace_member" ADD CONSTRAINT "workspace_members_user_id_fkey" FOREIGN KEY (user_id) REFERENCES cadence_user(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_workspace_member" ADD CONSTRAINT "workspace_members_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;

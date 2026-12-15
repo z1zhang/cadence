@@ -77,9 +77,10 @@ func TestMigrationsUpAndDown(t *testing.T) {
 
 	wantTables := []string{
 		"cadence_user", "cadence_session", "cadence_workspace", "cadence_workspace_member",
-		"cadence_dictionary_item", "cadence_subscription", "schema_migrations",
+		"cadence_dictionary_item", "cadence_subscription", "cadence_tag", "schema_migrations",
 	}
 	assertTablesExist(t, conn, wantTables)
+	assertTablesMissing(t, conn, []string{"cadence_equipment_tag", "cadence_subscription_tag"})
 
 	// 5. Assert the key v1.1 constraints are really in the database —
 	// not just in our SQL text.
@@ -148,7 +149,7 @@ func TestInitScriptCanBeImportedManually(t *testing.T) {
 	require.Equal(t, uint(1), version)
 	require.False(t, dirty)
 	assertTablesExist(t, conn, []string{
-		"cadence_dictionary_item", "cadence_equipment", "schema_migrations",
+		"cadence_dictionary_item", "cadence_equipment", "cadence_tag", "schema_migrations",
 	})
 }
 
@@ -163,6 +164,20 @@ func assertTablesExist(t *testing.T, conn *pgx.Conn, tables []string) {
 		).Scan(&exists)
 		require.NoError(t, err)
 		require.True(t, exists, "table %q missing after migration", name)
+	}
+}
+
+func assertTablesMissing(t *testing.T, conn *pgx.Conn, tables []string) {
+	t.Helper()
+	for _, name := range tables {
+		var exists bool
+		err := conn.QueryRow(context.Background(),
+			`SELECT EXISTS (
+			     SELECT 1 FROM information_schema.tables
+			     WHERE table_schema = 'public' AND table_name = $1)`, name,
+		).Scan(&exists)
+		require.NoError(t, err)
+		require.False(t, exists, "obsolete table %q should be gone", name)
 	}
 }
 

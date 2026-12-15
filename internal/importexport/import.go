@@ -395,7 +395,7 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 					tag = row
 				}
 				if err := tx.Exec(
-					`INSERT INTO cadence_subscription_tag (subscription_id, tag_id, workspace_id)
+					`INSERT INTO cadence_tag (subscription_id, tag_id, workspace_id)
 					 VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
 					row.ID, tag.ID, wsID,
 				).Error; err != nil {

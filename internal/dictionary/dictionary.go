@@ -145,13 +145,14 @@ const itemCountExpr = `CASE di.kind
         WHERE e.bundle_id = di.id
           AND e.workspace_id = di.workspace_id)
     WHEN 'tag' THEN (
-        (SELECT COUNT(*) FROM cadence_subscription_tag st
+        (SELECT COUNT(*) FROM cadence_tag ct
          JOIN cadence_subscription s
-           ON s.id = st.subscription_id AND s.workspace_id = st.workspace_id
-         WHERE st.tag_id = di.id AND st.workspace_id = di.workspace_id
+           ON s.id = ct.subscription_id AND s.workspace_id = ct.workspace_id
+         WHERE ct.tag_id = di.id AND ct.workspace_id = di.workspace_id
            AND s.deleted_at IS NULL)
-        + (SELECT COUNT(*) FROM cadence_equipment_tag et
-           WHERE et.tag_id = di.id AND et.workspace_id = di.workspace_id))
+        + (SELECT COUNT(*) FROM cadence_tag ct
+           WHERE ct.tag_id = di.id AND ct.workspace_id = di.workspace_id
+             AND ct.equipment_id IS NOT NULL))
     ELSE 0
 END`
 
@@ -470,14 +471,14 @@ func (s *Service) SetSubscriptionTags(ctx context.Context, workspaceID, subscrip
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec(
-			`DELETE FROM cadence_subscription_tag WHERE subscription_id = ? AND workspace_id = ?`,
+			`DELETE FROM cadence_tag WHERE subscription_id = ? AND workspace_id = ?`,
 			subscriptionID, workspaceID,
 		).Error; err != nil {
 			return webutil.MapDBError(err)
 		}
 		for _, tagID := range ids {
 			if err := tx.Exec(
-				`INSERT INTO cadence_subscription_tag (subscription_id, tag_id, workspace_id) VALUES (?, ?, ?)`,
+				`INSERT INTO cadence_tag (subscription_id, tag_id, workspace_id) VALUES (?, ?, ?)`,
 				subscriptionID, tagID, workspaceID,
 			).Error; err != nil {
 				return webutil.MapDBError(err)
@@ -499,14 +500,14 @@ func (s *Service) SetEquipmentTags(ctx context.Context, workspaceID, equipmentID
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec(
-			`DELETE FROM cadence_equipment_tag WHERE equipment_id = ? AND workspace_id = ?`,
+			`DELETE FROM cadence_tag WHERE equipment_id = ? AND workspace_id = ?`,
 			equipmentID, workspaceID,
 		).Error; err != nil {
 			return webutil.MapDBError(err)
 		}
 		for _, tagID := range ids {
 			if err := tx.Exec(
-				`INSERT INTO cadence_equipment_tag (equipment_id, tag_id, workspace_id) VALUES (?, ?, ?)`,
+				`INSERT INTO cadence_tag (equipment_id, tag_id, workspace_id) VALUES (?, ?, ?)`,
 				equipmentID, tagID, workspaceID,
 			).Error; err != nil {
 				return webutil.MapDBError(err)
@@ -527,11 +528,12 @@ func (s *Service) SubscriptionTags(ctx context.Context, workspaceID uuid.UUID, i
 		Name string    `gorm:"column:name"`
 	}
 	err := s.db.WithContext(ctx).Raw(`
-		SELECT st.subscription_id AS id, di.name
-		FROM cadence_subscription_tag st
+		SELECT ct.subscription_id AS id, di.name
+		FROM cadence_tag ct
 		JOIN cadence_dictionary_item di
-		  ON di.id = st.tag_id AND di.workspace_id = st.workspace_id AND di.kind = 'tag'
-		WHERE st.workspace_id = ? AND st.subscription_id IN ?
+		  ON di.id = ct.tag_id AND di.workspace_id = ct.workspace_id AND di.kind = 'tag'
+		WHERE ct.workspace_id = ? AND ct.subscription_id IN ?
+		  AND ct.subscription_id IS NOT NULL
 		ORDER BY di.sort_order, di.name`, workspaceID, ids).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("load subscription tags: %w", err)
@@ -553,11 +555,12 @@ func (s *Service) EquipmentTags(ctx context.Context, workspaceID uuid.UUID, ids 
 		Name string    `gorm:"column:name"`
 	}
 	err := s.db.WithContext(ctx).Raw(`
-		SELECT et.equipment_id AS id, di.name
-		FROM cadence_equipment_tag et
+		SELECT ct.equipment_id AS id, di.name
+		FROM cadence_tag ct
 		JOIN cadence_dictionary_item di
-		  ON di.id = et.tag_id AND di.workspace_id = et.workspace_id AND di.kind = 'tag'
-		WHERE et.workspace_id = ? AND et.equipment_id IN ?
+		  ON di.id = ct.tag_id AND di.workspace_id = ct.workspace_id AND di.kind = 'tag'
+		WHERE ct.workspace_id = ? AND ct.equipment_id IN ?
+		  AND ct.equipment_id IS NOT NULL
 		ORDER BY di.sort_order, di.name`, workspaceID, ids).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("load equipment tags: %w", err)

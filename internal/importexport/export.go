@@ -86,11 +86,11 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		Name           string `gorm:"column:name"`
 	}
 	if err := h.db.WithContext(ctx).Raw(`
-		SELECT st.subscription_id::text AS subscription_id, di.name
-		FROM cadence_subscription_tag st
+		SELECT ct.subscription_id::text AS subscription_id, di.name
+		FROM cadence_tag ct
 		JOIN cadence_dictionary_item di
-		  ON di.id = st.tag_id AND di.workspace_id = st.workspace_id AND di.kind = 'tag'
-		WHERE st.workspace_id = ?
+		  ON di.id = ct.tag_id AND di.workspace_id = ct.workspace_id AND di.kind = 'tag'
+		WHERE ct.workspace_id = ? AND ct.subscription_id IS NOT NULL
 		ORDER BY di.sort_order, di.name`, wsID).Scan(&subTags).Error; err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
