@@ -273,6 +273,7 @@ export function EquipmentForm({
                 onChange={(next) => field.onChange(next ?? "")}
                 placeholder={t("equipment.warrantyEnd")}
                 clearable
+                className="sm:w-full"
               />
             )}
           />
