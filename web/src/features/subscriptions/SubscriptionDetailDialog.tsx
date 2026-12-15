@@ -488,7 +488,6 @@ function SubscriptionDetailBody({
         <Card>
           <CardHeader>
             <CardTitle>{t("subscriptionDetail.billing")}</CardTitle>
-            <CardDescription>{t("subscriptionDetail.billingDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
             {/* Headline: what it costs, per what cycle, normalized both ways. */}

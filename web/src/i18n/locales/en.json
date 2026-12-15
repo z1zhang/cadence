@@ -196,7 +196,6 @@
   },
   "subscriptionDetail": {
     "billing": "Subscription",
-    "billingDesc": "Price, cycle and renewal",
     "amount": "Amount",
     "details": "Notes & links",
     "category": "Category",

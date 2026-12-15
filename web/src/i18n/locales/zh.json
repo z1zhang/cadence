@@ -196,7 +196,6 @@
   },
   "subscriptionDetail": {
     "billing": "订阅信息",
-    "billingDesc": "金额、周期与续费",
     "amount": "金额",
     "details": "备注与链接",
     "category": "分类",
