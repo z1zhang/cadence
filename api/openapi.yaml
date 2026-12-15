@@ -960,7 +960,7 @@ paths:
                 parent_id:
                   type: [string, "null"]
                   format: uuid
-                  description: Optional top-level parent; only one level of nesting is allowed.
+                  description: Optional top-level parent in the same scope; only one level of nesting is allowed.
       responses:
         "201": { description: Created, content: { application/json: { schema: { type: object, properties: { category: { $ref: "#/components/schemas/Category" } } } } } }
         "409": { description: Name exists, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -1495,7 +1495,8 @@ paths:
       summary: List equipment with per-item and aggregate cost
       parameters:
         - { name: status, in: query, schema: { type: string } }
-        - { name: category_id, in: query, schema: { type: string } }
+        - { name: category_id, in: query, schema: { type: string }, description: Filter by category; includes its sub-categories unless exact=true }
+        - { name: exact, in: query, schema: { type: boolean }, description: Match category_id exactly, ignoring sub-categories }
         - { name: q, in: query, schema: { type: string } }
         - name: sort
           in: query

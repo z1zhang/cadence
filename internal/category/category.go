@@ -172,7 +172,7 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 		SortOrder:   sortOrder,
 		IsSystem:    false,
 	}
-	parentID, err := s.resolveParent(ctx, workspaceID, in.ParentID, uuid.Nil)
+	parentID, err := s.resolveParent(ctx, workspaceID, in.ParentID, uuid.Nil, scope)
 	if err != nil {
 		return Category{}, err
 	}
@@ -237,7 +237,7 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		}
 	}
 	if in.ParentID != nil {
-		parentID, err := s.resolveParent(ctx, workspaceID, in.ParentID, id)
+		parentID, err := s.resolveParent(ctx, workspaceID, in.ParentID, id, existing.Scope)
 		if err != nil {
 			return Category{}, err
 		}
@@ -254,9 +254,11 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 }
 
 // resolveParent validates an optional parent reference: same workspace,
-// top level itself (one level only), and never the category itself.
-// A nil pointer means "unchanged"; an empty string means "no parent".
-func (s *Service) resolveParent(ctx context.Context, workspaceID uuid.UUID, raw *string, self uuid.UUID) (*uuid.UUID, error) {
+// same scope (subscription categories only nest under subscription ones,
+// equipment under equipment), top level itself (one level only), and never
+// the category itself. A nil pointer means "unchanged"; an empty string
+// means "no parent".
+func (s *Service) resolveParent(ctx context.Context, workspaceID uuid.UUID, raw *string, self uuid.UUID, scope string) (*uuid.UUID, error) {
 	if raw == nil {
 		return nil, nil
 	}
@@ -283,6 +285,9 @@ func (s *Service) resolveParent(ctx context.Context, workspaceID uuid.UUID, raw 
 	}
 	if parent.ParentID != nil {
 		return nil, webutil.Field("parent_id", "categories are two levels deep; pick a top-level category")
+	}
+	if parent.Scope != scope {
+		return nil, webutil.Field("parent_id", "the parent must belong to the same scope")
 	}
 	return &id, nil
 }

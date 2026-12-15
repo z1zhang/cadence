@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
 import type { Equipment } from "@/lib/api-client";
-import { useCategories } from "@/hooks/use-categories";
+import { useCategories, categoryTree } from "@/hooks/use-categories";
 import { useWorkspace } from "@/lib/currency";
 import { CurrencySelect } from "@/components/data-display/CurrencySelect";
 import { LogoPicker } from "@/components/data-display/LogoPicker";
@@ -68,6 +68,14 @@ export function EquipmentForm({
   const { t } = useTranslation();
   const { data: ws } = useWorkspace();
   const { data: categories = [] } = useCategories("equipment");
+  const categoryOptions = useMemo(() => {
+    const out: { id: string; name: string; depth: number }[] = [];
+    for (const parent of categoryTree(categories)) {
+      out.push({ id: parent.id, name: parent.name, depth: 0 });
+      for (const child of parent.children) out.push({ id: child.id, name: child.name, depth: 1 });
+    }
+    return out;
+  }, [categories]);
   const schema = useMemo(() => buildSchema(t), [t]);
 
   const {
@@ -145,8 +153,12 @@ export function EquipmentForm({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NO_CATEGORY}>{t("equipment.noCategory")}</SelectItem>
-                  {categories.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
+                  {categoryOptions.map((c) => (
+                    <SelectItem
+                      key={c.id}
+                      value={c.id}
+                      className={c.depth === 1 ? "pl-8" : undefined}
+                    >
                       {c.name}
                     </SelectItem>
                   ))}

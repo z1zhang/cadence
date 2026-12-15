@@ -1582,7 +1582,7 @@ export interface paths {
                         sort_order?: number;
                         /**
                          * Format: uuid
-                         * @description Optional top-level parent; only one level of nesting is allowed.
+                         * @description Optional top-level parent in the same scope; only one level of nesting is allowed.
                          */
                         parent_id?: string | null;
                     };
@@ -3058,7 +3058,10 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: string;
+                    /** @description Filter by category; includes its sub-categories unless exact=true */
                     category_id?: string;
+                    /** @description Match category_id exactly */
+                    exact?: boolean;
                     q?: string;
                     sort?: "purchase_desc" | "daily_asc" | "daily_desc" | "price_desc" | "name";
                 };

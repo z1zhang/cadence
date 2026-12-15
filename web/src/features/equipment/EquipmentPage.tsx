@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import {
@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { api, errorText, type Equipment } from "@/lib/api-client";
-import { useCategories } from "@/hooks/use-categories";
+import { useCategories, categoryTree } from "@/hooks/use-categories";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -112,6 +112,7 @@ export function EquipmentPage() {
 
   const { data: categories = [] } = useCategories("equipment");
   const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
+  const tree = categoryTree(categories);
   const items = data?.equipment ?? [];
 
   const invalidate = () => {
@@ -228,7 +229,12 @@ export function EquipmentPage() {
     onError: (err) => toast.error(errorText(err)),
   });
 
-  const categoryLabel = (e: Equipment) => e.category_name || t("equipment.noCategory");
+  const categoryLabel = (e: Equipment) => {
+    const cat = categories.find((c) => c.id === e.category_id);
+    if (!cat) return e.category_name || t("equipment.noCategory");
+    const parent = cat.parent_id ? categories.find((c) => c.id === cat.parent_id) : undefined;
+    return parent ? `${parent.name} · ${cat.name}` : cat.name;
+  };
   const statusPill = (s: string) => (
     <StatusBadge tone={statusTones[s] ?? "info"} label={t(`equipment.status.${s}`, s)} />
   );
@@ -307,11 +313,22 @@ export function EquipmentPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL_CATEGORIES}>{t("equipment.allCategories")}</SelectItem>
-            {categories.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.name}
-              </SelectItem>
-            ))}
+            {tree.map((parent) =>
+              parent.children.length === 0 ? (
+                <SelectItem key={parent.id} value={parent.id}>
+                  {parent.name}
+                </SelectItem>
+              ) : (
+                <Fragment key={parent.id}>
+                  <SelectItem value={parent.id}>{parent.name}</SelectItem>
+                  {parent.children.map((child) => (
+                    <SelectItem key={child.id} value={child.id} className="pl-8">
+                      {child.name}
+                    </SelectItem>
+                  ))}
+                </Fragment>
+              ),
+            )}
           </SelectContent>
         </Select>
         <Select value={sort} onValueChange={setSort}>
@@ -515,6 +532,7 @@ export function EquipmentPage() {
         <EquipmentDetail
           item={detailTarget}
           categoryIcon={categoryIconById.get(detailTarget.category_id ?? "")}
+          categoryPath={categoryLabel(detailTarget)}
           onClose={() => setDetailTarget(null)}
           onEdit={() => {
             setEditTarget(detailTarget);
@@ -553,6 +571,7 @@ export function EquipmentPage() {
 function EquipmentDetail({
   item,
   categoryIcon,
+  categoryPath,
   onClose,
   onEdit,
   onRetire,
@@ -561,6 +580,7 @@ function EquipmentDetail({
 }: {
   item: Equipment;
   categoryIcon?: string;
+  categoryPath?: string;
   onClose: () => void;
   onEdit: () => void;
   onRetire: () => void;
@@ -598,6 +618,7 @@ function EquipmentDetail({
           </DialogTitle>
           <DialogDescription>
             {[item.brand, item.model].filter(Boolean).join(" · ") ||
+              categoryPath ||
               item.category_name ||
               t("equipment.noCategory")}
           </DialogDescription>
@@ -695,7 +716,10 @@ function EquipmentDetail({
                   t("equipment.price"),
                   <MoneyDisplay amount={item.purchase_price} currency={item.currency} />,
                 )}
-                {row(t("equipment.category"), item.category_name || t("equipment.noCategory"))}
+                {row(
+            t("equipment.category"),
+            categoryPath || item.category_name || t("equipment.noCategory"),
+          )}
                 {item.vendor ? row(t("equipment.vendor"), item.vendor) : null}
                 {item.serial_number ? row(t("equipment.serial"), item.serial_number) : null}
                 {item.warranty_end

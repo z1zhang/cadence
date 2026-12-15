@@ -13,8 +13,11 @@ import (
 type Filter struct {
 	// Status filters by life-cycle state ("in_use", "retired", …).
 	Status string
-	// Category filters by equipment category id.
+	// CategoryID filters by equipment category id; sub-categories are
+	// included unless ExactCategory is set.
 	CategoryID string
+	// ExactCategory matches CategoryID only, ignoring its children.
+	ExactCategory bool
 	// Q is a case-insensitive substring match on name/brand/model.
 	Q string
 	// Sort is one of purchase_desc, daily_asc, daily_desc, price_desc, name.
@@ -52,7 +55,15 @@ func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, f Filt
 		q = q.Where("status = ?", f.Status)
 	}
 	if f.CategoryID != "" {
-		q = q.Where("category_id = ?", f.CategoryID)
+		if f.ExactCategory {
+			q = q.Where("category_id = ?", f.CategoryID)
+		} else {
+			// Filtering by an umbrella category includes its children
+			// (e.g. 数码 -> 手机 / 平板), one level deep.
+			q = q.Where(
+				"category_id = ? OR category_id IN (SELECT id FROM cadence_category WHERE workspace_id = ? AND parent_id = ?)",
+				f.CategoryID, workspaceID, f.CategoryID)
+		}
 	}
 	if f.Q != "" {
 		like := "%" + f.Q + "%"

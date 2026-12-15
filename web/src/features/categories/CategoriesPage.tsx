@@ -115,7 +115,7 @@ function CategoryDialog({
         name: values.name,
         ...(values.icon ? { icon: values.icon } : {}),
         ...(!editing ? { scope } : {}),
-        ...(scope === "subscription" ? { parent_id: parent } : {}),
+        parent_id: parent,
       };
       if (editing) {
         const { error } = await api.PATCH("/categories/{id}", {
@@ -200,7 +200,6 @@ function CategoryDialog({
             />
             {errors.name && <p className="text-destructive text-sm">{errors.name.message}</p>}
           </div>
-          {scope === "subscription" ? (
           <div className="flex flex-col gap-2">
             <Label>{t("categories.parent")}</Label>
             <Select
@@ -224,7 +223,6 @@ function CategoryDialog({
               <p className="text-muted-foreground text-xs">{t("categories.hasChildrenHint")}</p>
             ) : null}
           </div>
-          ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
