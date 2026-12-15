@@ -14,6 +14,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -92,6 +93,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_billing_unit_check")
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_status_check")
 	assertIndexExists(t, conn, "users_email_unique")
+	assertIndexExists(t, conn, "users_user_name_unique")
 	assertIndexExists(t, conn, "dictionary_workspace_kind_name_unique")
 
 	// 6. Roll back all migrations, then re-apply (tests down.sql too).
@@ -109,10 +111,10 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	assertTablesExist(t, conn, wantTables)
 }
 
-// TestInitScriptCanBeImportedManually verifies that the single bootstrap SQL
-// can be executed directly (e.g. by 1Panel/psql) and that the application's
-// startup migration then treats the schema as already current.
-func TestInitScriptCanBeImportedManually(t *testing.T) {
+// TestBootstrapSQLCanBeImportedThenMigrated verifies that the base bootstrap
+// SQL can be executed directly (e.g. by 1Panel/psql), then the application's
+// startup migration applies the remaining versioned migrations.
+func TestBootstrapSQLCanBeImportedThenMigrated(t *testing.T) {
 	baseURL := config.Env("DATABASE_URL")
 	if baseURL == "" {
 		t.Skip("CADENCE_DATABASE_URL not set; skipping integration test")
@@ -147,16 +149,21 @@ func TestInitScriptCanBeImportedManually(t *testing.T) {
 	m, err := migrate.NewWithSourceInstance("iofs", source, scratchURL)
 	require.NoError(t, err)
 	defer m.Close()
-	require.ErrorIs(t, m.Up(), migrate.ErrNoChange, "bootstrap SQL already records version 1")
+	err = m.Up()
+	if err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		t.Fatalf("migrate after bootstrap import: %v", err)
+	}
+	require.ErrorIs(t, m.Up(), migrate.ErrNoChange, "schema is already current")
 
 	version, dirty, err := m.Version()
 	require.NoError(t, err)
-	require.Equal(t, uint(1), version)
+	require.Equal(t, uint(2), version)
 	require.False(t, dirty)
 	assertTablesExist(t, conn, []string{
 		"cadence_dictionary_item", "cadence_equipment", "cadence_subscription_bill",
-		"cadence_tag", "schema_migrations",
+		"cadence_tag", "cadence_user", "schema_migrations",
 	})
+	assertIndexExists(t, conn, "users_user_name_unique")
 	assertTimestampsLast(t, conn)
 }
 

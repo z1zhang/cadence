@@ -15,12 +15,12 @@ import (
 // Repository persists identity data. The interface keeps the service
 // unit-testable; the real implementation is GORM-backed.
 type Repository interface {
-	// CreateRegistration atomically creates the user, a personal
-	// workspace, the owner membership and the default categories and
-	// payment methods (plan §3.1). Returns the persisted user (with ID)
-	// and the workspace ID.
-	CreateRegistration(ctx context.Context, user User) (User, uuid.UUID, error)
+	// CreateUser atomically creates the user, a personal workspace, the
+	// owner membership and the default dictionary data (plan §3.1).
+	// Returns the persisted user (with ID) and the workspace ID.
+	CreateUser(ctx context.Context, user User) (User, uuid.UUID, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
+	GetUserByUserName(ctx context.Context, userName string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	UpdateUserPassword(ctx context.Context, id uuid.UUID, passwordHash string) error
 
@@ -42,17 +42,23 @@ func NewRepository(db *gorm.DB) *GORMRepository {
 	return &GORMRepository{db: db}
 }
 
-// ErrEmailTaken maps the unique index violation to a domain error.
-var ErrEmailTaken = pkgerrors.ErrConflict.WithDetails(pkgerrors.Field("email", "this email is already registered"))
+var (
+	// ErrUsernameTaken reports an existing case-insensitive username.
+	ErrUsernameTaken = pkgerrors.ErrConflict.WithDetails(pkgerrors.Field("username", "this username is already registered"))
+	// ErrEmailTaken reports an existing case-insensitive email.
+	ErrEmailTaken = pkgerrors.ErrConflict.WithDetails(pkgerrors.Field("email", "this email is already registered"))
+	// ErrUserTaken covers a unique-constraint race after the pre-checks.
+	ErrUserTaken = pkgerrors.ErrConflict.WithDetails(pkgerrors.Field("username", "username or email is already registered"))
+)
 
-func (r *GORMRepository) CreateRegistration(ctx context.Context, user User) (User, uuid.UUID, error) {
+func (r *GORMRepository) CreateUser(ctx context.Context, user User) (User, uuid.UUID, error) {
 	var workspaceID uuid.UUID
 
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		user.ID = uuid.New()
 		if err := tx.Create(&user).Error; err != nil {
 			if webutil.IsUniqueViolation(err) {
-				return ErrEmailTaken
+				return ErrUserTaken
 			}
 			return fmt.Errorf("create user: %w", err)
 		}
@@ -152,6 +158,17 @@ func (r *GORMRepository) GetUserByEmail(ctx context.Context, email string) (User
 	return u, nil
 }
 
+func (r *GORMRepository) GetUserByUserName(ctx context.Context, userName string) (User, error) {
+	var u User
+	err := r.db.WithContext(ctx).
+		Where("lower(user_name) = lower(?)", userName).
+		First(&u).Error
+	if err != nil {
+		return User{}, webutil.MapDBError(err)
+	}
+	return u, nil
+}
+
 func (r *GORMRepository) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 	var u User
 	err := r.db.WithContext(ctx).Where("id = ?", id).First(&u).Error
@@ -187,18 +204,18 @@ func (r *GORMRepository) CreateSession(ctx context.Context, s Session) (Session,
 
 // sessionUserRow is the join projection for a live session.
 type sessionUserRow struct {
-	SessionID   uuid.UUID `gorm:"column:session_id"`
-	UserID      uuid.UUID `gorm:"column:user_id"`
-	Email       string    `gorm:"column:email"`
-	DisplayName string    `gorm:"column:display_name"`
-	CreatedAt   time.Time `gorm:"column:created_at"`
+	SessionID uuid.UUID `gorm:"column:session_id"`
+	UserID    uuid.UUID `gorm:"column:user_id"`
+	Email     *string   `gorm:"column:email"`
+	UserName  string    `gorm:"column:user_name"`
+	CreatedAt time.Time `gorm:"column:created_at"`
 }
 
 func (r *GORMRepository) SessionByTokenHash(ctx context.Context, tokenHash string) (User, uuid.UUID, error) {
 	var row sessionUserRow
 	err := r.db.WithContext(ctx).
 		Table("cadence_session AS s").
-		Select("s.id AS session_id, s.user_id, u.email, u.display_name, u.created_at").
+		Select("s.id AS session_id, s.user_id, u.email, u.user_name, u.created_at").
 		Joins(`JOIN "cadence_user" AS u ON u.id = s.user_id`).
 		Where("s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > now()", tokenHash).
 		Take(&row).Error
@@ -208,10 +225,10 @@ func (r *GORMRepository) SessionByTokenHash(ctx context.Context, tokenHash strin
 	// Password hash is not needed for a live session principal, but the
 	// profile fields are: /auth/session returns this user verbatim.
 	return User{
-		ID:          row.UserID,
-		Email:       row.Email,
-		DisplayName: row.DisplayName,
-		CreatedAt:   row.CreatedAt,
+		ID:        row.UserID,
+		Email:     row.Email,
+		UserName:  row.UserName,
+		CreatedAt: row.CreatedAt,
 	}, row.SessionID, nil
 }
 
@@ -237,8 +254,8 @@ func (r *GORMRepository) RevokeAllUserSessions(ctx context.Context, userID uuid.
 	return res.RowsAffected, nil
 }
 
-// Registration seed rows. These are persistence-only shapes used inside
-// the atomic registration transaction; they are not domain entities.
+// User-creation seed rows. These are persistence-only shapes used inside
+// the atomic user-creation transaction; they are not domain entities.
 type seedWorkspace struct {
 	ID           uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
 	Name         string    `gorm:"column:name"`

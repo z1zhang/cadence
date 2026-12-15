@@ -20,7 +20,8 @@ COPY internal/ ./internal/
 COPY pkg/ ./pkg/
 COPY db/ ./db/
 RUN CGO_ENABLED=0 go build -o /out/api ./cmd/api \
- && CGO_ENABLED=0 go build -o /out/migrate ./cmd/migrate
+ && CGO_ENABLED=0 go build -o /out/migrate ./cmd/migrate \
+ && CGO_ENABLED=0 go build -o /out/createuser ./cmd/createuser
 
 # ---------- 2. Frontend ----------
 FROM node:22-alpine AS frontend
@@ -41,6 +42,7 @@ RUN apk add --no-cache ca-certificates curl && adduser -D -u 10001 cadence
 WORKDIR /app
 COPY --from=backend /out/api /app/api
 COPY --from=backend /out/migrate /app/migrate
+COPY --from=backend /out/createuser /app/createuser
 COPY --from=frontend /web/dist /app/web/dist
 COPY db/migrations /app/db/migrations
 

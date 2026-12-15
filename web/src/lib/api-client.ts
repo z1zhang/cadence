@@ -35,8 +35,8 @@ export function errorText(
 
 export type User = {
   id: string;
-  email: string;
-  display_name: string;
+  user_name: string;
+  email?: string | null;
   created_at: string;
 };
 

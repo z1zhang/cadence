@@ -3,6 +3,7 @@ package identity
 import (
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -41,18 +42,12 @@ type userResponse struct {
 	User UserDTO `json:"user"`
 }
 
-type registerResponse struct {
-	User        UserDTO `json:"user"`
-	WorkspaceID string  `json:"workspace_id"`
-}
-
 type statusResponse struct {
 	Status string `json:"status"`
 }
 
 // Routes mounts the auth endpoints on r (already prefixed /api/v1).
 func (h *Handler) Routes(r chi.Router) {
-	r.Post("/auth/register", h.register)
 	r.Post("/auth/login", h.login)
 
 	// Endpoints below need a session (and CSRF header on writes).
@@ -68,55 +63,24 @@ func (h *Handler) Routes(r chi.Router) {
 
 // UserDTO is the wire representation.
 type UserDTO struct {
-	ID          string `json:"id"`
-	Email       string `json:"email"`
-	DisplayName string `json:"display_name"`
-	CreatedAt   string `json:"created_at"`
+	ID        string  `json:"id"`
+	UserName  string  `json:"user_name"`
+	Email     *string `json:"email"`
+	CreatedAt string  `json:"created_at"`
 }
 
 func toUserDTO(u User) UserDTO {
 	return UserDTO{
-		ID:          u.ID.String(),
-		Email:       u.Email,
-		DisplayName: u.DisplayName,
-		CreatedAt:   u.CreatedAt.UTC().Format(time.RFC3339),
+		ID:        u.ID.String(),
+		UserName:  u.UserName,
+		Email:     u.Email,
+		CreatedAt: u.CreatedAt.UTC().Format(time.RFC3339),
 	}
-}
-
-func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Email       string `json:"email"`
-		Password    string `json:"password"`
-		DisplayName string `json:"display_name"`
-	}
-	if err := httpserver.DecodeJSON(w, r, &req); err != nil {
-		httpserver.RespondError(w, r, h.log, err)
-		return
-	}
-
-	result, err := h.svc.Register(r.Context(), req.Email, req.Password, req.DisplayName)
-	if err != nil {
-		httpserver.RespondError(w, r, h.log, err)
-		return
-	}
-
-	// Registration logs the user in immediately.
-	token, err := h.svc.NewSession(r.Context(), result.User.ID)
-	if err != nil {
-		httpserver.RespondError(w, r, h.log, err)
-		return
-	}
-	h.setSessionCookie(w, r, token)
-
-	httpserver.WriteJSON(w, http.StatusCreated, registerResponse{
-		User:        toUserDTO(result.User),
-		WorkspaceID: result.WorkspaceID.String(),
-	})
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Email    string `json:"email"`
+		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 	if err := httpserver.DecodeJSON(w, r, &req); err != nil {
@@ -124,10 +88,10 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Rate limit by email + IP so neither a single attacker IP nor a
-	// distributed attack on one account gets a free run.
+	// Rate limit by username + IP.
 	if h.cfg.LoginRate != nil {
-		key := "login:" + req.Email + ":" + security.ClientIP(r)
+		username := strings.ToLower(strings.TrimSpace(req.Username))
+		key := "login:" + username + ":" + security.ClientIP(r)
 		if !h.cfg.LoginRate.Allow(key) {
 			httpserver.RespondError(w, r, h.log, pkgerrors.New(
 				http.StatusTooManyRequests, "rate_limited", "too many attempts, try again later"))
@@ -135,7 +99,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	result, err := h.svc.Login(r.Context(), req.Email, req.Password)
+	result, err := h.svc.Login(r.Context(), req.Username, req.Password)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return

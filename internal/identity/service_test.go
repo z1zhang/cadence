@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"strings"
 	"testing"
 
 	pkgerrors "cadence/pkg/errors"
@@ -17,6 +18,19 @@ func TestValidateEmail(t *testing.T) {
 	for _, e := range invalid {
 		if err := validateEmail(e); err == nil {
 			t.Errorf("validateEmail(%q) = nil, want error", e)
+		}
+	}
+}
+
+func TestValidateUserName(t *testing.T) {
+	for _, name := range []string{"alice", "运维-01", "a.b_c"} {
+		if err := validateUserName(name); err != nil {
+			t.Errorf("validateUserName(%q) = %v, want nil", name, err)
+		}
+	}
+	for _, name := range []string{"", " ", strings.Repeat("x", 101)} {
+		if err := validateUserName(name); err == nil {
+			t.Errorf("validateUserName(%q) = nil, want error", name)
 		}
 	}
 }
@@ -80,5 +94,18 @@ func TestEmailTakenErrorShape(t *testing.T) {
 	}
 	if _, ok := e.Details["email"]; !ok {
 		t.Error("ErrEmailTaken missing email detail")
+	}
+}
+
+func TestUsernameTakenErrorShape(t *testing.T) {
+	e := pkgerrors.AsError(ErrUsernameTaken)
+	if e == nil {
+		t.Fatal("ErrUsernameTaken is not an *pkgerrors.Error")
+	}
+	if e.Status != 409 {
+		t.Errorf("ErrUsernameTaken status = %d, want 409", e.Status)
+	}
+	if _, ok := e.Details["username"]; !ok {
+		t.Error("ErrUsernameTaken missing username detail")
 	}
 }

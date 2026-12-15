@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -47,39 +48,56 @@ func NewService(repo Repository, sessionTTL time.Duration) *Service {
 // mirrors it in the cookie Max-Age.
 func (s *Service) SessionTTL() time.Duration { return s.sessionTTL }
 
-// RegisterResult is returned by Register.
-type RegisterResult struct {
+// CreateUserResult is returned by CreateUser.
+type CreateUserResult struct {
 	User        User
 	WorkspaceID uuid.UUID
 }
 
-// Register validates the input, hashes the password and creates the
+// CreateUser validates the input, hashes the password and creates the
 // user plus their personal workspace in one transaction.
-func (s *Service) Register(ctx context.Context, email, password, displayName string) (RegisterResult, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	displayName = strings.TrimSpace(displayName)
+func (s *Service) CreateUser(ctx context.Context, userName, email, password string) (CreateUserResult, error) {
+	userName = strings.TrimSpace(userName)
+	if err := validateUserName(userName); err != nil {
+		return CreateUserResult{}, err
+	}
 
-	if err := validateEmail(email); err != nil {
-		return RegisterResult{}, err
+	email = strings.ToLower(strings.TrimSpace(email))
+	var emailPtr *string
+	if email != "" {
+		if err := validateEmail(email); err != nil {
+			return CreateUserResult{}, err
+		}
+		emailPtr = &email
 	}
 	if err := validatePassword(password); err != nil {
-		return RegisterResult{}, err
+		return CreateUserResult{}, err
 	}
-	if len(displayName) > 100 {
-		return RegisterResult{}, pkgerrors.ErrValidation.WithDetails(pkgerrors.Field("display_name", "must be at most 100 characters"))
+
+	if _, err := s.repo.GetUserByUserName(ctx, userName); err == nil {
+		return CreateUserResult{}, ErrUsernameTaken
+	} else if !errors.Is(err, pkgerrors.ErrNotFound) {
+		return CreateUserResult{}, err
+	}
+	if emailPtr != nil {
+		if _, err := s.repo.GetUserByEmail(ctx, *emailPtr); err == nil {
+			return CreateUserResult{}, ErrEmailTaken
+		} else if !errors.Is(err, pkgerrors.ErrNotFound) {
+			return CreateUserResult{}, err
+		}
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 	if err != nil {
-		return RegisterResult{}, fmt.Errorf("hashing password: %w", err)
+		return CreateUserResult{}, fmt.Errorf("hashing password: %w", err)
 	}
 
-	user := User{Email: email, PasswordHash: string(hash), DisplayName: displayName}
-	created, workspaceID, err := s.repo.CreateRegistration(ctx, user)
+	user := User{UserName: userName, Email: emailPtr, PasswordHash: string(hash)}
+	created, workspaceID, err := s.repo.CreateUser(ctx, user)
 	if err != nil {
-		return RegisterResult{}, err
+		return CreateUserResult{}, err
 	}
-	return RegisterResult{User: created, WorkspaceID: workspaceID}, nil
+	return CreateUserResult{User: created, WorkspaceID: workspaceID}, nil
 }
 
 // LoginResult is returned by Login.
@@ -89,13 +107,13 @@ type LoginResult struct {
 }
 
 // Login verifies credentials and creates a new session.
-func (s *Service) Login(ctx context.Context, email, password string) (LoginResult, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	if err := validateEmail(email); err != nil {
+func (s *Service) Login(ctx context.Context, userName, password string) (LoginResult, error) {
+	userName = strings.TrimSpace(userName)
+	if userName == "" {
 		return LoginResult{}, pkgerrors.ErrUnauthorized
 	}
 
-	user, err := s.repo.GetUserByEmail(ctx, email)
+	user, err := s.repo.GetUserByUserName(ctx, userName)
 	if err != nil {
 		// Do not reveal whether the account exists.
 		return LoginResult{}, pkgerrors.ErrUnauthorized
@@ -184,23 +202,6 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, oldPassw
 	return ChangePasswordResult{Token: token}, nil
 }
 
-// NewSession issues a fresh login session for userID and returns the
-// raw cookie token.
-func (s *Service) NewSession(ctx context.Context, userID uuid.UUID) (string, error) {
-	token, err := newSessionToken()
-	if err != nil {
-		return "", err
-	}
-	if _, err := s.repo.CreateSession(ctx, Session{
-		UserID:    userID,
-		TokenHash: hashToken(token),
-		ExpiresAt: time.Now().Add(s.sessionTTL),
-	}); err != nil {
-		return "", err
-	}
-	return token, nil
-}
-
 // newSessionToken returns 32 random bytes, base64url-encoded.
 func newSessionToken() (string, error) {
 	buf := make([]byte, 32)
@@ -222,6 +223,14 @@ func HashToken(token string) string { return hashToken(token) }
 func validateEmail(email string) error {
 	if !emailRe.MatchString(email) || len(email) > 320 {
 		return pkgerrors.ErrValidation.WithDetails(pkgerrors.Field("email", "must be a valid email address"))
+	}
+	return nil
+}
+
+func validateUserName(userName string) error {
+	if strings.TrimSpace(userName) == "" || len(userName) > 100 {
+		return pkgerrors.ErrValidation.WithDetails(pkgerrors.Field(
+			"username", "must be between 1 and 100 characters"))
 	}
 	return nil
 }

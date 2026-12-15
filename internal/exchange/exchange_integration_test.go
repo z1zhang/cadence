@@ -30,7 +30,7 @@ func fakeErAPI(hits *int32) *httptest.Server {
 // source already synced today; the scheduled tick keeps the daily filter.
 func TestManualJobRunForcesSync(t *testing.T) {
 	s := testsupport.NewServer(t)
-	c, email := testsupport.RegisterUser(t, s)
+	c, userName := testsupport.RegisterUser(t, s)
 
 	var hits int32
 	fake := fakeErAPI(&hits)
@@ -87,7 +87,7 @@ func TestManualJobRunForcesSync(t *testing.T) {
 		JOIN cadence_workspace w ON w.id = r.workspace_id
 		JOIN cadence_workspace_member m ON m.workspace_id = w.id
 		JOIN "cadence_user" u ON u.id = m.user_id
-		WHERE u.email = ?`, email).Scan(&rows).Error
+		WHERE u.user_name = ?`, userName).Scan(&rows).Error
 	require.NoError(t, err)
 	require.Equal(t, int64(1), rows, "same-day import overwrites the row")
 }

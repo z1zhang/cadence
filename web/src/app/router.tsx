@@ -37,10 +37,6 @@ export function AppRouter() {
           lazy: () => import("@/features/auth/LoginPage"),
         },
         {
-          path: "/register",
-          lazy: () => import("@/features/auth/RegisterPage"),
-        },
-        {
           path: "/",
           element: <Navigate to="/overview" replace />,
         },

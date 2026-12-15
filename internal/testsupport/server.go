@@ -197,28 +197,32 @@ func (c *Client) DoMultipart(method, url, field, filename string, data []byte) (
 	return resp.StatusCode, out
 }
 
-// RegisterUser registers a unique user and returns the client with its
-// session cookie set plus the user's email.
+// RegisterUser creates a unique user through the identity service and
+// returns a logged-in client plus the username. Public registration is
+// intentionally unavailable.
 func RegisterUser(t *testing.T, s *Server) (*Client, string) {
 	t.Helper()
+	userName := fmt.Sprintf("it-%s", uuid.NewString()[:12])
+	svc := identity.NewService(identity.NewRepository(s.DB), identity.SessionTTL)
+	_, err := svc.CreateUser(context.Background(), userName, "", "password1")
+	require.NoError(t, err, "create test user")
+
 	c := NewClient(t)
-	email := fmt.Sprintf("it-%s@test.cadence.dev", uuid.NewString()[:12])
-	status, body := c.Do("POST", s.URL+"/api/v1/auth/register", map[string]string{
-		"email":        email,
-		"password":     "password1",
-		"display_name": "Isolation Tester",
+	status, body := c.Do("POST", s.URL+"/api/v1/auth/login", map[string]string{
+		"username": userName,
+		"password": "password1",
 	}, nil)
-	require.Equal(t, 201, status, "register failed: %v", body)
-	return c, email
+	require.Equal(t, 200, status, "login failed: %v", body)
+	return c, userName
 }
 
 // LoginUser returns a second independent client for the same account
 // (own session) — used for concurrency tests.
-func LoginUser(t *testing.T, s *Server, email string) *Client {
+func LoginUser(t *testing.T, s *Server, userName string) *Client {
 	t.Helper()
 	c := NewClient(t)
 	status, body := c.Do("POST", s.URL+"/api/v1/auth/login", map[string]string{
-		"email":    email,
+		"username": userName,
 		"password": "password1",
 	}, nil)
 	require.Equal(t, 200, status, "login failed: %v", body)

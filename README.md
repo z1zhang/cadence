@@ -24,7 +24,10 @@ echo "CADENCE_DATABASE_URL=postgres://cadence:<pw>@<host>:5432/cadence?sslmode=d
 # 3. Migrate
 go run ./cmd/migrate up
 
-# 4. Run
+# 4. Create a login user (public registration is disabled)
+go run ./cmd/createuser -username admin -password 'change-me-1'
+
+# 5. Run
 go run ./cmd/api          # listens on :8080, GET /healthz
 ```
 
@@ -50,9 +53,10 @@ make generate          # regenerate frontend types from api/openapi.yaml
 cmd/api          HTTP server (mounts every domain module)
 cmd/worker       background loops only (reminders, billing, rate sync)
 cmd/migrate      migration runner
+cmd/createuser   create an account + personal workspace from the CLI
 internal/<domain>  one package per domain (domain/repository/service/handler
                    for write-heavy domains, single file for reference data)
-db/migrations    single bootstrap schema (0001_init.up.sql)
+db/migrations    baseline schema plus versioned follow-up migrations
 api/openapi.yaml API contract; `npm run generate` builds the TS client types
 web/             React app
 pkg/             money + recurrence primitives
@@ -61,11 +65,10 @@ deploy/          Docker Compose, image build script, 1Panel app package
 
 ## Deployment
 
-The latest schema lives in one file, `db/migrations/0001_init.up.sql`. The
-single image (`Dockerfile`) applies it on boot, then serves the API and the
-built SPA. The same file can also be imported directly (for example in 1Panel);
-it records the `schema_migrations` version, so a later boot won't recreate the
-tables.
+The single image (`Dockerfile`) applies all pending migrations on boot, then
+serves the API and the built SPA. `db/migrations/0001_init.up.sql` is the base
+schema; later changes such as `0002_user_login_username` are applied by the
+same startup migration step.
 
 - Full stack (app + PostgreSQL): `cd deploy && cp .env.example .env`, fill in
   the values, then `docker compose up -d --build`.

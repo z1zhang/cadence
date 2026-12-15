@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { CreditCardIcon } from "lucide-react";
 
@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 // Schema messages are translated (zod defaults leak English).
 function buildSchema(t: (k: string) => string) {
   return z.object({
-    email: z.string().min(1, t("errors.required")),
+    username: z.string().min(1, t("errors.required")),
     password: z.string().min(1, t("errors.required")),
   });
 }
@@ -39,8 +39,8 @@ export function LoginPage() {
   const onSubmit = async (values: LoginForm) => {
     const { data, error } = await api.POST("/auth/login", { body: values });
     if (error || !data?.user) {
-      setError("password", {
-        message: errorText(error, "Email or password is incorrect."),
+      setError("username", {
+        message: errorText(error, t("login.invalid")),
       });
       return;
     }
@@ -67,15 +67,16 @@ export function LoginPage() {
             onSubmit={(e) => void handleSubmit(onSubmit)(e)}
           >
             <div className="flex flex-col gap-2">
-              <Label htmlFor="email">{t("login.email")}</Label>
+              <Label htmlFor="username">{t("login.username")}</Label>
               <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                aria-invalid={!!errors.email}
-                {...register("email")}
+                id="username"
+                autoComplete="username"
+                aria-invalid={!!errors.username}
+                {...register("username")}
               />
-              {errors.email && <p className="text-destructive text-sm">{errors.email.message}</p>}
+              {errors.username && (
+                <p className="text-destructive text-sm">{errors.username.message}</p>
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="password">{t("login.password")}</Label>
@@ -92,12 +93,6 @@ export function LoginPage() {
               {isSubmitting ? t("login.submitting") : t("login.submit")}
             </Button>
           </form>
-          <p className="text-muted-foreground mt-6 text-center text-sm">
-            {t("login.noAccount")}{" "}
-            <Link to="/register" className="text-foreground font-medium underline underline-offset-4">
-              {t("login.createOne")}
-            </Link>
-          </p>
         </CardContent>
       </Card>
     </main>

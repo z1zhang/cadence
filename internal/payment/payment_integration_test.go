@@ -225,8 +225,8 @@ func TestPaymentListFilteringAndIsolation(t *testing.T) {
 // win, the other must get a 409 — never two 201s.
 func TestRefundConcurrentDoesNotExceedCharge(t *testing.T) {
 	s := testsupport.NewServer(t)
-	alice1, email := testsupport.RegisterUser(t, s)
-	alice2 := testsupport.LoginUser(t, s, email)
+	alice1, userName := testsupport.RegisterUser(t, s)
+	alice2 := testsupport.LoginUser(t, s, userName)
 
 	subID := createSubscription(t, alice1, s)
 	charge := createCharge(t, alice1, s, subID)

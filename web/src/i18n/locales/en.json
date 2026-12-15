@@ -48,23 +48,11 @@
   "login": {
     "title": "Welcome back",
     "subtitle": "Sign in to your Cadence workspace",
-    "email": "Email",
+    "username": "Username",
     "password": "Password",
     "submit": "Sign in",
     "submitting": "Signing in…",
-    "noAccount": "No account yet?",
-    "createOne": "Create one"
-  },
-  "register": {
-    "title": "Create your account",
-    "subtitle": "A personal workspace is set up automatically",
-    "email": "Email",
-    "password": "Password",
-    "displayName": "Display name",
-    "submit": "Create account",
-    "submitting": "Creating account…",
-    "alreadyRegistered": "Already registered?",
-    "signIn": "Sign in"
+    "invalid": "Username or password is incorrect"
   },
   "subscriptions": {
     "title": "Subscriptions",

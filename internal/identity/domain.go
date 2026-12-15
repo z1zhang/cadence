@@ -12,8 +12,8 @@ import (
 // "user" table (migration 0007 renamed the plural tables).
 type User struct {
 	ID           uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`
-	Email        string    `gorm:"column:email"`
-	DisplayName  string    `gorm:"column:display_name"`
+	Email        *string   `gorm:"column:email"`
+	UserName     string    `gorm:"column:user_name"`
 	PasswordHash string    `gorm:"column:password_hash"`
 	CreatedAt    time.Time `gorm:"column:created_at;type:timestamptz"`
 	UpdatedAt    time.Time `gorm:"column:updated_at;type:timestamptz"`

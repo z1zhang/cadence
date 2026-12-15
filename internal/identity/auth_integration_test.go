@@ -5,9 +5,9 @@
 //	CADENCE_DATABASE_URL=postgres://cadence:<pw>@192.168.1.202:5432/cadence?sslmode=disable
 //	go test -tags=integration ./internal/identity/
 //
-// They cover the registration -> login -> session -> logout flow,
-// duplicate email, wrong password, CSRF rejection, password change
-// session revocation and the personal workspace bootstrap.
+// They cover service-side user creation, username login, session lifecycle,
+// duplicate detection, CSRF rejection, password change revocation and login
+// rate limiting. Public registration is intentionally disabled.
 
 package identity
 
@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,9 +33,15 @@ import (
 	"cadence/internal/platform/database"
 	"cadence/internal/platform/httpserver"
 	"cadence/internal/platform/security"
+	pkgerrors "cadence/pkg/errors"
 )
 
 func setupServer(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
+	t.Helper()
+	return setupServerWithRate(t, security.NewRateLimiter(1000, time.Minute))
+}
+
+func setupServerWithRate(t *testing.T, limiter *security.RateLimiter) (*httptest.Server, *pgxpool.Pool) {
 	t.Helper()
 
 	dbURL := config.Env("DATABASE_URL")
@@ -52,9 +59,8 @@ func setupServer(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	auth := NewMiddleware(svc, "test_session", testLogger())
 	h := NewHandler(svc, HandlerConfig{
 		CookieName: "test_session",
-		// High limit: rate limiting correctness is covered by its own
-		// focused test, not by starving these flows.
-		LoginRate: security.NewRateLimiter(1000, time.Minute),
+		// Generous except for the focused rate-limit test.
+		LoginRate: limiter,
 	}, testLogger())
 	h.SetMiddleware(auth)
 
@@ -62,6 +68,13 @@ func setupServer(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 		func(cr chi.Router) { cr.Route("/api/v1", h.Routes) }))
 	t.Cleanup(srv.Close)
 	return srv, pool
+}
+
+func newIdentityService(t *testing.T, pool *pgxpool.Pool) *Service {
+	t.Helper()
+	gdb, err := database.NewGORM(pool)
+	require.NoError(t, err)
+	return NewService(NewRepository(gdb), SessionTTL)
 }
 
 // client is a browser-ish client that honors cookies and sends the
@@ -113,88 +126,127 @@ func uniqueEmail() string {
 	return fmt.Sprintf("it-%s@test.cadence.dev", uuid.NewString()[:12])
 }
 
-func TestRegisterCreatesUserWorkspaceAndDefaults(t *testing.T) {
+func uniqueUsername() string {
+	return fmt.Sprintf("it-%s", uuid.NewString()[:12])
+}
+
+func TestCreateUserCreatesWorkspaceAndDefaults(t *testing.T) {
 	srv, pool := setupServer(t)
-	c := newClient(t)
+	svc := newIdentityService(t, pool)
 
+	userName := uniqueUsername()
 	email := uniqueEmail()
-	status, body := c.do("POST", srv.URL+"/api/v1/auth/register", map[string]string{
-		"email":        email,
-		"password":     "password1",
-		"display_name": "Integration Tester",
-	})
-	require.Equal(t, 201, status, "body: %v", body)
+	result, err := svc.CreateUser(t.Context(), userName, email, "password1")
+	require.NoError(t, err)
 
-	// The registration session works immediately.
+	// Login uses the username, not the email.
+	c := newClient(t)
+	status, body := c.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
+		"username": userName,
+		"password": "password1",
+	})
+	require.Equal(t, 200, status, "body: %v", body)
+	user := body["user"].(map[string]any)
+	require.Equal(t, userName, user["user_name"])
+	require.Equal(t, email, user["email"])
+
+	// The session carries the same profile.
 	status, body = c.do("GET", srv.URL+"/api/v1/auth/session", nil)
 	require.Equal(t, 200, status, "body: %v", body)
-	require.Equal(t, email, body["user"].(map[string]any)["email"])
-	// The profile carries a real created_at, not Go's zero time: the
-	// session lookup must project the column.
+	require.Equal(t, userName, body["user"].(map[string]any)["user_name"])
 	createdAt, _ := body["user"].(map[string]any)["created_at"].(string)
 	require.NotEmpty(t, createdAt)
-	require.NotContains(t, createdAt, "0001-01-01",
-		"created_at must come from the user row, got %q", createdAt)
+	require.NotContains(t, createdAt, "0001-01-01")
 
-	// The workspace got the default categories and payment methods.
-	var userID uuid.UUID
-	require.NoError(t, pool.QueryRow(t.Context(),
-		`SELECT id FROM "cadence_user" WHERE email = $1`, email).Scan(&userID))
-	wsID := personalWorkspaceID(t, pool, userID)
-
+	// The workspace got the default dictionaries.
 	var nCat, nChannel int
 	require.NoError(t, pool.QueryRow(t.Context(),
 		`SELECT count(*) FILTER (WHERE kind IN ('subscription_category', 'equipment_category')),
 		        count(*) FILTER (WHERE kind = 'purchase_channel')
-		 FROM cadence_dictionary_item WHERE workspace_id = $1`, wsID).Scan(&nCat, &nChannel))
-	// 9 subscription categories + 9 equipment categories share the table.
-	require.Equal(t, 18, nCat, "default categories (plan §4.5)")
+		 FROM cadence_dictionary_item WHERE workspace_id = $1`, result.WorkspaceID).Scan(&nCat, &nChannel))
+	require.Equal(t, 18, nCat, "default categories (plan 4.5)")
 	require.Equal(t, 6, nChannel, "default purchase channels")
+
+	// The public registration endpoint is gone.
+	status, _ = newClient(t).do("POST", srv.URL+"/api/v1/auth/register", map[string]string{
+		"username": "other", "password": "password1",
+	})
+	require.Equal(t, http.StatusNotFound, status)
 }
 
-func TestRegisterDuplicateEmail(t *testing.T) {
-	srv, _ := setupServer(t)
+func TestCreateUserWithoutEmail(t *testing.T) {
+	srv, pool := setupServer(t)
+	svc := newIdentityService(t, pool)
+
+	userName := uniqueUsername()
+	result, err := svc.CreateUser(t.Context(), userName, "", "password1")
+	require.NoError(t, err)
+	require.Nil(t, result.User.Email)
+
 	c := newClient(t)
+	status, body := c.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
+		"username": userName,
+		"password": "password1",
+	})
+	require.Equal(t, 200, status, "body: %v", body)
+	require.Nil(t, body["user"].(map[string]any)["email"])
+}
 
+func TestCreateUserRejectsDuplicateUsernameAndEmail(t *testing.T) {
+	_, pool := setupServer(t)
+	svc := newIdentityService(t, pool)
+
+	userName := uniqueUsername()
 	email := uniqueEmail()
-	status, _ := c.do("POST", srv.URL+"/api/v1/auth/register", map[string]string{
-		"email": email, "password": "password1", "display_name": "A",
-	})
-	require.Equal(t, 201, status)
+	_, err := svc.CreateUser(t.Context(), userName, email, "password1")
+	require.NoError(t, err)
 
-	status, body := c.do("POST", srv.URL+"/api/v1/auth/register", map[string]string{
-		"email": email, "password": "password1", "display_name": "B",
-	})
-	require.Equal(t, 409, status, "body: %v", body)
+	// Username matching is case-insensitive.
+	_, err = svc.CreateUser(t.Context(), strings.ToUpper(userName), "", "password1")
+	conflict := pkgerrors.AsError(err)
+	require.NotNil(t, conflict)
+	require.Equal(t, http.StatusConflict, conflict.Status)
+	require.Contains(t, conflict.Details, "username")
+
+	_, err = svc.CreateUser(t.Context(), uniqueUsername(), email, "password1")
+	conflict = pkgerrors.AsError(err)
+	require.NotNil(t, conflict)
+	require.Equal(t, http.StatusConflict, conflict.Status)
+	require.Contains(t, conflict.Details, "email")
 }
 
 func TestLoginFlowAndLogout(t *testing.T) {
-	srv, _ := setupServer(t)
-	reg := newClient(t)
+	srv, pool := setupServer(t)
+	svc := newIdentityService(t, pool)
 
+	userName := uniqueUsername()
 	email := uniqueEmail()
-	status, _ := reg.do("POST", srv.URL+"/api/v1/auth/register", map[string]string{
-		"email": email, "password": "password1", "display_name": "A",
-	})
-	require.Equal(t, 201, status)
+	_, err := svc.CreateUser(t.Context(), userName, email, "password1")
+	require.NoError(t, err)
 
 	// Fresh client: no session cookie.
 	fresh := newClient(t)
 	status, body := fresh.do("GET", srv.URL+"/api/v1/auth/session", nil)
 	require.Equal(t, 401, status, "body: %v", body)
 
+	// Email is not a login identifier anymore.
+	status, _ = fresh.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
+		"username": email, "password": "password1",
+	})
+	require.Equal(t, 401, status)
+
 	// Wrong password reveals nothing user-specific.
 	status, body = fresh.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
-		"email": email, "password": "wrongpass1",
+		"username": userName, "password": "wrongpass1",
 	})
 	require.Equal(t, 401, status, "body: %v", body)
 
-	// Correct login.
+	// Correct login, with case-insensitive username lookup.
 	status, body = fresh.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
-		"email": email, "password": "password1",
+		"username": strings.ToUpper(userName), "password": "password1",
 	})
 	require.Equal(t, 200, status, "body: %v", body)
-	require.Equal(t, email, body["user"].(map[string]any)["email"])
+	require.Equal(t, userName, body["user"].(map[string]any)["user_name"])
 
 	// Session is now valid.
 	status, _ = fresh.do("GET", srv.URL+"/api/v1/auth/session", nil)
@@ -222,19 +274,23 @@ func TestCSRFHeaderRequiredOnWrites(t *testing.T) {
 }
 
 func TestChangePasswordRevokesSessions(t *testing.T) {
-	srv, _ := setupServer(t)
-	c := newClient(t)
+	srv, pool := setupServer(t)
+	svc := newIdentityService(t, pool)
 
-	email := uniqueEmail()
-	status, _ := c.do("POST", srv.URL+"/api/v1/auth/register", map[string]string{
-		"email": email, "password": "password1", "display_name": "A",
+	userName := uniqueUsername()
+	_, err := svc.CreateUser(t.Context(), userName, uniqueEmail(), "password1")
+	require.NoError(t, err)
+
+	c := newClient(t)
+	status, _ := c.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
+		"username": userName, "password": "password1",
 	})
-	require.Equal(t, 201, status)
+	require.Equal(t, 200, status)
 
 	// A second client on the same account.
 	other := newClient(t)
 	status, _ = other.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
-		"email": email, "password": "password1",
+		"username": userName, "password": "password1",
 	})
 	require.Equal(t, 200, status)
 
@@ -255,37 +311,55 @@ func TestChangePasswordRevokesSessions(t *testing.T) {
 
 	// Old password no longer logs in; the new one does.
 	status, _ = other.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
-		"email": email, "password": "password1",
+		"username": userName, "password": "password1",
 	})
 	require.Equal(t, 401, status)
 	status, _ = other.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
-		"email": email, "password": "newpassword1",
+		"username": userName, "password": "newpassword1",
 	})
 	require.Equal(t, 200, status)
 }
 
-func TestRegisterValidationErrors(t *testing.T) {
-	srv, _ := setupServer(t)
-	c := newClient(t)
+func TestCreateUserValidationErrors(t *testing.T) {
+	_, pool := setupServer(t)
+	svc := newIdentityService(t, pool)
 
-	status, body := c.do("POST", srv.URL+"/api/v1/auth/register", map[string]string{
-		"email": "not-an-email", "password": "password1",
-	})
-	require.Equal(t, 400, status, "body: %v", body)
+	_, err := svc.CreateUser(t.Context(), "", "", "password1")
+	vo := pkgerrors.AsError(err)
+	require.NotNil(t, vo)
+	require.Equal(t, http.StatusBadRequest, vo.Status)
+	require.Contains(t, vo.Details, "username")
 
-	status, body = c.do("POST", srv.URL+"/api/v1/auth/register", map[string]string{
-		"email": uniqueEmail(), "password": "short",
-	})
-	require.Equal(t, 400, status, "body: %v", body)
+	_, err = svc.CreateUser(t.Context(), uniqueUsername(), "not-an-email", "password1")
+	vo = pkgerrors.AsError(err)
+	require.NotNil(t, vo)
+	require.Contains(t, vo.Details, "email")
+
+	_, err = svc.CreateUser(t.Context(), uniqueUsername(), "", "short")
+	vo = pkgerrors.AsError(err)
+	require.NotNil(t, vo)
+	require.Contains(t, vo.Details, "password")
 }
 
-// personalWorkspaceID resolves the user's personal workspace.
-func personalWorkspaceID(t *testing.T, pool *pgxpool.Pool, userID uuid.UUID) uuid.UUID {
-	t.Helper()
-	var wsID uuid.UUID
-	require.NoError(t, pool.QueryRow(t.Context(),
-		`SELECT w.id FROM cadence_workspace w
-		 JOIN cadence_workspace_member m ON m.workspace_id = w.id
-		 WHERE m.user_id = $1 AND w.type = 'personal'`, userID).Scan(&wsID))
-	return wsID
+func TestLoginRateLimited(t *testing.T) {
+	srv, pool := setupServerWithRate(t, security.NewRateLimiter(2, time.Minute))
+	svc := newIdentityService(t, pool)
+
+	userName := uniqueUsername()
+	_, err := svc.CreateUser(t.Context(), userName, "", "password1")
+	require.NoError(t, err)
+
+	c := newClient(t)
+	for i := 0; i < 2; i++ {
+		status, _ := c.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
+			"username": userName, "password": "wrongpass1",
+		})
+		require.Equal(t, 401, status)
+	}
+
+	// Even the correct password is blocked until the window expires.
+	status, _ := c.do("POST", srv.URL+"/api/v1/auth/login", map[string]string{
+		"username": userName, "password": "password1",
+	})
+	require.Equal(t, 429, status)
 }

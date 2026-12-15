@@ -15,7 +15,7 @@ import (
 )
 
 // RateLimiter is a fixed-window counter keyed by arbitrary strings
-// (e.g. "login:<email>:<ip>"). Zero value is not usable; use New.
+// (e.g. "login:<username>:<ip>"). Zero value is not usable; use New.
 type RateLimiter struct {
 	window time.Duration
 	max    int

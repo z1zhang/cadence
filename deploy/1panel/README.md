@@ -23,12 +23,24 @@
 
 ## 数据库初始化
 
-镜像启动时会自动执行唯一初始化脚本 `db/migrations/0001_init.up.sql`，无需手工导入 SQL。
+镜像启动时会自动执行 `db/migrations` 下尚未应用的迁移，无需手工导入 SQL。
 
-如果希望先把数据库初始化好，也可以在 1Panel 的 PostgreSQL 中直接导入同一个文件。文件末尾会写入 `schema_migrations` 版本标记，因此容器启动时不会重复建表。
+如果希望先把基础数据库初始化好，也可以在 1Panel 的 PostgreSQL 中直接导入 `0001_init.up.sql`；容器启动时会继续补齐后续迁移。
 
 ## 访问
 
-安装完成后访问 `http://<服务器IP>:<端口>`，首次使用请先注册账号；注册会自动创建个人工作区。
+公开注册入口已关闭。首次使用前在容器内创建用户：
+
+```bash
+docker exec -it <容器名> /app/createuser \
+  -username admin -password 'change-me-1'
+```
+
+`-email` 可选，不填写时不保存邮箱。密码也可以放到
+`CADENCE_CREATEUSER_PASSWORD` 环境变量里，避免出现在命令历史中。
+
+创建完成后访问 `http://<服务器IP>:<端口>`，使用用户名和密码登录。
+登录默认限流为每 5 分钟 10 次（按用户名 + IP），可通过
+`CADENCE_LOGIN_RATE_LIMIT` 调整。
 
 公网部署建议通过 1Panel 的 OpenResty 配置 HTTPS；应用会自动识别 HTTPS 并给会话 Cookie 加上 `Secure`。
