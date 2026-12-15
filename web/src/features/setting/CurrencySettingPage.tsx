@@ -147,7 +147,9 @@ export function CurrencySection() {
                 {available.map((a) => (
                   <SelectItem key={a.code} value={a.code}>
                     {a.code}
-                    {nameOf(a.code) !== a.code ? ` — ${nameOf(a.code)}` : ""}
+                    {nameOf(a.code) !== a.code ? (
+                      <span className="text-muted-foreground ml-2 text-xs">{nameOf(a.code)}</span>
+                    ) : null}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -353,7 +355,9 @@ function AddCurrencyRow({
             {options.map((c) => (
               <SelectItem key={c} value={c}>
                 {c}
-                {nameOf(c) !== c ? ` — ${nameOf(c)}` : ""}
+                {nameOf(c) !== c ? (
+                  <span className="text-muted-foreground ml-2 text-xs">{nameOf(c)}</span>
+                ) : null}
               </SelectItem>
             ))}
           </SelectContent>

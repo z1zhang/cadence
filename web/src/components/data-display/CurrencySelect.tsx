@@ -44,7 +44,9 @@ export function CurrencySelect({
         {ordered.map((code) => (
           <SelectItem key={code} value={code}>
             {code}
-            {nameOf(code) !== code ? ` — ${nameOf(code)}` : ""}
+            {nameOf(code) !== code ? (
+              <span className="text-muted-foreground ml-2 text-xs">{nameOf(code)}</span>
+            ) : null}
           </SelectItem>
         ))}
         {ordered.length === 0 && (
