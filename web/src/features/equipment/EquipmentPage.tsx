@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { api, errorText, type Equipment } from "@/lib/api-client";
-import { useCategories } from "@/hooks/use-categories";
+import { categoryLabel as categoryPath, useCategories } from "@/hooks/use-categories";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePagination } from "@/hooks/use-pagination";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -262,10 +262,7 @@ export function EquipmentPage() {
   });
 
   const categoryLabel = (e: Equipment) => {
-    const cat = categories.find((c) => c.id === e.category_id);
-    if (!cat) return e.category_name || t("equipment.noCategory");
-    const parent = cat.parent_id ? categories.find((c) => c.id === cat.parent_id) : undefined;
-    return parent ? `${parent.name} · ${cat.name}` : cat.name;
+    return categoryPath(categories, e.category_id) || e.category_name || t("equipment.noCategory");
   };
   const statusPill = (s: string) => (
     <StatusBadge tone={statusTones[s] ?? "info"} label={t(`equipment.status.${s}`, s)} />

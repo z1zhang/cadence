@@ -13,7 +13,7 @@ import {
 import { Link } from "react-router";
 
 import { api, errorText } from "@/lib/api-client";
-import { useCategories } from "@/hooks/use-categories";
+import { categoryLabel, useCategories } from "@/hooks/use-categories";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -558,7 +558,7 @@ function SubscriptionDetailBody({
               {row(
                 t("subscriptionDetail.category"),
                 s.category_id
-                  ? (categories.find((c) => c.id === s.category_id)?.name ?? "—")
+                  ? (categoryLabel(categories, s.category_id) ?? "—")
                   : t("subscriptionDetail.uncategorized"),
               )}
               {row(t("subscriptionDetail.startDate"), <DateFormat date={s.start_date} />)}

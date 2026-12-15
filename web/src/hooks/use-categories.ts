@@ -47,3 +47,21 @@ export function categoryTree(categories: Category[]): CategoryNode[] {
     .sort(byOrder)
     .map((c) => ({ ...c, children: (childrenOf.get(c.id) ?? []).sort(byOrder) }));
 }
+
+/**
+ * Display label for a category id. Second-level categories include their
+ * parent ("Parent · Child") so list rows show the same path as the
+ * equipment list. Returns undefined when the id is missing or unknown.
+ */
+export function categoryLabel(
+  categories: Category[],
+  categoryId?: string | null,
+): string | undefined {
+  if (!categoryId) return undefined;
+  const category = categories.find((c) => c.id === categoryId);
+  if (!category) return undefined;
+  const parent = category.parent_id
+    ? categories.find((c) => c.id === category.parent_id)
+    : undefined;
+  return parent ? `${parent.name} · ${category.name}` : category.name;
+}

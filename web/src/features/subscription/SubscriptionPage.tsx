@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 import { api, errorText, type Subscription } from "@/lib/api-client";
-import { useCategories } from "@/hooks/use-categories";
+import { categoryLabel, useCategories } from "@/hooks/use-categories";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePagination } from "@/hooks/use-pagination";
 import { BillingCycleBadge, DateFormat, MoneyDisplay } from "@/components/data-display/money";
@@ -117,7 +117,6 @@ export function SubscriptionPage() {
   // List vs cards; the choice is remembered per page.
   const [view, setView] = useViewMode("subscriptions");
   const { data: categories = [] } = useCategories("subscription");
-  const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
   const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
@@ -507,7 +506,7 @@ export function SubscriptionPage() {
                       <p className="truncate text-sm font-medium">{s.name}</p>
                       <p className="text-muted-foreground truncate text-xs">
                         {s.category_id
-                          ? (categoryNames.get(s.category_id) ?? "—")
+                          ? (categoryLabel(categories, s.category_id) ?? "—")
                           : t("subscriptions.none")}
                       </p>
                     </div>
@@ -587,7 +586,9 @@ export function SubscriptionPage() {
                     </span>
                   </TableStickyCell>
                   <TableCell className="text-muted-foreground">
-                    {s.category_id ? (categoryNames.get(s.category_id) ?? "—") : t("subscriptions.none")}
+                    {s.category_id
+                      ? (categoryLabel(categories, s.category_id) ?? "—")
+                      : t("subscriptions.none")}
                   </TableCell>
                   <TableCell>
                     <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
