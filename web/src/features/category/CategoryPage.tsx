@@ -371,7 +371,7 @@ export function CategoryPage() {
       />
 
       <Tabs value={kind} onValueChange={(value) => setKind(value as DictionaryKind)}>
-        <TabsList className="overflow-x-auto">
+        <TabsList className="h-auto overflow-x-auto overflow-y-hidden">
           {KINDS.map((value) => (
             <TabsTrigger key={value} value={value}>
               {t(`categories.kind.${value}`)}
