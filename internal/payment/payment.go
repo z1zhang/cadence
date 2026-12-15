@@ -32,7 +32,7 @@ const (
 )
 
 // Payment is one real-world money movement. GORM tags map it to the
-// singular "payment_record" table; the immutable financial core is
+// singular "subscription_bill" table; the immutable financial core is
 // enforced by having no update path for those columns.
 type Payment struct {
 	ID                 uuid.UUID        `gorm:"column:id;type:uuid;primaryKey"`
@@ -57,7 +57,7 @@ type Payment struct {
 }
 
 // TableName pins the singular table name (migration 0007).
-func (Payment) TableName() string { return "cadence_payment_record" }
+func (Payment) TableName() string { return "cadence_subscription_bill" }
 
 // ChargeInput creates a charge (an actually-paid amount).
 type ChargeInput struct {
@@ -377,7 +377,7 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 		var sum struct {
 			Total decimal.Decimal `gorm:"column:total"`
 		}
-		err = tx.Table("cadence_payment_record").
+		err = tx.Table("cadence_subscription_bill").
 			Select("COALESCE(SUM(amount), 0)::numeric AS total").
 			Where(`parent_payment_id = ? AND workspace_id = ?
 				AND status = 'confirmed' AND record_type = 'refund'`, parentID, wsID).
@@ -552,7 +552,7 @@ func (s *Service) Void(ctx context.Context, wsID, id uuid.UUID) error {
 		}
 		if existing.RecordType == string(TypeCharge) {
 			var n int64
-			if err := tx.Table("cadence_payment_record").
+			if err := tx.Table("cadence_subscription_bill").
 				Where("parent_payment_id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
 				Count(&n).Error; err != nil {
 				return webutil.MapDBError(err)

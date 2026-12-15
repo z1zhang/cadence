@@ -77,10 +77,13 @@ func TestMigrationsUpAndDown(t *testing.T) {
 
 	wantTables := []string{
 		"cadence_user", "cadence_session", "cadence_workspace", "cadence_workspace_member",
-		"cadence_dictionary_item", "cadence_subscription", "cadence_tag", "schema_migrations",
+		"cadence_dictionary_item", "cadence_subscription", "cadence_subscription_bill",
+		"cadence_tag", "schema_migrations",
 	}
 	assertTablesExist(t, conn, wantTables)
-	assertTablesMissing(t, conn, []string{"cadence_equipment_tag", "cadence_subscription_tag"})
+	assertTablesMissing(t, conn, []string{
+		"cadence_equipment_tag", "cadence_subscription_tag", "cadence_payment_record",
+	})
 	assertTimestampsLast(t, conn)
 
 	// 5. Assert the key v1.1 constraints are really in the database —
@@ -150,7 +153,8 @@ func TestInitScriptCanBeImportedManually(t *testing.T) {
 	require.Equal(t, uint(1), version)
 	require.False(t, dirty)
 	assertTablesExist(t, conn, []string{
-		"cadence_dictionary_item", "cadence_equipment", "cadence_tag", "schema_migrations",
+		"cadence_dictionary_item", "cadence_equipment", "cadence_subscription_bill",
+		"cadence_tag", "schema_migrations",
 	})
 	assertTimestampsLast(t, conn)
 }

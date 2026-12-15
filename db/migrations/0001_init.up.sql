@@ -117,7 +117,7 @@ CREATE TABLE "cadence_notification_log" (
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
-CREATE TABLE "cadence_payment_record" (
+CREATE TABLE "cadence_subscription_bill" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "workspace_id" uuid NOT NULL,
     "subscription_id" uuid,
@@ -263,13 +263,13 @@ ALTER TABLE "cadence_job_config" ADD CONSTRAINT "job_config_interval_seconds_che
 ALTER TABLE "cadence_notification_log" ADD CONSTRAINT "notification_logs_pkey" PRIMARY KEY (id);
 ALTER TABLE "cadence_notification_log" ADD CONSTRAINT "notification_logs_workspace_id_subscription_id_period_end_r_key" UNIQUE (workspace_id, subscription_id, period_end, rule_offset_days);
 
-ALTER TABLE "cadence_payment_record" ADD CONSTRAINT "payment_records_pkey" PRIMARY KEY (id);
-ALTER TABLE "cadence_payment_record" ADD CONSTRAINT "payment_records_id_workspace_id_key" UNIQUE (id, workspace_id);
-ALTER TABLE "cadence_payment_record" ADD CONSTRAINT "payment_records_amount_check" CHECK (amount > 0::numeric);
-ALTER TABLE "cadence_payment_record" ADD CONSTRAINT "payment_records_check" CHECK (record_type::text = 'charge'::text OR parent_payment_id IS NOT NULL);
-ALTER TABLE "cadence_payment_record" ADD CONSTRAINT "payment_records_check1" CHECK (status::text = 'confirmed'::text OR voided_at IS NOT NULL);
-ALTER TABLE "cadence_payment_record" ADD CONSTRAINT "payment_records_record_type_check" CHECK (record_type::text = ANY (ARRAY['charge'::character varying, 'refund'::character varying]::text[]));
-ALTER TABLE "cadence_payment_record" ADD CONSTRAINT "payment_records_status_check" CHECK (status::text = ANY (ARRAY['confirmed'::character varying, 'voided'::character varying]::text[]));
+ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_pkey" PRIMARY KEY (id);
+ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_id_workspace_id_key" UNIQUE (id, workspace_id);
+ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_amount_check" CHECK (amount > 0::numeric);
+ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_check" CHECK (record_type::text = 'charge'::text OR parent_payment_id IS NOT NULL);
+ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_check1" CHECK (status::text = 'confirmed'::text OR voided_at IS NOT NULL);
+ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_record_type_check" CHECK (record_type::text = ANY (ARRAY['charge'::character varying, 'refund'::character varying]::text[]));
+ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_status_check" CHECK (status::text = ANY (ARRAY['confirmed'::character varying, 'voided'::character varying]::text[]));
 
 ALTER TABLE "cadence_reminder_rule" ADD CONSTRAINT "reminder_rules_pkey" PRIMARY KEY (id);
 ALTER TABLE "cadence_reminder_rule" ADD CONSTRAINT "reminder_rules_workspace_id_offset_days_key" UNIQUE (workspace_id, offset_days);
@@ -315,9 +315,9 @@ CREATE INDEX icon_search_cache_expires_idx ON public.cadence_icon_search_cache U
 CREATE INDEX idx_exchange_rates_lookup ON public.cadence_exchange_rate USING btree (workspace_id, base_currency, quote_currency, rate_date DESC);
 CREATE INDEX idx_notification_logs_subscription ON public.cadence_notification_log USING btree (subscription_id);
 CREATE INDEX idx_notification_logs_workspace_read ON public.cadence_notification_log USING btree (workspace_id, created_at DESC);
-CREATE INDEX payments_parent_idx ON public.cadence_payment_record USING btree (parent_payment_id) WHERE ((status)::text = 'confirmed'::text);
-CREATE INDEX payments_workspace_paid_at_idx ON public.cadence_payment_record USING btree (workspace_id, paid_at) WHERE ((status)::text = 'confirmed'::text);
-CREATE INDEX payments_workspace_subscription_idx ON public.cadence_payment_record USING btree (workspace_id, subscription_id) WHERE ((status)::text = 'confirmed'::text);
+CREATE INDEX payments_parent_idx ON public.cadence_subscription_bill USING btree (parent_payment_id) WHERE ((status)::text = 'confirmed'::text);
+CREATE INDEX payments_workspace_paid_at_idx ON public.cadence_subscription_bill USING btree (workspace_id, paid_at) WHERE ((status)::text = 'confirmed'::text);
+CREATE INDEX payments_workspace_subscription_idx ON public.cadence_subscription_bill USING btree (workspace_id, subscription_id) WHERE ((status)::text = 'confirmed'::text);
 CREATE INDEX sessions_expires_at_idx ON public.cadence_session USING btree (expires_at);
 CREATE INDEX sessions_user_id_idx ON public.cadence_session USING btree (user_id);
 CREATE INDEX subscriptions_next_billing_idx ON public.cadence_subscription USING btree (workspace_id, next_billing_date) WHERE ((status)::text = ANY ((ARRAY['trial'::character varying, 'active'::character varying])::text[]));
@@ -341,9 +341,9 @@ ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_workspace_id_
 ALTER TABLE "cadence_icon_search_cache" ADD CONSTRAINT "icon_search_cache_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_notification_log" ADD CONSTRAINT "notification_logs_subscription_id_fkey" FOREIGN KEY (subscription_id) REFERENCES cadence_subscription(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_notification_log" ADD CONSTRAINT "notification_logs_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
-ALTER TABLE "cadence_payment_record" ADD CONSTRAINT "payment_records_parent_payment_id_workspace_id_fkey" FOREIGN KEY (parent_payment_id, workspace_id) REFERENCES cadence_payment_record(id, workspace_id) ON DELETE RESTRICT;
-ALTER TABLE "cadence_payment_record" ADD CONSTRAINT "payment_records_subscription_id_workspace_id_fkey" FOREIGN KEY (subscription_id, workspace_id) REFERENCES cadence_subscription(id, workspace_id) ON DELETE SET NULL (subscription_id);
-ALTER TABLE "cadence_payment_record" ADD CONSTRAINT "payment_records_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
+ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_parent_payment_id_workspace_id_fkey" FOREIGN KEY (parent_payment_id, workspace_id) REFERENCES cadence_subscription_bill(id, workspace_id) ON DELETE RESTRICT;
+ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_subscription_id_workspace_id_fkey" FOREIGN KEY (subscription_id, workspace_id) REFERENCES cadence_subscription(id, workspace_id) ON DELETE SET NULL (subscription_id);
+ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_reminder_rule" ADD CONSTRAINT "reminder_rules_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_session" ADD CONSTRAINT "sessions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES cadence_user(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_subscription" ADD CONSTRAINT "subscription_category_workspace_fkey" FOREIGN KEY (category_id, workspace_id) REFERENCES cadence_dictionary_item(id, workspace_id) ON DELETE SET NULL (category_id);

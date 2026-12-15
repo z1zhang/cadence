@@ -128,7 +128,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		         THEN COALESCE(base_amount, amount)
 		         ELSE -COALESCE(base_amount, amount) END
 		), 0)::numeric AS total
-		FROM cadence_payment_record
+		FROM cadence_subscription_bill
 		WHERE workspace_id = ? AND status = 'confirmed'`, wsID).
 		Scan(&totalRow).Error; err != nil {
 		return out, err
@@ -147,7 +147,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		                THEN COALESCE(base_amount, amount)
 		                ELSE -COALESCE(base_amount, amount) END
 		       ), 0)::numeric AS total
-		FROM cadence_payment_record
+		FROM cadence_subscription_bill
 		WHERE workspace_id = ? AND status = 'confirmed' AND paid_at >= ?
 		GROUP BY 1
 		ORDER BY 1`, wsID, now.AddDate(0, -windowMonths, 0)).
@@ -183,7 +183,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		                THEN COALESCE(pr.base_amount, pr.amount)
 		                ELSE -COALESCE(pr.base_amount, pr.amount) END
 		       ), 0)::numeric AS total
-		FROM cadence_payment_record pr
+		FROM cadence_subscription_bill pr
 		LEFT JOIN cadence_subscription s ON s.id = pr.subscription_id
 		LEFT JOIN cadence_dictionary_item c
 		       ON c.id = s.category_id AND c.kind = 'subscription_category'
@@ -218,7 +218,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		       COALESCE(SUM(
 		           CASE WHEN pr.record_type = 'charge' THEN pr.amount ELSE -pr.amount END
 		       ), 0)::numeric AS total
-		FROM cadence_payment_record pr
+		FROM cadence_subscription_bill pr
 		WHERE pr.workspace_id = ? AND pr.status = 'confirmed'
 		GROUP BY 1
 		ORDER BY 2 DESC`, wsID).Scan(&byCurrency).Error; err != nil {

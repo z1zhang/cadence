@@ -9,7 +9,7 @@ DROP TABLE IF EXISTS "cadence_exchange_rate" CASCADE;
 DROP TABLE IF EXISTS "cadence_icon_search_cache" CASCADE;
 DROP TABLE IF EXISTS "cadence_job_config" CASCADE;
 DROP TABLE IF EXISTS "cadence_notification_log" CASCADE;
-DROP TABLE IF EXISTS "cadence_payment_record" CASCADE;
+DROP TABLE IF EXISTS "cadence_subscription_bill" CASCADE;
 DROP TABLE IF EXISTS "cadence_reminder_rule" CASCADE;
 DROP TABLE IF EXISTS "cadence_session" CASCADE;
 DROP TABLE IF EXISTS "cadence_subscription" CASCADE;
