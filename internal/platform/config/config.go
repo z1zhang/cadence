@@ -77,8 +77,7 @@ type Exchange struct {
 
 // Icon controls icon search behaviour.
 type Icon struct {
-	CacheTTL    time.Duration `koanf:"cache_ttl"`
-	SearchLimit int           `koanf:"search_limit"`
+	SearchLimit int `koanf:"search_limit"`
 }
 
 type Session struct {
@@ -188,7 +187,6 @@ func defaults() Config {
 		},
 		Exchange: Exchange{SyncAt: "00:00"},
 		Icon: Icon{
-			CacheTTL:    24 * time.Hour,
 			SearchLimit: 12,
 		},
 		Login:  Login{RateLimit: "10/5m"},
@@ -259,9 +257,6 @@ func (c Config) validate() error {
 	}
 	if _, err := time.Parse("15:04", c.Exchange.SyncAt); err != nil {
 		return fmt.Errorf("exchange.sync_at must be HH:MM, got %q", c.Exchange.SyncAt)
-	}
-	if c.Icon.CacheTTL < 0 {
-		return fmt.Errorf("icon.cache_ttl must not be negative")
 	}
 	if c.Icon.SearchLimit < 1 || c.Icon.SearchLimit > 30 {
 		return fmt.Errorf("icon.search_limit must be 1-30, got %d", c.Icon.SearchLimit)

@@ -1193,7 +1193,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search icons via the workspace's active icon source (cached per driver+query) */
+        /** Search icons via the workspace's active icon source */
         get: {
             parameters: {
                 query: {

@@ -229,11 +229,10 @@ func TestExchangeSyncWritesRates(t *testing.T) {
 	require.GreaterOrEqual(t, atomic.LoadInt32(&hits), int32(1))
 }
 
-// TestIconSearchCachesAndIsolates covers the icon endpoint: no active
-// source is a 409, an active source returns results, repeated searches
-// hit the cache, and another workspace sees neither the source nor the
-// cache.
-func TestIconSearchCachesAndIsolates(t *testing.T) {
+// TestIconSearchIsolates covers the icon endpoint: no active source is a
+// 409, an active source returns results, repeated searches call the
+// provider again, and another workspace cannot see or use the source.
+func TestIconSearchIsolates(t *testing.T) {
 	s := testsupport.NewServer(t)
 	alice, _ := testsupport.RegisterUser(t, s)
 
@@ -262,11 +261,11 @@ func TestIconSearchCachesAndIsolates(t *testing.T) {
 	require.Contains(t, first["preview_url"], fake.URL)
 	require.Equal(t, int32(1), atomic.LoadInt32(&hits))
 
-	// Same query (normalised to lowercase) is served from cache.
+	// Same query still calls the provider (there is no cache).
 	status, body = alice.Do("GET", s.URL+"/api/v1/icons/search?q=git", nil, nil)
-	require.Equal(t, 200, status, "cached search: %v", body)
+	require.Equal(t, 200, status, "second search: %v", body)
 	require.Len(t, body["icons"].([]any), 2)
-	require.Equal(t, int32(1), atomic.LoadInt32(&hits), "second search must hit the cache")
+	require.Equal(t, int32(2), atomic.LoadInt32(&hits), "second search must call the provider")
 
 	// Missing query is a validation error.
 	status, body = alice.Do("GET", s.URL+"/api/v1/icons/search", nil, nil)

@@ -39,9 +39,7 @@ export function useDataSourceProviders(kind: DataSourceKind) {
 }
 
 /**
- * Icon search through the workspace's active icon source. Server-side
- * results are cached per driver+query (24h default), so repeated
- * searches are cheap.
+ * Icon search through the workspace's active icon source.
  */
 export function useIconSearch(query: string, enabled: boolean) {
   const q = query.trim();

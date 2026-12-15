@@ -62,7 +62,7 @@ func run() error {
 	}
 	dataSourceSvc := datasource.NewService(
 		datasource.NewRepository(db), builtin.Registry(), secrets,
-		datasource.Options{IconCacheTTL: cfg.Icon.CacheTTL, IconSearchLimit: cfg.Icon.SearchLimit})
+		datasource.Options{IconSearchLimit: cfg.Icon.SearchLimit})
 	exchangeSvc := exchange.NewService(
 		dataSourceSvc, currency.NewService(db), workspace.NewRepository(db), log, cfg.Exchange.SyncAt)
 

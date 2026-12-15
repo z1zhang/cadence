@@ -26,14 +26,11 @@ var ErrSecretKeyNotConfigured = pkgerrors.New(
 
 // Options tunes behaviour that comes from configuration.
 type Options struct {
-	// IconCacheTTL bounds how long provider results are reused.
-	IconCacheTTL time.Duration
 	// IconSearchLimit is the maximum number of results a search returns.
 	IconSearchLimit int
 }
 
 const (
-	defaultIconCacheTTL    = 24 * time.Hour
 	defaultIconSearchLimit = 12
 	maxIconQueryLength     = 100
 )
@@ -43,15 +40,11 @@ type Service struct {
 	repo     Repository
 	registry *provider.Registry
 	secrets  *secret.Service
-	iconTTL  time.Duration
 	iconMax  int
 }
 
 // NewService builds the service.
 func NewService(repo Repository, registry *provider.Registry, secrets *secret.Service, opts Options) *Service {
-	if opts.IconCacheTTL <= 0 {
-		opts.IconCacheTTL = defaultIconCacheTTL
-	}
 	if opts.IconSearchLimit <= 0 {
 		opts.IconSearchLimit = defaultIconSearchLimit
 	}
@@ -59,7 +52,6 @@ func NewService(repo Repository, registry *provider.Registry, secrets *secret.Se
 		repo:     repo,
 		registry: registry,
 		secrets:  secrets,
-		iconTTL:  opts.IconCacheTTL,
 		iconMax:  opts.IconSearchLimit,
 	}
 }
@@ -181,7 +173,6 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Upda
 		return SourceDTO{}, webutil.Field("secret", "is required for this driver")
 	}
 
-	previousDriver := existing.Driver
 	existing.Driver = driver
 	existing.Name = name
 	existing.Config = marshalConfig(config)
@@ -190,32 +181,12 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Upda
 	if err != nil {
 		return SourceDTO{}, err
 	}
-	// Icon results embed the provider's URLs, so a changed driver or
-	// base_url must not keep serving the old ones. The cache is keyed by
-	// driver, so the previous driver's rows have to be cleared too when the
-	// driver changes. Best-effort: the TTL bounds staleness if this fails.
-	if info.Kind == provider.KindIcon {
-		if previousDriver != driver {
-			_ = s.repo.ClearIconCache(ctx, workspaceID, previousDriver)
-		}
-		_ = s.repo.ClearIconCache(ctx, workspaceID, driver)
-	}
 	return updated.toDTO(config), nil
 }
 
 // Delete removes a source. It may be enabled; the caller confirms first.
 func (s *Service) Delete(ctx context.Context, workspaceID, id uuid.UUID) error {
-	existing, err := s.repo.Get(ctx, workspaceID, id)
-	if err != nil {
-		return err
-	}
-	if err := s.repo.Delete(ctx, workspaceID, id); err != nil {
-		return err
-	}
-	if existing.Kind == string(provider.KindIcon) {
-		_ = s.repo.ClearIconCache(ctx, workspaceID, existing.Driver)
-	}
-	return nil
+	return s.repo.Delete(ctx, workspaceID, id)
 }
 
 // Enable atomically switches the active source of its kind.
@@ -317,9 +288,7 @@ func (s *Service) ActiveIcon(ctx context.Context, workspaceID uuid.UUID) (Source
 	return src, p, nil
 }
 
-// SearchIcons queries the workspace's active icon provider, reusing a
-// cached result set until it expires. The cache is keyed by driver so
-// switching providers never serves another driver's results.
+// SearchIcons queries the workspace's active icon provider.
 func (s *Service) SearchIcons(ctx context.Context, workspaceID uuid.UUID, query string, limit int) ([]provider.Icon, error) {
 	query = strings.ToLower(strings.TrimSpace(query))
 	if query == "" {
@@ -332,37 +301,17 @@ func (s *Service) SearchIcons(ctx context.Context, workspaceID uuid.UUID, query 
 		limit = s.iconMax
 	}
 
-	src, p, err := s.ActiveIcon(ctx, workspaceID)
+	_, p, err := s.ActiveIcon(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 
-	raw, hit, err := s.repo.GetIconCache(ctx, workspaceID, src.Driver, query)
-	if err != nil {
-		return nil, err
-	}
-	if hit {
-		var cached []provider.Icon
-		if err := json.Unmarshal(raw, &cached); err == nil {
-			return truncateIcons(cached, limit), nil
-		}
-		// A corrupt cache entry is a miss, not an error.
-	}
-
-	// Always fetch and cache the maximum result set so a later request
-	// with a larger limit is not served a smaller cached page.
 	icons, err := p.SearchIcons(ctx, query, s.iconMax)
 	if err != nil {
 		return nil, fmt.Errorf("search icons: %w", err)
 	}
 	if icons == nil {
 		icons = []provider.Icon{}
-	}
-	if encoded, err := json.Marshal(icons); err == nil {
-		if err := s.repo.PutIconCache(ctx, workspaceID, src.Driver, query, encoded, time.Now().UTC().Add(s.iconTTL)); err != nil {
-			// Cache writes are best-effort: a search still succeeds.
-			return truncateIcons(icons, limit), nil
-		}
 	}
 	return truncateIcons(icons, limit), nil
 }

@@ -6,7 +6,6 @@ DROP TABLE IF EXISTS "cadence_data_source" CASCADE;
 DROP TABLE IF EXISTS "cadence_dictionary_item" CASCADE;
 DROP TABLE IF EXISTS "cadence_equipment" CASCADE;
 DROP TABLE IF EXISTS "cadence_exchange_rate" CASCADE;
-DROP TABLE IF EXISTS "cadence_icon_search_cache" CASCADE;
 DROP TABLE IF EXISTS "cadence_job_config" CASCADE;
 DROP TABLE IF EXISTS "cadence_notification_log" CASCADE;
 DROP TABLE IF EXISTS "cadence_subscription_bill" CASCADE;

@@ -36,14 +36,6 @@ type Repository interface {
 	ClaimSync(ctx context.Context, id uuid.UUID) (bool, error)
 	// FinishSync records the outcome. Failure increments sync_failures.
 	FinishSync(ctx context.Context, id uuid.UUID, status, errMsg string) error
-
-	// GetIconCache returns unexpired cached icon results as JSON, if any.
-	GetIconCache(ctx context.Context, workspaceID uuid.UUID, driver, query string) ([]byte, bool, error)
-	// PutIconCache upserts one cache entry and prunes expired rows.
-	PutIconCache(ctx context.Context, workspaceID uuid.UUID, driver, query string, results []byte, expiresAt time.Time) error
-	// ClearIconCache drops cached results after a source changes or is
-	// deleted; the cache has no FK to the source, so it will not cascade.
-	ClearIconCache(ctx context.Context, workspaceID uuid.UUID, driver string) error
 }
 
 // GORMRepository is the PostgreSQL implementation.
@@ -233,65 +225,6 @@ func (r *GORMRepository) ClaimSync(ctx context.Context, id uuid.UUID) (bool, err
 		return false, webutil.MapDBError(res.Error)
 	}
 	return res.RowsAffected == 1, nil
-}
-
-type iconCacheRow struct {
-	Results []byte `gorm:"column:results"`
-}
-
-func (r *GORMRepository) GetIconCache(
-	ctx context.Context,
-	workspaceID uuid.UUID,
-	driver, query string,
-) (results []byte, found bool, err error) {
-	var rows []iconCacheRow
-	err = r.db.WithContext(ctx).Raw(`
-		SELECT results
-		FROM cadence_icon_search_cache
-		WHERE workspace_id = ? AND driver = ? AND query = ? AND expires_at > now()`,
-		workspaceID, driver, query).Scan(&rows).Error
-	if err != nil {
-		return nil, false, webutil.MapDBError(err)
-	}
-	if len(rows) == 0 {
-		return nil, false, nil
-	}
-	return rows[0].Results, true, nil
-}
-
-func (r *GORMRepository) PutIconCache(
-	ctx context.Context,
-	workspaceID uuid.UUID,
-	driver, query string,
-	results []byte,
-	expiresAt time.Time,
-) error {
-	// Keep the table bounded: expired rows are worthless and cheap to
-	// drop while the expiry index is hot.
-	if err := r.db.WithContext(ctx).Exec(
-		`DELETE FROM cadence_icon_search_cache WHERE workspace_id = ? AND expires_at <= now()`,
-		workspaceID).Error; err != nil {
-		return webutil.MapDBError(err)
-	}
-	err := r.db.WithContext(ctx).Exec(`
-		INSERT INTO cadence_icon_search_cache (workspace_id, driver, query, results, expires_at, created_at)
-		VALUES (?, ?, ?, ?, ?, now())
-		ON CONFLICT (workspace_id, driver, query)
-		DO UPDATE SET results = EXCLUDED.results, expires_at = EXCLUDED.expires_at, created_at = now()`,
-		workspaceID, driver, query, string(results), expiresAt).Error
-	if err != nil {
-		return webutil.MapDBError(err)
-	}
-	return nil
-}
-
-func (r *GORMRepository) ClearIconCache(ctx context.Context, workspaceID uuid.UUID, driver string) error {
-	if err := r.db.WithContext(ctx).Exec(
-		`DELETE FROM cadence_icon_search_cache WHERE workspace_id = ? AND driver = ?`,
-		workspaceID, driver).Error; err != nil {
-		return webutil.MapDBError(err)
-	}
-	return nil
 }
 
 func (r *GORMRepository) FinishSync(ctx context.Context, id uuid.UUID, status, errMsg string) error {

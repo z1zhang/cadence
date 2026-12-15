@@ -83,6 +83,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	assertTablesExist(t, conn, wantTables)
 	assertTablesMissing(t, conn, []string{
 		"cadence_equipment_tag", "cadence_subscription_tag", "cadence_payment_record",
+		"cadence_icon_search_cache",
 	})
 	assertTimestampsLast(t, conn)
 

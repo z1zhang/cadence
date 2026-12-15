@@ -794,7 +794,7 @@ paths:
   /icons/search:
     get:
       tags: [icons]
-      summary: Search icons via the workspace's active icon source (cached per driver+query)
+      summary: Search icons via the workspace's active icon source
       parameters:
         - name: q
           in: query

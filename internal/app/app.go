@@ -103,8 +103,7 @@ type Config struct {
 	SecretKey string
 	// ExchangeSyncAt is the daily exchange sync time (HH:MM UTC).
 	ExchangeSyncAt string
-	// IconCacheTTL / IconSearchLimit tune icon search; zero uses defaults.
-	IconCacheTTL    time.Duration
+	// IconSearchLimit tunes icon search; zero uses the default.
 	IconSearchLimit int
 }
 
@@ -142,7 +141,7 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	}
 	dataSourceSvc := datasource.NewService(
 		datasource.NewRepository(db), builtin.Registry(), secrets,
-		datasource.Options{IconCacheTTL: cfg.IconCacheTTL, IconSearchLimit: cfg.IconSearchLimit})
+		datasource.Options{IconSearchLimit: cfg.IconSearchLimit})
 	exchangeSvc := exchange.NewService(dataSourceSvc, currencySvc, wsRepo, log, cfg.ExchangeSyncAt)
 	dataSourceHandler := datasource.NewHandler(dataSourceSvc, exchangeSvc, log)
 	subscriptionSvc := subscription.NewService(subscription.NewRepository(db))

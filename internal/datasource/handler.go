@@ -37,7 +37,7 @@ func NewHandler(svc *Service, sync SyncTrigger, log *slog.Logger) *Handler {
 // Routes mounts the endpoints. All require auth + workspace scope.
 func (h *Handler) Routes(r chi.Router) {
 	// Icon search (subscription logos) uses the workspace's active icon
-	// source; the result set is cached per driver+query.
+	// source.
 	r.Get("/icons/search", h.searchIcons)
 
 	r.Route("/data-sources", func(r chi.Router) {

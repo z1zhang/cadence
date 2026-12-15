@@ -89,15 +89,6 @@ CREATE TABLE "cadence_exchange_rate" (
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
-CREATE TABLE "cadence_icon_search_cache" (
-    "workspace_id" uuid NOT NULL,
-    "driver" character varying(64) NOT NULL,
-    "query" character varying(200) NOT NULL,
-    "results" jsonb NOT NULL,
-    "expires_at" timestamp with time zone NOT NULL,
-    "created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
-
 CREATE TABLE "cadence_job_config" (
     "name" character varying(50) NOT NULL,
     "interval_seconds" integer NOT NULL,
@@ -255,8 +246,6 @@ ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_pkey" PRIMARY
 ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_workspace_id_base_currency_quote_currency_ra_key" UNIQUE (workspace_id, base_currency, quote_currency, rate_date);
 ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_rate_check" CHECK (rate > 0::numeric);
 
-ALTER TABLE "cadence_icon_search_cache" ADD CONSTRAINT "icon_search_cache_pkey" PRIMARY KEY (workspace_id, driver, query);
-
 ALTER TABLE "cadence_job_config" ADD CONSTRAINT "job_config_pkey" PRIMARY KEY (name);
 ALTER TABLE "cadence_job_config" ADD CONSTRAINT "job_config_interval_seconds_check" CHECK (interval_seconds >= 10 AND interval_seconds <= 86400);
 
@@ -311,7 +300,6 @@ CREATE INDEX cadence_tag_target_idx ON public.cadence_tag USING btree (workspace
 CREATE INDEX data_source_due_idx ON public.cadence_data_source USING btree (workspace_id, last_sync_at) WHERE (enabled AND ((kind)::text = 'exchange_rate'::text));
 CREATE INDEX dictionary_kind_idx ON public.cadence_dictionary_item USING btree (workspace_id, kind);
 CREATE INDEX dictionary_parent_idx ON public.cadence_dictionary_item USING btree (workspace_id, parent_id);
-CREATE INDEX icon_search_cache_expires_idx ON public.cadence_icon_search_cache USING btree (expires_at);
 CREATE INDEX idx_exchange_rates_lookup ON public.cadence_exchange_rate USING btree (workspace_id, base_currency, quote_currency, rate_date DESC);
 CREATE INDEX idx_notification_logs_subscription ON public.cadence_notification_log USING btree (subscription_id);
 CREATE INDEX idx_notification_logs_workspace_read ON public.cadence_notification_log USING btree (workspace_id, created_at DESC);
@@ -338,7 +326,6 @@ ALTER TABLE "cadence_equipment" ADD CONSTRAINT "equipment_bundle_workspace_fkey"
 ALTER TABLE "cadence_equipment" ADD CONSTRAINT "equipment_category_workspace_fkey" FOREIGN KEY (category_id, workspace_id) REFERENCES cadence_dictionary_item(id, workspace_id) ON DELETE SET NULL (category_id);
 ALTER TABLE "cadence_equipment" ADD CONSTRAINT "equipment_purchase_channel_workspace_fkey" FOREIGN KEY (purchase_channel_id, workspace_id) REFERENCES cadence_dictionary_item(id, workspace_id) ON DELETE SET NULL (purchase_channel_id);
 ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
-ALTER TABLE "cadence_icon_search_cache" ADD CONSTRAINT "icon_search_cache_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_notification_log" ADD CONSTRAINT "notification_logs_subscription_id_fkey" FOREIGN KEY (subscription_id) REFERENCES cadence_subscription(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_notification_log" ADD CONSTRAINT "notification_logs_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_subscription_bill" ADD CONSTRAINT "payment_records_parent_payment_id_workspace_id_fkey" FOREIGN KEY (parent_payment_id, workspace_id) REFERENCES cadence_subscription_bill(id, workspace_id) ON DELETE RESTRICT;
