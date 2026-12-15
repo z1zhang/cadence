@@ -280,19 +280,19 @@ export function EquipmentForm({
           />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="eq-vendor">{t("equipment.vendor")}</Label>
-          <Input id="eq-vendor" {...register("vendor")} />
+          <Label htmlFor="eq-serial">{t("equipment.serial")}</Label>
+          <Input id="eq-serial" {...register("serial_number")} />
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="eq-serial">{t("equipment.serial")}</Label>
-        <Input id="eq-serial" {...register("serial_number")} />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label>{t("equipment.bundle")}</Label>
-        <Controller
+      <div className="grid grid-cols-2 gap-4">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="eq-vendor">{t("equipment.vendor")}</Label>
+          <Input id="eq-vendor" {...register("vendor")} />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label>{t("equipment.bundle")}</Label>
+          <Controller
           control={control}
           name="bundle_name"
           render={({ field }) => {
@@ -350,6 +350,7 @@ export function EquipmentForm({
             );
           }}
         />
+        </div>
       </div>
 
       <div className="flex flex-col gap-2">
