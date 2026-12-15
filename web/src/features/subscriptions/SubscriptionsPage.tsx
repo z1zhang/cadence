@@ -27,6 +27,7 @@ import {
 import { Pagination } from "@/components/data-display/Pagination";
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
 import { ViewModeToggle } from "@/components/data-display/ViewModeToggle";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { useViewMode } from "@/hooks/use-view-mode";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -344,34 +345,21 @@ export function SubscriptionsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="tablist" aria-label={t("nav.subscriptions")} className="bg-muted/60 flex w-fit gap-1 rounded-lg p-1">
-        {(
-          [
-            { key: "subscriptions", icon: CreditCardIcon },
-            { key: "payments", icon: ReceiptTextIcon },
-          ] as const
-        ).map(({ key, icon: Icon }) => {
-          const selected = key === activeTab;
-          return (
-            <button
-              key={key}
-              role="tab"
-              type="button"
-              aria-selected={selected}
-              onClick={() => selectTab(key)}
-              className={
-                "flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors " +
-                (selected
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground")
-              }
-            >
-              <Icon className="size-4 shrink-0" aria-hidden />
-              {t(`nav.${key}`)}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => selectTab(value as "subscriptions" | "payments")}
+      >
+        <TabsList>
+          <TabsTrigger value="subscriptions">
+            <CreditCardIcon className="size-4 shrink-0" aria-hidden />
+            {t("nav.subscriptions")}
+          </TabsTrigger>
+          <TabsTrigger value="payments">
+            <ReceiptTextIcon className="size-4 shrink-0" aria-hidden />
+            {t("nav.payments")}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {activeTab === "payments" ? (
         <PaymentsPage />

@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 import { RefreshButton } from "@/components/feedback/RefreshButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -313,18 +314,12 @@ export function CategoriesPage() {
         }
       />
 
-      <div className="inline-flex w-fit items-center gap-1 rounded-lg border p-0.5">
-        {(["subscription", "equipment"] as const).map((value) => (
-          <Button
-            key={value}
-            size="sm"
-            variant={scope === value ? "secondary" : "ghost"}
-            onClick={() => setScope(value)}
-          >
-            {t(`categories.scope.${value}`)}
-          </Button>
-        ))}
-      </div>
+      <Tabs value={scope} onValueChange={(value) => setScope(value as CategoryScope)}>
+        <TabsList>
+          <TabsTrigger value="subscription">{t("categories.scope.subscription")}</TabsTrigger>
+          <TabsTrigger value="equipment">{t("categories.scope.equipment")}</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {/* Four mutually exclusive states in one bordered container. */}
       <div className="overflow-hidden rounded-lg border">
