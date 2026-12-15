@@ -361,7 +361,7 @@
     "upcomingEmpty": "No upcoming payments",
     "uncategorized": "Uncategorized",
     "equipmentTitle": "Equipment",
-    "equipmentHint": "{{active}} in use · {{retired}} retired",
+    "equipmentHint": "{{active}} active · {{retired}} retired",
     "equipmentInvested": "Invested",
     "equipmentDaily": "Per day",
     "equipmentTop": "Most expensive per day",
@@ -587,7 +587,7 @@
     "residual": "Residual",
     "invested": "Invested",
     "dailyTotal": "Combined per day",
-    "active": "In use",
+    "active": "Active",
     "retired": "Retired",
     "sortLabel": "Sort",
     "search": "Search name, brand or model",
@@ -624,7 +624,7 @@
       "name": "Name"
     },
     "status": {
-      "in_use": "In use",
+      "in_use": "Active",
       "idle": "Idle",
       "retired": "Retired",
       "sold": "Sold",
@@ -637,7 +637,7 @@
     "allCategories": "All categories",
     "monthsUnit": "months",
     "perDay": "per day",
-    "filterActive": "In use",
+    "filterActive": "Active",
     "filterArchived": "Archived",
     "emptyArchived": "No archived equipment"
   },

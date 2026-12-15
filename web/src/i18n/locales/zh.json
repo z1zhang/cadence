@@ -361,7 +361,7 @@
     "upcomingEmpty": "暂无即将扣费",
     "uncategorized": "未分类",
     "equipmentTitle": "装备",
-    "equipmentHint": "在用 {{active}} 件 · 已退役 {{retired}} 件",
+    "equipmentHint": "活跃中 {{active}} 件 · 已退役 {{retired}} 件",
     "equipmentInvested": "总投入",
     "equipmentDaily": "当前日均",
     "equipmentTop": "日均最高",
@@ -583,7 +583,7 @@
     "residual": "残值预估",
     "invested": "总投入",
     "dailyTotal": "当前日均合计",
-    "active": "在用",
+    "active": "活跃中",
     "retired": "已退役",
     "sortLabel": "排序",
     "search": "搜索名称、品牌或型号",
@@ -620,7 +620,7 @@
       "name": "名称"
     },
     "status": {
-      "in_use": "在用",
+      "in_use": "活跃中",
       "idle": "闲置",
       "retired": "已退役",
       "sold": "已出售",
@@ -633,7 +633,7 @@
     "allCategories": "全部分类",
     "monthsUnit": "月",
     "perDay": "每天",
-    "filterActive": "在用",
+    "filterActive": "活跃中",
     "filterArchived": "已归档",
     "emptyArchived": "没有已归档的装备"
   },
