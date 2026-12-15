@@ -61,6 +61,9 @@ const KINDS: DictionaryKind[] = [
   "tag",
 ];
 
+const countPillClass =
+  "bg-muted text-foreground inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors";
+
 function isCategoryKind(kind: DictionaryKind): boolean {
   return kind === "subscription_category" || kind === "equipment_category";
 }
@@ -453,7 +456,7 @@ export function CategoryPage() {
                             ? `/subscriptions?category=${row.item.id}`
                             : `/equipment?category=${row.item.id}`
                         }
-                        className="bg-muted text-foreground hover:bg-accent inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors"
+                        className={`${countPillClass} hover:bg-accent`}
                         title={
                           kind === "subscription_category"
                             ? t("categories.viewSubscriptions", { name: row.item.name })
@@ -463,7 +466,7 @@ export function CategoryPage() {
                         {row.count}
                       </Link>
                     ) : (
-                      <span className="bg-muted/60 text-muted-foreground inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums">
+                      <span className={countPillClass}>
                         {row.count}
                       </span>
                     )}
