@@ -187,8 +187,20 @@ export function CurrencySection() {
       {/* Configured currencies + append-only rate history */}
       <Card>
         <CardHeader>
-          <CardTitle>{t("currencySettings.currencies")}</CardTitle>
-          <CardDescription>{t("currencySettings.currenciesDesc")}</CardDescription>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-col gap-1.5">
+              <CardTitle>{t("currencySettings.currencies")}</CardTitle>
+              <CardDescription>{t("currencySettings.currenciesDesc")}</CardDescription>
+            </div>
+            <AddCurrencyRow
+              options={available
+                .map((a) => a.code)
+                .filter((c) => !currencies.some((row) => row.code === c) && c !== workspace?.base_currency)
+                .sort()}
+              disabled={addCurrency.isPending}
+              onAdd={(code) => addCurrency.mutate(code)}
+            />
+          </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <CurrencyTable
@@ -197,14 +209,6 @@ export function CurrencySection() {
             base={workspace?.base_currency}
             saving={addCurrency.isPending || removeCurrency.isPending}
             onRemove={(code) => setRemoveTarget(code)}
-          />
-          <AddCurrencyRow
-            options={available
-              .map((a) => a.code)
-              .filter((c) => !currencies.some((row) => row.code === c) && c !== workspace?.base_currency)
-              .sort()}
-            disabled={addCurrency.isPending}
-            onAdd={(code) => addCurrency.mutate(code)}
           />
           <p className="text-muted-foreground text-xs">{t("currencySettings.rateHint")}</p>
         </CardContent>
