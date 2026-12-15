@@ -89,20 +89,6 @@ CREATE TABLE "cadence_exchange_rate" (
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
-CREATE TABLE "cadence_feature_catalog" (
-    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
-    "module" text NOT NULL,
-    "feature" text NOT NULL,
-    "summary" text DEFAULT ''::text NOT NULL,
-    "api_endpoints" jsonb DEFAULT '[]'::jsonb NOT NULL,
-    "endpoint_count" integer GENERATED ALWAYS AS (jsonb_array_length(api_endpoints)) STORED,
-    "background_jobs" jsonb DEFAULT '[]'::jsonb NOT NULL,
-    "notes" text DEFAULT ''::text NOT NULL,
-    "sort_order" integer DEFAULT 0 NOT NULL,
-    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
-
 CREATE TABLE "cadence_icon_search_cache" (
     "workspace_id" uuid NOT NULL,
     "driver" character varying(64) NOT NULL,
@@ -269,11 +255,6 @@ ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_pkey" PRIMARY
 ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_workspace_id_base_currency_quote_currency_ra_key" UNIQUE (workspace_id, base_currency, quote_currency, rate_date);
 ALTER TABLE "cadence_exchange_rate" ADD CONSTRAINT "exchange_rates_rate_check" CHECK (rate > 0::numeric);
 
-ALTER TABLE "cadence_feature_catalog" ADD CONSTRAINT "feature_catalog_pkey" PRIMARY KEY (id);
-ALTER TABLE "cadence_feature_catalog" ADD CONSTRAINT "feature_catalog_module_feature_key" UNIQUE (module, feature);
-ALTER TABLE "cadence_feature_catalog" ADD CONSTRAINT "feature_catalog_endpoints_is_array" CHECK (jsonb_typeof(api_endpoints) = 'array'::text);
-ALTER TABLE "cadence_feature_catalog" ADD CONSTRAINT "feature_catalog_jobs_is_array" CHECK (jsonb_typeof(background_jobs) = 'array'::text);
-
 ALTER TABLE "cadence_icon_search_cache" ADD CONSTRAINT "icon_search_cache_pkey" PRIMARY KEY (workspace_id, driver, query);
 
 ALTER TABLE "cadence_job_config" ADD CONSTRAINT "job_config_pkey" PRIMARY KEY (name);
@@ -330,7 +311,6 @@ CREATE INDEX cadence_tag_target_idx ON public.cadence_tag USING btree (workspace
 CREATE INDEX data_source_due_idx ON public.cadence_data_source USING btree (workspace_id, last_sync_at) WHERE (enabled AND ((kind)::text = 'exchange_rate'::text));
 CREATE INDEX dictionary_kind_idx ON public.cadence_dictionary_item USING btree (workspace_id, kind);
 CREATE INDEX dictionary_parent_idx ON public.cadence_dictionary_item USING btree (workspace_id, parent_id);
-CREATE INDEX feature_catalog_module_idx ON public.cadence_feature_catalog USING btree (module, sort_order);
 CREATE INDEX icon_search_cache_expires_idx ON public.cadence_icon_search_cache USING btree (expires_at);
 CREATE INDEX idx_exchange_rates_lookup ON public.cadence_exchange_rate USING btree (workspace_id, base_currency, quote_currency, rate_date DESC);
 CREATE INDEX idx_notification_logs_subscription ON public.cadence_notification_log USING btree (subscription_id);
@@ -374,29 +354,7 @@ ALTER TABLE "cadence_workspace_currency" ADD CONSTRAINT "workspace_currencies_wo
 ALTER TABLE "cadence_workspace_member" ADD CONSTRAINT "workspace_members_user_id_fkey" FOREIGN KEY (user_id) REFERENCES cadence_user(id) ON DELETE CASCADE;
 ALTER TABLE "cadence_workspace_member" ADD CONSTRAINT "workspace_members_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES cadence_workspace(id) ON DELETE CASCADE;
 
-CREATE VIEW "feature_catalog_summary" AS
-SELECT module,
-    count(*) AS features,
-    sum(endpoint_count) AS endpoints,
-    count(*) FILTER (WHERE jsonb_array_length(background_jobs) > 0) AS features_with_jobs
-   FROM cadence_feature_catalog
-  GROUP BY module
-  ORDER BY (sum(endpoint_count)) DESC, module;
-
--- Static seed data.
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('identity', '账号与会话', '注册、登录、登出、会话查询、改密码', '["POST /auth/register", "POST /auth/login", "POST /auth/logout", "GET /auth/session", "POST /auth/change-password"]'::jsonb, '[]'::jsonb, '改密码会吊销其它会话；登录有按 IP 的限流。', 10);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('workspace', '工作区信息', '读取与修改当前工作区（名称、基础币种、时区、显示换算开关）', '["GET /workspaces/current", "PATCH /workspaces/current"]'::jsonb, '[]'::jsonb, '个人版只有 personal 类型，没有多工作区切换端点。', 20);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('category', '分类管理', '分类的增删改查，含系统预置分类', '["GET /categories", "POST /categories", "PATCH /categories/{id}", "DELETE /categories/{id}"]'::jsonb, '[]'::jsonb, '没有单条 GET；系统分类与自定义分类共用同一套端点。', 30);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('subscription', '订阅增删改查', '订阅列表（筛选/搜索/排序/分页）、创建、详情、修改、删除', '["GET /subscriptions", "POST /subscriptions", "GET /subscriptions/{id}", "PATCH /subscriptions/{id}", "DELETE /subscriptions/{id}"]'::jsonb, '[]'::jsonb, '删除是软删除；列表筛选与搜索在服务端。', 50);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('subscription', '订阅状态机', '暂停/恢复、取消/撤销取消、归档/恢复、手动续费', '["POST /subscriptions/{id}/pause", "POST /subscriptions/{id}/resume", "POST /subscriptions/{id}/cancel", "POST /subscriptions/{id}/uncancel", "POST /subscriptions/{id}/archive", "POST /subscriptions/{id}/restore", "POST /subscriptions/{id}/renew"]'::jsonb, '["reminder-worker"]'::jsonb, '7 个动作端点共享一个状态机；worker 也会改状态（到期 expired、自动推进周期）。', 60);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('payment', '记账与退款', '记账、退款、作废、元数据修改、列表与详情', '["GET /payments", "POST /payments", "POST /payments/refunds", "GET /payments/{id}", "PATCH /payments/{id}", "DELETE /payments/{id}"]'::jsonb, '[]'::jsonb, '金额/币种/付款日不可变；DELETE 语义是作废而不是删除。', 70);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('currency', '币种与汇率', '配置币种、手动录入带日期的汇率、查询最新/指定日期汇率', '["GET /currencies", "POST /currencies", "DELETE /currencies/{code}", "GET /exchange-rates", "GET /exchange-rates/rate", "POST /exchange-rates"]'::jsonb, '["exchange-scheduler"]'::jsonb, '汇率有手动录入与外部同步两条写入路径，同一 (base,quote,date) 只增不改。', 80);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('datasource', '数据源管理', '第三方驱动目录、增删改查、连接测试、启停、手动同步', '["GET /data-sources", "GET /data-sources/providers", "POST /data-sources", "GET /data-sources/{id}", "PATCH /data-sources/{id}", "DELETE /data-sources/{id}", "POST /data-sources/{id}/test", "POST /data-sources/{id}/enable", "POST /data-sources/{id}/disable", "POST /data-sources/{id}/sync"]'::jsonb, '["exchange-scheduler"]'::jsonb, '端点最多的模块（10 个）；同类数据源同时只允许启用一个，凭据加密存储。', 90);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('datasource', '图标搜索', '经启用的图标源搜索图标，结果按工作区+驱动+关键字缓存', '["GET /icons/search"]'::jsonb, '[]'::jsonb, '没有独立的图标写操作，结果只用于订阅 logo。', 100);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('notification', '站内通知', '通知列表、标记单条已读、全部已读', '["GET /notifications", "POST /notifications/read-all", "POST /notifications/{id}/read"]'::jsonb, '["reminder-worker"]'::jsonb, '通知只由 worker 生成，没有创建端点。', 110);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('notification', '提醒规则', '每个工作区 4 条默认规则（30/7/1/0 天），可单独启用/停用', '["GET /reminder-rules", "PATCH /reminder-rules/{id}"]'::jsonb, '["reminder-worker"]'::jsonb, '只能改 enabled，不能增删规则或改天数。', 120);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('importexport', '导入导出', '整工作区 JSON 导出；导入支持先预览再应用', '["GET /import-export/export", "POST /import-export/import"]'::jsonb, '[]'::jsonb, '只有 JSON，没有 CSV；导入在单事务内执行。', 130);
-INSERT INTO cadence_feature_catalog (module, feature, summary, api_endpoints, background_jobs, notes, sort_order) VALUES ('analytics', '仪表盘统计', '实际支出、预测、分类/币种分布、即将到期计数', '["GET /analytics/overview"]'::jsonb, '["reminder-worker"]'::jsonb, '一个端点承担全部图表数据；Actual 与 Forecast 物理隔离。', 140);
+-- Default job configuration.
 INSERT INTO cadence_job_config (name, interval_seconds, daily_at) VALUES ('exchange-sync', 60, '00:00:00');
 INSERT INTO cadence_job_config (name, interval_seconds, daily_at) VALUES ('reminders', 60, NULL);
 

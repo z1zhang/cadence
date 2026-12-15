@@ -1,14 +1,11 @@
 -- Roll back the single latest initialization migration.
 SET search_path TO public;
 
-DROP VIEW IF EXISTS "feature_catalog_summary";
-
 DROP TABLE IF EXISTS "cadence_asset" CASCADE;
 DROP TABLE IF EXISTS "cadence_data_source" CASCADE;
 DROP TABLE IF EXISTS "cadence_dictionary_item" CASCADE;
 DROP TABLE IF EXISTS "cadence_equipment" CASCADE;
 DROP TABLE IF EXISTS "cadence_exchange_rate" CASCADE;
-DROP TABLE IF EXISTS "cadence_feature_catalog" CASCADE;
 DROP TABLE IF EXISTS "cadence_icon_search_cache" CASCADE;
 DROP TABLE IF EXISTS "cadence_job_config" CASCADE;
 DROP TABLE IF EXISTS "cadence_notification_log" CASCADE;
