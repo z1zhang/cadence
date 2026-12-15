@@ -678,7 +678,18 @@
     "bundlePlaceholder": "输入新套装组名称",
     "bundleMembers": "同套装组",
     "noBundle": "无套装组",
-    "bundleNew": "新建套装组…"
+    "bundleNew": "新建套装组…",
+    "noVendor": "未指定",
+    "vendorCustom": "自定义…",
+    "vendorCustomPlaceholder": "输入购买渠道",
+    "vendorPreset": {
+      "jd": "京东",
+      "taobao": "淘宝",
+      "pdd": "拼多多",
+      "douyin": "抖音",
+      "xianyu": "闲鱼",
+      "official": "官网"
+    }
   },
   "view": {
     "list": "列表",

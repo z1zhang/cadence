@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -28,6 +28,17 @@ import { format } from "date-fns";
 const NO_CATEGORY = "__none__";
 const NO_BUNDLE = "__no_bundle__";
 const NEW_BUNDLE = "__new_bundle__";
+const NO_VENDOR = "__no_vendor__";
+const CUSTOM_VENDOR = "__custom_vendor__";
+const VENDOR_PRESETS = [
+  { value: "京东", labelKey: "equipment.vendorPreset.jd" },
+  { value: "淘宝", labelKey: "equipment.vendorPreset.taobao" },
+  { value: "拼多多", labelKey: "equipment.vendorPreset.pdd" },
+  { value: "抖音", labelKey: "equipment.vendorPreset.douyin" },
+  { value: "闲鱼", labelKey: "equipment.vendorPreset.xianyu" },
+  { value: "官网", labelKey: "equipment.vendorPreset.official" },
+] as const;
+const VENDOR_VALUES: readonly string[] = VENDOR_PRESETS.map((preset) => preset.value);
 
 function buildSchema(t: (k: string, o?: Record<string, unknown>) => string) {
   return z.object({
@@ -91,6 +102,7 @@ export function EquipmentForm({
     handleSubmit,
     control,
     setValue,
+    getValues,
     setError,
     clearErrors,
     watch,
@@ -123,7 +135,19 @@ export function EquipmentForm({
         },
   });
 
+  // The base currency may resolve after the dialog first mounts. Keep the
+  // new-item default in sync so the form is immediately submittable.
+  useEffect(() => {
+    if (!initial && !getValues("currency") && ws?.workspace.base_currency) {
+      setValue("currency", ws.workspace.base_currency);
+    }
+  }, [getValues, initial, setValue, ws?.workspace.base_currency]);
+
   const [creatingBundle, setCreatingBundle] = useState(false);
+  const [customVendor, setCustomVendor] = useState(() => {
+    const vendor = initial?.vendor.trim() ?? "";
+    return !!vendor && !VENDOR_VALUES.includes(vendor);
+  });
   const err = (msg?: string) => (msg ? <p className="text-destructive text-sm">{msg}</p> : null);
 
   const imageUrl = watch("image_url");
@@ -288,7 +312,57 @@ export function EquipmentForm({
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">
           <Label htmlFor="eq-vendor">{t("equipment.vendor")}</Label>
-          <Input id="eq-vendor" {...register("vendor")} />
+          <Controller
+            control={control}
+            name="vendor"
+            render={({ field }) => {
+              const current = field.value ?? "";
+              const options: { value: string; labelKey: string }[] = [...VENDOR_PRESETS];
+              if (!customVendor && current && !VENDOR_VALUES.includes(current)) {
+                options.push({ value: current, labelKey: "" });
+              }
+              return (
+                <>
+                  <Select
+                    value={customVendor ? CUSTOM_VENDOR : current || NO_VENDOR}
+                    onValueChange={(value) => {
+                      if (value === CUSTOM_VENDOR) {
+                        setCustomVendor(true);
+                        field.onChange("");
+                        return;
+                      }
+                      setCustomVendor(false);
+                      field.onChange(value === NO_VENDOR ? "" : value);
+                    }}
+                  >
+                    <SelectTrigger id="eq-vendor" aria-label={t("equipment.vendor")}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_VENDOR}>{t("equipment.noVendor")}</SelectItem>
+                      {options.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.labelKey ? t(option.labelKey) : option.value}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={CUSTOM_VENDOR}>{t("equipment.vendorCustom")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {customVendor ? (
+                    <Input
+                      id="eq-vendor-custom"
+                      autoFocus
+                      maxLength={160}
+                      placeholder={t("equipment.vendorCustomPlaceholder")}
+                      aria-label={t("equipment.vendorCustomPlaceholder")}
+                      value={current}
+                      onChange={(event) => field.onChange(event.target.value)}
+                    />
+                  ) : null}
+                </>
+              );
+            }}
+          />
         </div>
         <div className="flex flex-col gap-2">
           <Label>{t("equipment.bundle")}</Label>

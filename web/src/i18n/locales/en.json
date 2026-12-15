@@ -682,7 +682,18 @@
     "bundlePlaceholder": "Name the new bundle",
     "bundleMembers": "Also in this bundle",
     "noBundle": "No bundle",
-    "bundleNew": "New bundle…"
+    "bundleNew": "New bundle…",
+    "noVendor": "Not set",
+    "vendorCustom": "Custom…",
+    "vendorCustomPlaceholder": "Enter purchase channel",
+    "vendorPreset": {
+      "jd": "JD.com",
+      "taobao": "Taobao",
+      "pdd": "Pinduoduo",
+      "douyin": "Douyin",
+      "xianyu": "Xianyu",
+      "official": "Official site"
+    }
   },
   "view": {
     "list": "List",
