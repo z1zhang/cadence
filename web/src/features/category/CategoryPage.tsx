@@ -410,15 +410,20 @@ export function CategoryPage() {
           <Table>
             <TableHeader>
               <TableRow data-head="true">
-                <TableStickyCell corner="tl">{t("categories.name")}</TableStickyCell>
-                <TableHead className="text-right">{countLabel()}</TableHead>
+                <TableStickyCell corner="tl" className="w-full">
+                  {t("categories.name")}
+                </TableStickyCell>
+                <TableHead>{countLabel()}</TableHead>
                 <TableActionCell corner="tr">{t("categories.actions")}</TableActionCell>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((row, i) => (
                 <TableRow key={row.item.id}>
-                  <TableStickyCell corner={i === rows.length - 1 ? "bl" : undefined}>
+                  <TableStickyCell
+                    corner={i === rows.length - 1 ? "bl" : undefined}
+                    className="w-full"
+                  >
                     {/* Children are shown by indentation + a lighter
                         treatment; no tree glyph. */}
                     <span
@@ -448,7 +453,7 @@ export function CategoryPage() {
                       ) : null}
                     </span>
                   </TableStickyCell>
-                  <TableCell className="text-right tabular-nums">
+                  <TableCell className="tabular-nums">
                     {isCategoryKind(kind) && row.count > 0 ? (
                       <Link
                         to={
