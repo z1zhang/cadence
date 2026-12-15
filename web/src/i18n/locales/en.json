@@ -195,10 +195,10 @@
     "viewEquipment": "View equipment in “{{name}}”"
   },
   "subscriptionDetail": {
-    "billing": "Billing",
-    "billingDesc": "Amounts are exact decimals",
+    "billing": "Subscription",
+    "billingDesc": "Price, cycle and renewal",
     "amount": "Amount",
-    "details": "Details",
+    "details": "Notes & links",
     "category": "Category",
     "uncategorized": "Uncategorized",
     "startDate": "Start date",

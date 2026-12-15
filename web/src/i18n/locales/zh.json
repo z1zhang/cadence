@@ -195,10 +195,10 @@
     "viewEquipment": "查看「{{name}}」下的装备"
   },
   "subscriptionDetail": {
-    "billing": "账单",
-    "billingDesc": "金额均为精确小数",
+    "billing": "订阅信息",
+    "billingDesc": "金额、周期与续费",
     "amount": "金额",
-    "details": "详情",
+    "details": "备注与链接",
     "category": "分类",
     "uncategorized": "未分类",
     "startDate": "开始日期",
