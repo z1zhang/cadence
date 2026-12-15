@@ -120,7 +120,6 @@ export function EquipmentForm({
           category_id: "",
           purchase_date: format(new Date(), "yyyy-MM-dd"),
           currency: ws?.workspace.base_currency ?? "",
-          expected_lifespan_months: "24",
         },
   });
 
@@ -251,7 +250,6 @@ export function EquipmentForm({
               min={0}
               step={1}
               inputMode="numeric"
-              placeholder="24"
               className="pr-12"
               aria-invalid={!!errors.expected_lifespan_months}
               {...register("expected_lifespan_months")}
