@@ -1,7 +1,8 @@
 // Package payment implements actual payment records (plan §4.4 + v1.1):
-// charges and refunds with an immutable financial core. amount,
-// currency, paid_at and the exchange snapshot are write-once;
-// corrections void the record and create a new one.
+// charges and refunds with guarded financial edits. Subscription, record
+// type and currency stay immutable; amount and date corrections are
+// validated against refunds and the exchange snapshot is recomputed
+// automatically when needed.
 package payment
 
 import (
@@ -33,8 +34,9 @@ const (
 )
 
 // Payment is one real-world money movement. GORM tags map it to the
-// singular "subscription_bill" table; the immutable financial core is
-// enforced by having no update path for those columns.
+// singular "subscription_bill" table. Updates go through Service.Update,
+// which keeps subscription_id and record_type immutable and validates
+// financial edits.
 type Payment struct {
 	ID                 uuid.UUID        `gorm:"column:id;type:uuid;primaryKey"`
 	WorkspaceID        uuid.UUID        `gorm:"column:workspace_id;type:uuid"`
@@ -82,12 +84,16 @@ type RefundInput struct {
 	ParentPaymentID string  `json:"parent_payment_id"`
 	Amount          string  `json:"amount"`
 	PaidAt          string  `json:"paid_at"`
+	TransactionID   *string `json:"transaction_id"`
 	Notes           *string `json:"notes"`
 }
 
-// MetadataInput patches ONLY non-financial fields (v1.1: the financial
-// core is immutable; fix mistakes by voiding and recreating).
-type MetadataInput struct {
+// UpdateInput patches an existing payment. The linked subscription and
+// record type are not part of this input and stay immutable; amount
+// changes are validated against refunds.
+type UpdateInput struct {
+	Amount             *string `json:"amount"`
+	PaidAt             *string `json:"paid_at"`
 	Notes              *string `json:"notes"`
 	TransactionID      *string `json:"transaction_id"`
 	BillingPeriodStart *string `json:"billing_period_start"`
@@ -202,6 +208,9 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 		}
 		subscriptionID = &sid
 		linkedSubscription = &sub
+	}
+	if linkedSubscription != nil && m.Currency != linkedSubscription.Currency {
+		return chargeDraft{}, field("currency", "must match the linked subscription")
 	}
 
 	var periodStart, periodEnd *time.Time
@@ -426,6 +435,7 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 			Currency:           parent.Currency,
 			PaidAt:             paidAt,
 			Status:             "confirmed",
+			TransactionID:      in.TransactionID,
 			Notes:              notes,
 			BillingPeriodStart: parent.BillingPeriodStart,
 			BillingPeriodEnd:   parent.BillingPeriodEnd,
@@ -514,63 +524,197 @@ func (s *Service) List(ctx context.Context, wsID uuid.UUID, q ListQuery) ([]Paym
 	return out, total, nil
 }
 
-// UpdateMetadata patches only non-financial fields.
-func (s *Service) UpdateMetadata(ctx context.Context, wsID, id uuid.UUID, in MetadataInput) (Payment, error) {
-	existing, err := s.Get(ctx, wsID, id)
+// Update patches editable payment fields. The linked subscription and
+// record type are immutable. Financial edits are guarded:
+//   - a refund keeps the currency/exchange snapshot of its parent charge;
+//   - a refund amount cannot exceed the parent's remaining refundable balance;
+//   - a charge with confirmed refunds cannot change its amount.
+func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in UpdateInput) (Payment, error) {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var existing Payment
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
+			First(&existing).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
+
+		notes := existing.Notes
+		if in.Notes != nil {
+			notes = *in.Notes
+		}
+		transactionID := existing.TransactionID
+		if in.TransactionID != nil {
+			transactionID = in.TransactionID
+		}
+		paidAt := existing.PaidAt
+		if in.PaidAt != nil {
+			t, err := webutil.ParseDate(*in.PaidAt)
+			if err != nil {
+				return field("paid_at", "must be an ISO 8601 date")
+			}
+			paidAt = t
+		}
+		periodStart, periodEnd := existing.BillingPeriodStart, existing.BillingPeriodEnd
+		if in.BillingPeriodStart != nil {
+			if strings.TrimSpace(*in.BillingPeriodStart) == "" {
+				periodStart = nil
+			} else {
+				t, err := webutil.ParseDate(*in.BillingPeriodStart)
+				if err != nil {
+					return field("billing_period_start", "must be an ISO 8601 date")
+				}
+				periodStart = &t
+			}
+		}
+		if in.BillingPeriodEnd != nil {
+			if strings.TrimSpace(*in.BillingPeriodEnd) == "" {
+				periodEnd = nil
+			} else {
+				t, err := webutil.ParseDate(*in.BillingPeriodEnd)
+				if err != nil {
+					return field("billing_period_end", "must be an ISO 8601 date")
+				}
+				periodEnd = &t
+			}
+		}
+		if (periodStart == nil) != (periodEnd == nil) {
+			return field("billing_period_end",
+				"billing_period_start and billing_period_end must be provided together")
+		}
+		if periodStart != nil && !periodEnd.After(*periodStart) {
+			return field("billing_period_end", "must be after billing_period_start")
+		}
+
+		amount := existing.Amount
+		currency := existing.Currency
+		baseAmount := existing.BaseAmount
+		baseCurrency := existing.BaseCurrency
+		exchangeRate := existing.ExchangeRate
+
+		if existing.RecordType == string(TypeRefund) {
+			if in.Amount != nil {
+				m, err := money.FromString(*in.Amount, existing.Currency)
+				if err != nil {
+					return field("amount", "must be a decimal amount with an ISO 4217 currency")
+				}
+				if m.Amount.Sign() <= 0 {
+					return field("amount", "must be greater than zero")
+				}
+				if !m.Amount.Equal(existing.Amount) {
+					if existing.ParentPaymentID == nil {
+						return field("amount", "refund has no parent charge")
+					}
+					var parent Payment
+					if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+						Where("id = ? AND workspace_id = ?", *existing.ParentPaymentID, wsID).
+						First(&parent).Error; err != nil {
+						return webutil.MapDBError(err)
+					}
+					var otherRefunds decimal.Decimal
+					if err := tx.Table("cadence_subscription_bill").
+						Select("COALESCE(SUM(amount), 0)::numeric").
+						Where("workspace_id = ? AND parent_payment_id = ? AND status = 'confirmed' AND id <> ?",
+							wsID, *existing.ParentPaymentID, existing.ID).
+						Scan(&otherRefunds).Error; err != nil {
+						return webutil.MapDBError(err)
+					}
+					if otherRefunds.Add(m.Amount).GreaterThan(parent.Amount) {
+						return field("amount", "exceeds the refundable remainder of the original charge")
+					}
+					amount = m.Amount
+					if existing.ExchangeRate != nil {
+						base := m.Amount.Mul(*existing.ExchangeRate)
+						baseAmount = &base
+					} else if existing.BaseAmount != nil && existing.Amount.Sign() > 0 {
+						base := m.Amount.Mul(*existing.BaseAmount).Div(existing.Amount)
+						baseAmount = &base
+					}
+				}
+			}
+		} else {
+			amountStr := existing.Amount.String()
+			if in.Amount != nil {
+				amountStr = *in.Amount
+			}
+			m, err := money.FromString(amountStr, existing.Currency)
+			if err != nil || !money.Known(m.Currency) {
+				return field("amount", "must be a decimal amount with an ISO 4217 currency")
+			}
+			if m.Amount.Sign() <= 0 {
+				return field("amount", "must be greater than zero")
+			}
+
+			ws, err := s.ws.GetByID(ctx, wsID)
+			if err != nil {
+				return webutil.MapDBError(err)
+			}
+			base := ws.BaseCurrency
+
+			var newRate decimal.Decimal
+			rateKnown := false
+			if existing.Currency == base {
+				newRate = decimal.NewFromInt(1)
+				rateKnown = true
+			} else if existing.ExchangeRate != nil &&
+				existing.BaseCurrency != nil &&
+				*existing.BaseCurrency == base {
+				newRate = *existing.ExchangeRate
+				rateKnown = true
+			}
+
+			amountChanged := !m.Amount.Equal(existing.Amount)
+			financialChanged := amountChanged
+			if financialChanged {
+				var refundCount int64
+				if err := tx.Table("cadence_subscription_bill").
+					Where("workspace_id = ? AND parent_payment_id = ? AND status = 'confirmed'",
+						wsID, existing.ID).
+					Count(&refundCount).Error; err != nil {
+					return webutil.MapDBError(err)
+				}
+				if refundCount > 0 {
+					if amountChanged {
+						return field("amount", "cannot change after confirmed refunds exist")
+					}
+				}
+				if !rateKnown {
+					rate, err := resolveRate(ctx, s, wsID, base, existing.Currency, paidAt, nil)
+					if err != nil {
+						return err
+					}
+					newRate = rate
+				}
+				value := m.Amount.Mul(newRate)
+				baseAmount = &value
+				baseCurrency = &base
+				rate := newRate
+				exchangeRate = &rate
+			}
+
+			amount = m.Amount
+		}
+
+		if err := tx.Model(&Payment{}).
+			Where("id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
+			Updates(map[string]any{
+				"amount":               amount,
+				"currency":             currency,
+				"exchange_rate":        exchangeRate,
+				"base_amount":          baseAmount,
+				"base_currency":        baseCurrency,
+				"paid_at":              paidAt,
+				"transaction_id":       transactionID,
+				"billing_period_start": periodStart,
+				"billing_period_end":   periodEnd,
+				"notes":                notes,
+				"updated_at":           time.Now().UTC(),
+			}).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
+		return nil
+	})
 	if err != nil {
 		return Payment{}, err
-	}
-
-	notes := existing.Notes
-	if in.Notes != nil {
-		notes = *in.Notes
-	}
-	transactionID := existing.TransactionID
-	if in.TransactionID != nil {
-		transactionID = in.TransactionID
-	}
-	periodStart, periodEnd := existing.BillingPeriodStart, existing.BillingPeriodEnd
-	if in.BillingPeriodStart != nil {
-		if strings.TrimSpace(*in.BillingPeriodStart) == "" {
-			periodStart = nil
-		} else {
-			t, err := webutil.ParseDate(*in.BillingPeriodStart)
-			if err != nil {
-				return Payment{}, field("billing_period_start", "must be an ISO 8601 date")
-			}
-			periodStart = &t
-		}
-	}
-	if in.BillingPeriodEnd != nil {
-		if strings.TrimSpace(*in.BillingPeriodEnd) == "" {
-			periodEnd = nil
-		} else {
-			t, err := webutil.ParseDate(*in.BillingPeriodEnd)
-			if err != nil {
-				return Payment{}, field("billing_period_end", "must be an ISO 8601 date")
-			}
-			periodEnd = &t
-		}
-	}
-	if (periodStart == nil) != (periodEnd == nil) {
-		return Payment{}, field("billing_period_end",
-			"billing_period_start and billing_period_end must be provided together")
-	}
-	if periodStart != nil && !periodEnd.After(*periodStart) {
-		return Payment{}, field("billing_period_end", "must be after billing_period_start")
-	}
-
-	if err := s.db.WithContext(ctx).
-		Model(&Payment{}).
-		Where("id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
-		Updates(map[string]any{
-			"notes":                notes,
-			"transaction_id":       transactionID,
-			"billing_period_start": periodStart,
-			"billing_period_end":   periodEnd,
-			"updated_at":           time.Now().UTC(),
-		}).Error; err != nil {
-		return Payment{}, webutil.MapDBError(err)
 	}
 	return s.Get(ctx, wsID, id)
 }

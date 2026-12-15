@@ -312,6 +312,7 @@ components:
         - start_date
         - anchor_date
         - current_period_start
+        - pending_renewals
         - tags
       properties:
         id: { type: string, format: uuid }
@@ -340,6 +341,9 @@ components:
         current_period_start: { type: string, format: date-time }
         current_period_end: { type: [string, "null"], format: date-time }
         next_billing_date: { type: [string, "null"], format: date-time }
+        pending_renewals: { type: integer, minimum: 0, description: Number of future periods already paid ahead; consumed when the current period ends. }
+        renewal_period_start: { type: string, format: date-time, description: Start of the period affected by the latest renew call. }
+        renewal_period_end: { type: string, format: date-time, description: End of the period affected by the latest renew call. }
         trial_end: { type: [string, "null"], format: date-time }
         auto_renew: { type: boolean }
         cancel_at_period_end: { type: boolean }
@@ -1140,7 +1144,7 @@ paths:
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
     delete:
       tags: [subscriptions]
-      summary: Permanently delete a subscription (payments are kept but unlinked)
+      summary: Permanently delete a subscription and its linked bills
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1210,7 +1214,7 @@ paths:
   /subscriptions/{id}/renew:
     post:
       tags: [subscriptions]
-      summary: Advance one billing cycle
+      summary: Buy one billing cycle (queued when the current period is still running)
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1241,8 +1245,7 @@ paths:
     post:
       tags: [payments]
       summary: Record a charge (an actually-paid amount)
-      description: Financial fields are immutable after creation —
-        corrections void the record and create a new one (v1.1).
+      description: Financial fields are validated on creation; corrections can be applied later through the guarded payment update, subject to refund and exchange constraints.
       requestBody:
         required: true
         content:
@@ -1253,7 +1256,7 @@ paths:
               properties:
                 subscription_id: { type: string, format: uuid }
                 amount: { type: string }
-                currency: { type: string }
+                currency: { type: string, description: Must match the linked subscription currency when subscription_id is supplied. }
                 paid_at: { type: string }
                 transaction_id: { type: string }
                 billing_period_start:
@@ -1287,6 +1290,7 @@ paths:
                 parent_payment_id: { type: string, format: uuid }
                 amount: { type: string }
                 paid_at: { type: string }
+                transaction_id: { type: string }
                 notes: { type: string }
       responses:
         "201": { description: Created, content: { application/json: { schema: { type: object, properties: { payment: { $ref: "#/components/schemas/Payment" } } } } } }
@@ -1303,7 +1307,7 @@ paths:
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
     patch:
       tags: [payments]
-      summary: Patch non-financial metadata only (amount/currency/paid_at are immutable)
+      summary: Update a payment (subscription, record type and currency are immutable; exchange rate is automatic)
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -1313,8 +1317,10 @@ paths:
             schema:
               type: object
               properties:
+                amount: { type: string, description: New positive amount; changing it with confirmed refunds is rejected. }
                 notes: { type: string }
                 transaction_id: { type: [string, "null"] }
+                paid_at: { type: string, description: Payment date (ISO 8601 date or date-time). }
                 billing_period_start:
                   type: string
                   description: Period start; pass an empty string together with billing_period_end to clear both.
@@ -1323,6 +1329,7 @@ paths:
                   description: Period end; must be after billing_period_start. Pass an empty string together with billing_period_start to clear both.
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { payment: { $ref: "#/components/schemas/Payment" } } } } } }
+        "400": { description: Validation or refund-constraint error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
     delete:
       tags: [payments]

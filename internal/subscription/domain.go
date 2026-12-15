@@ -66,8 +66,13 @@ type Subscription struct {
 	Status             string          `gorm:"column:status"`
 	Notes              string          `gorm:"column:notes"`
 	Permanent          bool            `gorm:"column:permanent"`
-	CreatedAt          time.Time       `gorm:"column:created_at;type:timestamptz"`
-	UpdatedAt          time.Time       `gorm:"column:updated_at;type:timestamptz"`
+	PendingRenewals    int             `gorm:"column:pending_renewals"`
+	// RenewalPeriodStart/End identify the period affected by the latest
+	// Renew call. They are response-only, not persisted columns.
+	RenewalPeriodStart *time.Time `gorm:"-"`
+	RenewalPeriodEnd   *time.Time `gorm:"-"`
+	CreatedAt          time.Time  `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt          time.Time  `gorm:"column:updated_at;type:timestamptz"`
 }
 
 // TableName pins the singular table name (migration 0007).

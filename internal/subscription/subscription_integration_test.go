@@ -465,10 +465,10 @@ func TestSubscriptionUnknownCurrencyRejected(t *testing.T) {
 	require.Equal(t, "CNY", sub2["currency"])
 }
 
-// TestSubscriptionHardDeleteKeepsPaymentsAndRemovesTags verifies that a hard
-// delete physically removes the subscription row, unlinks its payment history
-// and removes its polymorphic tag links.
-func TestSubscriptionHardDeleteKeepsPaymentsAndRemovesTags(t *testing.T) {
+// TestSubscriptionHardDeleteRemovesPaymentsAndTags verifies that a hard
+// delete physically removes the subscription, its charges and refunds, and its
+// polymorphic tag links.
+func TestSubscriptionHardDeleteRemovesPaymentsAndTags(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
@@ -486,13 +486,24 @@ func TestSubscriptionHardDeleteKeepsPaymentsAndRemovesTags(t *testing.T) {
 	}, nil)
 	require.Equal(t, 201, status, "payment: %v", payResp)
 	paymentID := payResp["payment"].(map[string]any)["id"].(string)
+	status, refundResp := c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": paymentID, "amount": "10.00", "paid_at": "2025-01-02",
+	}, nil)
+	require.Equal(t, 201, status, "refund: %v", refundResp)
+	refundID := refundResp["payment"].(map[string]any)["id"].(string)
+	// Simulate a legacy/unlinked refund whose parent charge still belongs to
+	// this subscription; deleting the subscription must still remove it.
+	require.NoError(t, s.DB.Exec(
+		`UPDATE cadence_subscription_bill SET subscription_id = NULL WHERE id = ?`, refundID,
+	).Error)
 
 	status, _ = c.Do("DELETE", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
 	require.Equal(t, 200, status)
 
-	status, payResp = c.Do("GET", s.URL+"/api/v1/payments/"+paymentID, nil, nil)
-	require.Equal(t, 200, status, "payment history after delete: %v", payResp)
-	require.Nil(t, payResp["payment"].(map[string]any)["subscription_id"])
+	for _, billID := range []string{paymentID, refundID} {
+		status, payResp = c.Do("GET", s.URL+"/api/v1/payments/"+billID, nil, nil)
+		require.Equal(t, 404, status, "linked bill after delete: %v", payResp)
+	}
 
 	status, tagResp = c.Do("GET", s.URL+"/api/v1/dictionary?kind=tag", nil, nil)
 	require.Equal(t, 200, status, "tags after delete: %v", tagResp)

@@ -100,6 +100,7 @@ export function DatePicker({
           mode="single"
           locale={locale}
           selected={selected}
+          defaultMonth={selected ?? new Date()}
           captionLayout="dropdown"
           startMonth={startMonth}
           endMonth={endMonth}

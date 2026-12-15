@@ -29,7 +29,7 @@ type Repository interface {
 	// SetArchived moves a live subscription into the business archive
 	// (status cancelled); the row stays queryable.
 	SetArchived(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
-	// Delete permanently removes a subscription and its tag links.
+	// Delete permanently removes a subscription, its bills and its tag links.
 	Delete(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
 	// Restore clears the archived status and returns the subscription to active.
 	Restore(ctx context.Context, workspaceID, id uuid.UUID) (int64, error)
@@ -279,6 +279,7 @@ func subscriptionPeriodFields(s Subscription) map[string]any {
 		"current_period_start": s.CurrentPeriodStart,
 		"current_period_end":   s.CurrentPeriodEnd,
 		"next_billing_date":    s.NextBillingDate,
+		"pending_renewals":     s.PendingRenewals,
 		"status":               s.Status,
 		"cancel_at_period_end": s.CancelAtPeriodEnd,
 		"updated_at":           time.Now().UTC(),
@@ -302,10 +303,35 @@ func (r *GORMRepository) SetArchived(ctx context.Context, workspaceID, id uuid.U
 	return res.RowsAffected, nil
 }
 
-// Delete permanently removes a subscription and its tag links.
+// Delete permanently removes a subscription, its bills and its tag links.
 func (r *GORMRepository) Delete(ctx context.Context, workspaceID, id uuid.UUID) (int64, error) {
 	var affected int64
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Refunds reference their parent charge with ON DELETE RESTRICT, so
+		// remove refunds first. Include refunds whose subscription link is
+		// already NULL but whose parent charge still belongs to this
+		// subscription.
+		if err := tx.Exec(`
+			DELETE FROM cadence_subscription_bill
+			WHERE workspace_id = ?
+			  AND record_type = 'refund'
+			  AND (
+				subscription_id = ?
+				OR parent_payment_id IN (
+					SELECT id FROM cadence_subscription_bill
+					WHERE workspace_id = ? AND subscription_id = ?
+				)
+			  )`,
+			workspaceID, id, workspaceID, id,
+		).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
+		if err := tx.Exec(
+			`DELETE FROM cadence_subscription_bill WHERE workspace_id = ? AND subscription_id = ?`,
+			workspaceID, id,
+		).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
 		if err := tx.Exec(
 			`DELETE FROM cadence_tag WHERE workspace_id = ? AND target_type = 'subscription' AND target_id = ?`,
 			workspaceID, id,

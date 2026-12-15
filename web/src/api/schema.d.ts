@@ -1947,7 +1947,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Permanently delete a subscription (payments are kept but unlinked) */
+        /** Permanently delete a subscription and its linked bills */
         delete: {
             parameters: {
                 query?: never;
@@ -2322,7 +2322,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Advance one billing cycle */
+        /** Buy one billing cycle (queued when the current period is still running) */
         post: {
             parameters: {
                 query?: never;
@@ -2401,7 +2401,7 @@ export interface paths {
         put?: never;
         /**
          * Record a charge (an actually-paid amount)
-         * @description Financial fields are immutable after creation — corrections void the record and create a new one (v1.1).
+         * @description Financial fields are validated on creation; corrections can be applied later through the guarded payment update, subject to refund and exchange constraints.
          */
         post: {
             parameters: {
@@ -2416,6 +2416,7 @@ export interface paths {
                         /** Format: uuid */
                         subscription_id?: string;
                         amount: string;
+                        /** @description Must match the linked subscription currency when subscription_id is supplied. */
                         currency: string;
                         paid_at: string;
                         transaction_id?: string;
@@ -2485,6 +2486,7 @@ export interface paths {
                         parent_payment_id: string;
                         amount: string;
                         paid_at: string;
+                        transaction_id?: string;
                         notes?: string;
                     };
                 };
@@ -2605,7 +2607,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Patch non-financial metadata only (amount/currency/paid_at are immutable) */
+        /** Update a payment (subscription, record type and currency are immutable; exchange rate is automatic) */
         patch: {
             parameters: {
                 query?: never;
@@ -2618,8 +2620,12 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        /** @description New positive amount; changing it with confirmed refunds is rejected. */
+                        amount?: string;
                         notes?: string;
                         transaction_id?: string | null;
+                        /** @description Payment date (ISO 8601 date or date-time). */
+                        paid_at?: string;
                         /** @description Period start; pass an empty string together with billing_period_end to clear both. */
                         billing_period_start?: string;
                         /** @description Period end; must be after billing_period_start. Pass an empty string together with billing_period_start to clear both. */
@@ -2637,6 +2643,15 @@ export interface paths {
                         "application/json": {
                             payment?: components["schemas"]["Payment"];
                         };
+                    };
+                };
+                /** @description Validation or refund-constraint error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
                     };
                 };
                 /** @description Not found */
@@ -3744,6 +3759,18 @@ export interface components {
             current_period_end?: string | null;
             /** Format: date-time */
             next_billing_date?: string | null;
+            /** @description Number of future periods already paid ahead; consumed when the current period ends. */
+            pending_renewals: number;
+            /**
+             * Format: date-time
+             * @description Start of the period affected by the latest renew call.
+             */
+            renewal_period_start?: string;
+            /**
+             * Format: date-time
+             * @description End of the period affected by the latest renew call.
+             */
+            renewal_period_end?: string;
             /** Format: date-time */
             trial_end?: string | null;
             auto_renew: boolean;

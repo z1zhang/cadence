@@ -31,7 +31,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Post("/payments", h.create)
 	r.Post("/payments/refunds", h.createRefund)
 	r.Get("/payments/{id}", h.get)
-	r.Patch("/payments/{id}", h.updateMetadata)
+	r.Patch("/payments/{id}", h.update)
 	r.Delete("/payments/{id}", h.void)
 }
 
@@ -216,7 +216,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Payment: toDTO(p)})
 }
 
-func (h *Handler) updateMetadata(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	wsID, err := h.scope(r)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
@@ -227,12 +227,12 @@ func (h *Handler) updateMetadata(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	var in MetadataInput
+	var in UpdateInput
 	if err := httpserver.DecodeJSON(w, r, &in); err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	p, err := h.svc.UpdateMetadata(r.Context(), wsID, id, in)
+	p, err := h.svc.Update(r.Context(), wsID, id, in)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return

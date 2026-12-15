@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
@@ -8,7 +8,6 @@ import {
   CreditCardIcon,
   PencilIcon,
   PlusIcon,
-  ReceiptTextIcon,
   RotateCcwIcon,
   SearchIcon,
   Trash2Icon,
@@ -62,12 +61,11 @@ import {
 import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
 import { SubscriptionGantt } from "./SubscriptionGantt";
-import { ChargeDialog, PaymentPage } from "./PaymentPage";
 
 export function SubscriptionPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
-  // The detail dialog is local UI state: clicking a row must not rewrite
+  // The detail drawer is local UI state: clicking a row must not rewrite
   // the address bar. A ?view=<id> deep link (notification, legacy URL) is
   // consumed once into this state and then removed from the URL.
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -79,11 +77,6 @@ export function SubscriptionPage() {
     next.delete("view");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
-  // Switching to the payments tab closes the subscription detail: the
-  // "view all payments" link inside it navigates within this same route.
-  useEffect(() => {
-    if (searchParams.get("tab") === "payments") setDetailId(null);
-  }, [searchParams]);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim());
   const [statusScope, setStatusScope] = useState<ArchiveScope>("active");
@@ -98,19 +91,7 @@ export function SubscriptionPage() {
     setSearchParams(next, { replace: true });
     setPage(1);
   };
-  // Payment records are a tab here now (?tab=payments); the sidebar keeps
-  // only the two main areas (subscriptions / equipment).
-  const activeTab = searchParams.get("tab") === "payments" ? "payments" : "subscriptions";
-  const selectTab = (tab: "subscriptions" | "payments") => {
-    const next = new URLSearchParams(searchParams);
-    if (tab === "payments") next.set("tab", "payments");
-    else next.delete("tab");
-    setSearchParams(next, { replace: true });
-    if (tab !== "payments") setChargeOpen(false);
-  };
   const [createOpen, setCreateOpen] = useState(false);
-  const [chargeOpen, setChargeOpen] = useState(false);
-  const paymentsFetching = useIsFetching({ queryKey: ["payments"] }) > 0;
   const [editTarget, setEditTarget] = useState<Subscription | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Subscription | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Subscription | null>(null);
@@ -124,7 +105,6 @@ export function SubscriptionPage() {
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["subscriptions", page, pageSize, statusScope, debouncedSearch, categoryIds],
-    enabled: activeTab === "subscriptions",
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions", {
         params: {
@@ -358,54 +338,20 @@ export function SubscriptionPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title={activeTab === "payments" ? t("payments.title") : t("subscriptions.title")}
-        titleAction={
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => selectTab(activeTab === "payments" ? "subscriptions" : "payments")}
-          >
-            {activeTab === "payments" ? (
-              <CreditCardIcon aria-hidden />
-            ) : (
-              <ReceiptTextIcon aria-hidden />
-            )}
-            {activeTab === "payments" ? t("nav.subscriptions") : t("nav.payments")}
-          </Button>
-        }
+        title={t("subscriptions.title")}
         actions={
-          activeTab === "subscriptions" ? (
-            <>
-              <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
-              {!archivedOnly && (
-                <Button size="sm" onClick={() => setCreateOpen(true)}>
-                  <PlusIcon />
-                  {t("subscriptions.new")}
-                </Button>
-              )}
-            </>
-          ) : (
-            <>
-              <RefreshButton
-                onClick={() => void queryClient.refetchQueries({ queryKey: ["payments"] })}
-                fetching={paymentsFetching}
-              />
-              <Button size="sm" onClick={() => setChargeOpen(true)}>
+          <>
+            <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
+            {!archivedOnly && (
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <PlusIcon />
-                {t("payments.newCharge")}
+                {t("subscriptions.new")}
               </Button>
-            </>
-          )
+            )}
+          </>
         }
       />
 
-      {activeTab === "payments" ? (
-        <>
-          <PaymentPage onRecordCharge={() => setChargeOpen(true)} />
-          <ChargeDialog open={chargeOpen} onOpenChange={setChargeOpen} />
-        </>
-      ) : (
-        <>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-0 max-w-xs flex-1">
               <SearchIcon
@@ -695,7 +641,7 @@ export function SubscriptionPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Row click opens details in a dialog without touching the URL. */}
+      {/* Row click opens details in a drawer without touching the URL. */}
       <SubscriptionDetailDialog
         subscriptionId={detailId}
         onOpenChange={(open) => {
@@ -726,8 +672,6 @@ export function SubscriptionPage() {
           }
         }}
       />
-        </>
-      )}
     </div>
   );
 }

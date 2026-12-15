@@ -7,13 +7,11 @@ import {
   ArchiveIcon,
   ExternalLinkIcon,
   PencilIcon,
-  PlusIcon,
   RotateCcwIcon,
   Trash2Icon,
 } from "lucide-react";
-import { Link } from "react-router";
-
 import { api, errorText } from "@/lib/api-client";
+import { fetchAllPayments } from "@/lib/payments";
 import { dictionaryLabel as categoryLabel, useDictionary } from "@/hooks/use-dictionary";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { TagBadges } from "@/components/data-display/TagBadges";
@@ -42,9 +40,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
-import { ChargeDialog } from "./PaymentPage";
+import { SubscriptionBillsPanel } from "./SubscriptionBillsPanel";
+import { ChargeDialog } from "./PaymentDialogs";
 
 /** Exact decimal string → integer scaled by 1e6 (display sums only). */
 const SCALE = 1_000_000n;
@@ -66,7 +67,7 @@ function scaledToDecimal(n: bigint): string {
   return `${negative ? "-" : ""}${whole}.${frac}`;
 }
 
-/** Subscription details as a dialog (the list is the only entry point). */
+/** Subscription details as a right-side drawer (list, timeline and alerts open it). */
 export function SubscriptionDetailDialog({
   subscriptionId,
   onOpenChange,
@@ -76,16 +77,22 @@ export function SubscriptionDetailDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={!!subscriptionId} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-        {subscriptionId ? (
-          <SubscriptionDetailBody
-            id={subscriptionId}
-            onClose={() => onOpenChange(false)}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <Sheet open={!!subscriptionId} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="flex w-full max-w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+      >
+        <div className="detail-drawer-enter flex-1 overflow-y-auto p-6">
+          {subscriptionId ? (
+            <SubscriptionDetailBody
+              key={subscriptionId}
+              id={subscriptionId}
+              onClose={() => onOpenChange(false)}
+            />
+          ) : null}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -107,6 +114,7 @@ function SubscriptionDetailBody({
   const [confirmRenew, setConfirmRenew] = useState(false);
   const [recordPayment, setRecordPayment] = useState(true);
   const [quickPaymentOpen, setQuickPaymentOpen] = useState(false);
+  const [tab, setTab] = useState<"overview" | "bills">("overview");
   // The payment list starts collapsed: the summary row is enough until the
   // user asks for the individual records.
 
@@ -121,17 +129,12 @@ function SubscriptionDetailBody({
     },
   });
 
-  // Recorded payments for this subscription (summary only). Declared here,
-  // above the early returns, so the hook order never changes.
+  // Fetch the complete ledger for this subscription, page by page. The tab
+  // shows all periods at once, so the summary and groups must not be
+  // truncated to the first 100 bills.
   const { data: payments, isLoading: paymentsLoading } = useQuery({
-    queryKey: ["payments", "by-subscription", id],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/payments", {
-        params: { query: { subscription_id: id, page_size: 100 } },
-      });
-      if (error) throw error;
-      return data as NonNullable<typeof data>;
-    },
+    queryKey: ["payments", "by-subscription", id, "all"],
+    queryFn: () => fetchAllPayments(id),
   });
 
   const invalidate = () => {
@@ -158,9 +161,8 @@ function SubscriptionDetailBody({
     onError: (err) => toast.error(errorText(err)),
   });
 
-  // Renewing moves the period AND (optionally) books the money you just
-  // paid. The period moves first; if the payment fails the user is told
-  // exactly that instead of silently getting a period change.
+  // Renewing queues the next period while the current period is still
+  // running, and optionally books the payment against that renewal period.
   const renew = useMutation({
     mutationFn: async (withPayment: boolean) => {
       const { data, error } = await api.POST("/subscriptions/{id}/renew", {
@@ -175,12 +177,16 @@ function SubscriptionDetailBody({
           message: t("common.error"),
         }));
       }
+      const paidPeriodStart = renewed.renewal_period_start ?? renewed.current_period_start;
+      const paidPeriodEnd = renewed.renewal_period_end;
       const { error: payError } = await api.POST("/payments", {
         body: {
           subscription_id: id,
           amount: renewed.amount,
           currency: renewed.currency,
-          paid_at: renewed.current_period_start.slice(0, 10),
+          paid_at: paidPeriodStart.slice(0, 10),
+          billing_period_start: paidPeriodStart.slice(0, 10),
+          ...(paidPeriodEnd ? { billing_period_end: paidPeriodEnd.slice(0, 10) } : {}),
         },
       });
       if (payError) {
@@ -349,7 +355,7 @@ function SubscriptionDetailBody({
     (a, b) => Date.parse(b.paid_at) - Date.parse(a.paid_at),
   );
   // Only the newest few are listed here; the full ledger lives in the
-  // payments tab.
+  // bills tab.
   const PAYMENT_PREVIEW = 5;
   const paymentRows = allPaymentRows.slice(0, PAYMENT_PREVIEW);
   const { netPaid, lastPaidAt } = (() => {
@@ -489,7 +495,19 @@ function SubscriptionDetailBody({
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4">
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value as "overview" | "bills")}
+      >
+        <TabsList className="w-full">
+          <TabsTrigger value="overview">{t("subscriptionDetail.overviewTab")}</TabsTrigger>
+          <TabsTrigger value="bills">
+            {t("subscriptionDetail.billsTab")}
+            {!paymentsLoading ? ` (${paymentsCount})` : ""}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-4">
         <Card>
           <CardHeader>
             <CardTitle>{t("subscriptionDetail.billing")}</CardTitle>
@@ -522,7 +540,7 @@ function SubscriptionDetailBody({
                 <div className="text-muted-foreground flex items-center justify-between text-xs">
                   <span>
                     {t("subscriptionDetail.currentPeriod")} · <DateFormat date={s.current_period_start} />
-                    {" → "}
+                    {" – "}
                     <DateFormat date={s.current_period_end!} />
                   </span>
                   <span className="tabular-nums">
@@ -590,6 +608,14 @@ function SubscriptionDetailBody({
                       ) : null}
                     </span>,
                   )}
+              {s.pending_renewals > 0
+                ? row(
+                    t("subscriptionDetail.pendingRenewals"),
+                    t("subscriptionDetail.pendingRenewalsValue", {
+                      count: s.pending_renewals,
+                    }),
+                  )
+                : null}
               {/* Trial is only mentioned when one exists; no empty placeholder. */}
               {s.trial_end
                 ? row(
@@ -643,14 +669,6 @@ function SubscriptionDetailBody({
                   )}
                 </CardDescription>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setQuickPaymentOpen(true)}
-              >
-                <PlusIcon aria-hidden />
-                {t("subscriptionDetail.addPayment")}
-              </Button>
             </div>
           </CardHeader>
           <CardContent>
@@ -673,7 +691,7 @@ function SubscriptionDetailBody({
                         <DateFormat date={p.paid_at} />
                         {p.billing_period_start && p.billing_period_end ? (
                           <span className="text-muted-foreground">
-                            {p.billing_period_start.slice(0, 10)} →{" "}
+                            {p.billing_period_start.slice(0, 10)} –{" "}
                             {p.billing_period_end.slice(0, 10)}
                           </span>
                         ) : null}
@@ -692,8 +710,9 @@ function SubscriptionDetailBody({
                   ))}
                 </div>
                 <div className="pt-2">
-                  <Link
-                    to={`/subscriptions?tab=payments&subscription=${s.id}`}
+                  <button
+                    type="button"
+                    onClick={() => setTab("bills")}
                     className="text-primary text-xs underline-offset-4 hover:underline"
                   >
                     {t("subscriptionDetail.viewAllPayments")}
@@ -703,7 +722,7 @@ function SubscriptionDetailBody({
                           total: paymentsCount,
                         })}）`
                       : ""}
-                  </Link>
+                  </button>
                 </div>
               </>
             )}
@@ -755,7 +774,18 @@ function SubscriptionDetailBody({
             </div>
           </CardContent>
         </Card>
-      </div>
+          </div>
+        </TabsContent>
+        <TabsContent value="bills" className="flex flex-col gap-4">
+          <SubscriptionBillsPanel
+            subscription={s}
+            payments={payments?.payments ?? []}
+            loading={paymentsLoading}
+            summary={{ count: paymentsCount, netPaid, lastPaidAt }}
+            onAdd={() => setQuickPaymentOpen(true)}
+          />
+        </TabsContent>
+      </Tabs>
 
       {/* Edit: nested dialog with the shared form. */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
@@ -794,7 +824,7 @@ function SubscriptionDetailBody({
         onConfirm={() => archive.mutate()}
       />
 
-      {/* Renewal: advance the period and, by default, book the payment. */}
+      {/* Renewal: queue the next period and, by default, book the payment. */}
       <Dialog open={confirmRenew} onOpenChange={setConfirmRenew}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

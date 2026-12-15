@@ -82,6 +82,7 @@ func TickNotify(ctx context.Context, db *gorm.DB) (notified int, err error) {
 		  ON r.workspace_id = s.workspace_id AND r.enabled
 		WHERE s.status IN ('trial', 'active')
 		  AND s.current_period_end IS NOT NULL
+		  AND s.pending_renewals = 0
 		  AND s.current_period_end > now()
 		  AND s.current_period_end <= now() + make_interval(days => r.offset_days)
 		ON CONFLICT DO NOTHING`)
@@ -104,12 +105,14 @@ type dueSubscription struct {
 	Status             string     `gorm:"column:status"`
 	AutoRenew          bool       `gorm:"column:auto_renew"`
 	CancelAtPeriodEnd  bool       `gorm:"column:cancel_at_period_end"`
+	PendingRenewals    int        `gorm:"column:pending_renewals"`
 }
 
-// advanceDue moves every auto-renewing live subscription whose next
-// billing date has passed forward by one cycle. Period math is the
-// same pkg/recurrence rules the manual renew path uses — the worker
-// never adds dates itself.
+// advanceDue moves due periods forward. Auto-renewing subscriptions keep
+// advancing; manual/cancelled ones advance only through periods already
+// paid ahead (pending_renewals). Each advanced cycle consumes one queued
+// renewal when present. Period math is the same pkg/recurrence rules the
+// manual renew path uses — the worker never adds dates itself.
 func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 	now := time.Now().UTC()
 	var rows []dueSubscription
@@ -117,10 +120,12 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 		Table("cadence_subscription").
 		Select(`id, workspace_id, next_billing_date, current_period_start,
 		        current_period_end, anchor_date, billing_interval, billing_unit,
-		        status, auto_renew, cancel_at_period_end`).
+		        status, auto_renew, cancel_at_period_end, pending_renewals`).
 		Where(`status IN ('trial', 'active')
-			AND next_billing_date IS NOT NULL
-			AND next_billing_date <= ?`, now).
+			AND (
+				(next_billing_date IS NOT NULL AND next_billing_date <= ?)
+				OR (pending_renewals > 0 AND current_period_end IS NOT NULL AND current_period_end <= ?)
+			)`, now, now).
 		Order("next_billing_date").
 		Scan(&rows).Error
 	if err != nil {
@@ -130,12 +135,17 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 	advanced := 0
 	for i := range rows {
 		row := rows[i]
-		// Only auto-renewing subscriptions advance; cancelled and
-		// non-renewing ones are expired by the expire step.
-		if !row.AutoRenew || row.CancelAtPeriodEnd {
+		if row.CurrentPeriodEnd == nil {
 			continue
 		}
-		if row.CurrentPeriodEnd == nil {
+		autoActive := row.AutoRenew && !row.CancelAtPeriodEnd
+		autoDue := autoActive && row.NextBillingDate != nil && !row.NextBillingDate.After(now)
+		pending := row.PendingRenewals
+		if pending < 0 {
+			pending = 0
+		}
+		pendingDue := pending > 0 && !row.CurrentPeriodEnd.After(now)
+		if !autoDue && !pendingDue {
 			continue
 		}
 
@@ -149,14 +159,43 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 		}
 
 		anchor := row.AnchorDate
-		newStart := *row.CurrentPeriodEnd
-		newEnd := recurrence.Next(anchor, cycle, newStart)
-		// Catch up over multiple overdue cycles: advance until the next
-		// billing lands in the future (a single step is not enough for
-		// subscriptions that have been overdue for several cycles).
-		for !newEnd.After(now) {
-			newStart = newEnd
-			newEnd = recurrence.Next(anchor, cycle, newStart)
+		currentStart := row.CurrentPeriodStart
+		currentEnd := *row.CurrentPeriodEnd
+		advancedCycles := 0
+		if autoActive {
+			// Catch up over multiple overdue cycles: advance until the next
+			// billing lands in the future.
+			for {
+				nextStart := currentEnd
+				nextEnd := recurrence.Next(anchor, cycle, nextStart)
+				if pending > 0 {
+					pending--
+				}
+				currentStart = nextStart
+				currentEnd = nextEnd
+				advancedCycles++
+				if currentEnd.After(now) {
+					break
+				}
+			}
+		} else {
+			// Manual/cancelled subscriptions only continue through periods
+			// the user already paid ahead for.
+			for pending > 0 && !currentEnd.After(now) {
+				nextStart := currentEnd
+				nextEnd := recurrence.Next(anchor, cycle, nextStart)
+				pending--
+				currentStart = nextStart
+				currentEnd = nextEnd
+				advancedCycles++
+			}
+		}
+		if advancedCycles == 0 {
+			continue
+		}
+		var nextBilling any
+		if autoActive {
+			nextBilling = currentEnd
 		}
 
 		res := db.WithContext(ctx).
@@ -164,9 +203,10 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 			Where("id = ? AND workspace_id = ?", row.ID, row.WorkspaceID).
 			Updates(map[string]any{
 				"anchor_date":          anchor,
-				"current_period_start": newStart,
-				"current_period_end":   newEnd,
-				"next_billing_date":    newEnd,
+				"current_period_start": currentStart,
+				"current_period_end":   currentEnd,
+				"next_billing_date":    nextBilling,
+				"pending_renewals":     pending,
 				"status":               row.Status,
 				"cancel_at_period_end": row.CancelAtPeriodEnd,
 				"updated_at":           time.Now().UTC(),

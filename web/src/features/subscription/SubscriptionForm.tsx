@@ -295,7 +295,7 @@ export function SubscriptionForm({
                 id="billing_interval"
                 type="number"
                 min={1}
-                className="w-16"
+                className="w-20"
                 aria-invalid={!!errors.billing_interval}
                 aria-label={t("subscriptionForm.billingInterval")}
                 {...register("billing_interval")}
@@ -306,7 +306,7 @@ export function SubscriptionForm({
                 render={({ field }) => (
                   <Select value={field.value} onValueChange={field.onChange}>
                     <SelectTrigger
-                      className="flex-1"
+                      className="w-20 shrink-0"
                       aria-invalid={!!errors.billing_unit}
                       aria-label={t("subscriptionForm.billingUnit")}
                     >
@@ -328,12 +328,9 @@ export function SubscriptionForm({
         ) : null}
       </div>
 
-      {/* One row: start date, next renewal (edit only), auto-renew last. */}
-      <div
-        className={`grid gap-4 ${
-          permanent ? "grid-cols-1" : initial ? "grid-cols-3" : "grid-cols-2"
-        }`}
-      >
+      {/* One compact row: start date, next renewal (edit only), auto-renew,
+          then the trial opt-in with its date directly to the right. */}
+      <div className="flex flex-wrap items-end gap-2">
         <div className="flex flex-col gap-2">
           <Label htmlFor="sub-start-date">{t("subscriptionForm.startDate")}</Label>
           <Controller
@@ -375,7 +372,7 @@ export function SubscriptionForm({
           <div className="flex flex-col gap-2">
             <Label>{t("subscriptionForm.autoRenew")}</Label>
             {/* Switch only: the label above already says what it does. */}
-            <div className="flex h-9 items-center gap-3">
+            <div className="flex h-9 items-center">
               <Controller
                 control={control}
                 name="auto_renew"
@@ -386,11 +383,7 @@ export function SubscriptionForm({
             </div>
           </div>
         ) : null}
-      </div>
-
-      {!permanent ? (
-        <>
-          {/* Trials are opt-in: the date only appears once the switch is on. */}
+        {!permanent ? (
           <div className="flex flex-col gap-2">
             <Label>{t("subscriptionForm.hasTrial")}</Label>
             <Controller
@@ -399,7 +392,7 @@ export function SubscriptionForm({
               render={({ field }) => {
                 const hasTrial = !!field.value;
                 return (
-                  <div className="flex h-9 items-center gap-3">
+                  <div className="flex h-9 items-center gap-2">
                     <Switch
                       checked={hasTrial}
                       onCheckedChange={(on) =>
@@ -408,7 +401,7 @@ export function SubscriptionForm({
                     />
                     {hasTrial ? (
                       <DatePicker
-                        className="w-44"
+                        className="w-36"
                         value={field.value}
                         onChange={(next) => field.onChange(next ?? "")}
                         placeholder={t("subscriptionForm.trialEnd")}
@@ -424,8 +417,8 @@ export function SubscriptionForm({
             />
             {err(errors.trial_end?.message)}
           </div>
-        </>
-      ) : null}
+        ) : null}
+      </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">
@@ -450,16 +443,6 @@ export function SubscriptionForm({
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="notes">{t("subscriptionForm.notes")}</Label>
-        <Textarea
-          id="notes"
-          placeholder={t("subscriptionForm.notesPlaceholder")}
-          rows={3}
-          {...register("notes")}
-        />
-      </div>
-
       <Controller
         control={control}
         name="tags"
@@ -472,6 +455,16 @@ export function SubscriptionForm({
           />
         )}
       />
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="notes">{t("subscriptionForm.notes")}</Label>
+        <Textarea
+          id="notes"
+          placeholder={t("subscriptionForm.notesPlaceholder")}
+          rows={3}
+          {...register("notes")}
+        />
+      </div>
 
       {/* Create only: book the first payment alongside the subscription. */}
       {!initial ? (

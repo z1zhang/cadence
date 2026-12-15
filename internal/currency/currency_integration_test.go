@@ -141,17 +141,9 @@ func TestPaymentAutoRateLookup(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
-	sub := map[string]any{
-		"name": "Rate Test", "amount": "10.00", "currency": "USD",
-		"billing_interval": 1, "billing_unit": "month", "start_date": "2026-01-01",
-	}
-	status, body := c.Do("POST", s.URL+"/api/v1/subscriptions", sub, nil)
-	require.Equal(t, 201, status, "body: %v", body)
-	subID := body["subscription"].(map[string]any)["id"].(string)
-
 	// No rate recorded yet -> explicit validation error.
-	status, body = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
-		"subscription_id": subID, "amount": "100.00", "currency": "EUR", "paid_at": "2026-06-15",
+	status, body := c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"amount": "100.00", "currency": "EUR", "paid_at": "2026-06-15",
 	}, nil)
 	require.Equal(t, 400, status, "missing rate must fail loudly: %v", body)
 
@@ -162,7 +154,7 @@ func TestPaymentAutoRateLookup(t *testing.T) {
 	require.Equal(t, 201, status, "body: %v", body)
 
 	status, body = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
-		"subscription_id": subID, "amount": "100.00", "currency": "EUR", "paid_at": "2026-06-15",
+		"amount": "100.00", "currency": "EUR", "paid_at": "2026-06-15",
 	}, nil)
 	require.Equal(t, 201, status, "body: %v", body)
 	payment := body["payment"].(map[string]any)

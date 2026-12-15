@@ -23,9 +23,11 @@ function SheetContent({
       />
       <SheetPrimitive.Content
         className={cn(
-          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-500 fixed inset-y-0 z-50 flex h-full w-64 border-r shadow-lg transition ease-in-out data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
+          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-500 fixed inset-y-0 z-50 flex h-full w-64 shadow-lg transition ease-in-out",
+          side === "left" &&
+            "left-0 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
           side === "right" &&
-            "border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
+            "right-0 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
           className,
         )}
         {...props}

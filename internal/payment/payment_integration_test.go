@@ -146,13 +146,19 @@ func TestPaymentChargeLifecycle(t *testing.T) {
 	require.Equal(t, "USD", eur["base_currency"])
 	require.Equal(t, "725", eur["base_amount"])
 
-	// Metadata PATCH works; financial fields have no patch path at all
-	// (the request schema simply rejects unknown fields).
+	// Metadata PATCH works independently of the financial fields.
 	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+p["id"].(string), map[string]any{
 		"notes": "paid via company card",
 	}, nil)
 	require.Equal(t, 200, status, "metadata patch: %v", resp)
 	require.Equal(t, "paid via company card", resp["payment"].(map[string]any)["notes"])
+
+	// A charge linked to a subscription keeps that subscription's currency.
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "10.00", "currency": "EUR",
+		"paid_at": "2025-01-31", "exchange_rate": "1.10",
+	}, nil)
+	require.Equal(t, 400, status, "linked currency mismatch: %v", resp)
 
 	// Linking a foreign subscription fails validation.
 	other, _ := testsupport.RegisterUser(t, s)
@@ -161,6 +167,111 @@ func TestPaymentChargeLifecycle(t *testing.T) {
 		"subscription_id": otherSub, "amount": "5.00", "currency": "USD", "paid_at": "2025-03-01",
 	}, nil)
 	require.Equal(t, 400, status, "foreign subscription: %v", resp)
+}
+
+// TestPaymentPaidAtIsEditable verifies that the payment date can be
+// corrected on both charges and refunds without touching amount/currency
+// or the exchange snapshot.
+func TestPaymentPaidAtIsEditable(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	subID := createSubscription(t, c, s)
+	charge := createCharge(t, c, s, subID)
+
+	status, resp := c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": charge["id"], "amount": "5.00", "paid_at": "2025-02-15",
+	}, nil)
+	require.Equal(t, 201, status, "refund: %v", resp)
+	refund := resp["payment"].(map[string]any)
+
+	for _, payment := range []map[string]any{charge, refund} {
+		status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+payment["id"].(string), map[string]any{
+			"paid_at": "2025-02-10",
+		}, nil)
+		require.Equal(t, 200, status, "patch paid_at: %v", resp)
+		updated := resp["payment"].(map[string]any)
+		require.Contains(t, updated["paid_at"], "2025-02-10")
+		require.Equal(t, payment["amount"], updated["amount"])
+		require.Equal(t, payment["currency"], updated["currency"])
+	}
+
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+charge["id"].(string), map[string]any{
+		"paid_at": "not-a-date",
+	}, nil)
+	require.Equal(t, 400, status, "invalid paid_at: %v", resp)
+}
+
+// TestPaymentEditFieldsAndRefundConstraints verifies full charge/refund
+// editing while keeping subscription ownership immutable and preventing
+// financial edits that would invalidate confirmed refunds.
+func TestPaymentEditFieldsAndRefundConstraints(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	status, resp := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "EUR Payment Test Sub", "amount": "10.00", "currency": "EUR",
+		"billing_interval": 1, "billing_unit": "month", "start_date": "2025-01-01",
+	}, nil)
+	require.Equal(t, 201, status, "create subscription: %v", resp)
+	subID := resp["subscription"].(map[string]any)["id"].(string)
+
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "100.00", "currency": "EUR",
+		"paid_at": "2025-02-01", "exchange_rate": "1.10",
+	}, nil)
+	require.Equal(t, 201, status, "create charge: %v", resp)
+	charge := resp["payment"].(map[string]any)
+	chargeID := charge["id"].(string)
+
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+chargeID, map[string]any{
+		"amount": "120.00", "paid_at": "2025-02-02",
+	}, nil)
+	require.Equal(t, 200, status, "edit charge: %v", resp)
+	updated := resp["payment"].(map[string]any)
+	require.Equal(t, "120", updated["amount"])
+	require.Equal(t, "1.1", updated["exchange_rate"])
+	require.Equal(t, "132", updated["base_amount"])
+	require.Contains(t, updated["paid_at"], "2025-02-02")
+	require.Equal(t, subID, updated["subscription_id"])
+
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+chargeID, map[string]any{
+		"exchange_rate": "1.50",
+	}, nil)
+	require.Equal(t, 400, status, "exchange rate must not be editable: %v", resp)
+
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+chargeID, map[string]any{
+		"currency": "USD",
+	}, nil)
+	require.Equal(t, 400, status, "currency must not be editable: %v", resp)
+
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": chargeID, "amount": "20.00", "paid_at": "2025-02-03",
+	}, nil)
+	require.Equal(t, 201, status, "refund: %v", resp)
+	refund := resp["payment"].(map[string]any)
+	refundID := refund["id"].(string)
+
+	// Refund amount stays within the parent's refundable remainder.
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+refundID, map[string]any{
+		"amount": "30.00",
+	}, nil)
+	require.Equal(t, 200, status, "edit refund amount: %v", resp)
+	require.Equal(t, "30", resp["payment"].(map[string]any)["amount"])
+
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+refundID, map[string]any{
+		"amount": "130.00",
+	}, nil)
+	require.Equal(t, 400, status, "refund above remainder: %v", resp)
+
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+refundID, map[string]any{
+		"currency": "USD",
+	}, nil)
+	require.Equal(t, 400, status, "refund currency is inherited: %v", resp)
+
+	// A charge with confirmed refunds keeps its financial snapshot.
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+chargeID, map[string]any{
+		"amount": "110.00",
+	}, nil)
+	require.Equal(t, 400, status, "charge amount with refunds: %v", resp)
 }
 
 // TestPaymentRefundRules covers the v1.1 refund model.
@@ -174,11 +285,13 @@ func TestPaymentRefundRules(t *testing.T) {
 	// Refund a part.
 	status, resp := c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
 		"parent_payment_id": chargeID, "amount": "100.00", "paid_at": "2025-02-15",
+		"transaction_id": "refund-txn-1",
 	}, nil)
 	require.Equal(t, 201, status, "body: %v", resp)
 	refund := resp["payment"].(map[string]any)
 	require.Equal(t, "refund", refund["record_type"])
 	require.Equal(t, "USD", refund["currency"])
+	require.Equal(t, "refund-txn-1", refund["transaction_id"])
 	// Refund inherits the charge's exchange snapshot.
 	require.Equal(t, "1", refund["exchange_rate"])
 	require.Equal(t, "100", refund["base_amount"])

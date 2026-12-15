@@ -537,7 +537,10 @@ func (s *Service) UndoCancel(ctx context.Context, workspaceID, id uuid.UUID) (Su
 	return s.repo.Get(ctx, workspaceID, id)
 }
 
-// Renew advances the subscription by one billing cycle. Clears
+// Renew buys one more billing cycle. When the current period is still
+// running, the purchase is queued (pending_renewals) so the current
+// period and its progress stay untouched; otherwise it starts now.
+// Cycles already queued and due are consumed first. Clears
 // cancel_at_period_end because the user explicitly resubscribed.
 func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
 	existing, err := s.repo.Get(ctx, workspaceID, id)
@@ -549,26 +552,68 @@ func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscri
 			pkgerrors.Field("permanent", "permanent subscriptions do not renew"))
 	}
 
-	periodStart := existing.CurrentPeriodStart
-	if existing.CurrentPeriodEnd != nil {
-		periodStart = *existing.CurrentPeriodEnd
+	now := time.Now().UTC()
+	cycle := existing.Cycle()
+	pending := existing.PendingRenewals
+	if pending < 0 {
+		pending = 0
 	}
+
+	// A queued (already paid) cycle may be due before the background worker
+	// ticks. Consume those first so the new purchase is evaluated against the
+	// correct current period.
+	for pending > 0 && existing.CurrentPeriodEnd != nil && !existing.CurrentPeriodEnd.After(now) {
+		nextStart := *existing.CurrentPeriodEnd
+		nextEnd := recurrence.PeriodEnd(existing.AnchorDate, cycle, nextStart)
+		existing.CurrentPeriodStart = nextStart
+		existing.CurrentPeriodEnd = &nextEnd
+		pending--
+	}
+
+	var renewalStart, renewalEnd time.Time
+	if existing.CurrentPeriodEnd != nil && existing.CurrentPeriodEnd.After(now) {
+		// Current period still running: queue this purchase after any
+		// already queued cycles.
+		start := *existing.CurrentPeriodEnd
+		for i := 0; i < pending; i++ {
+			start = recurrence.PeriodEnd(existing.AnchorDate, cycle, start)
+		}
+		end := recurrence.PeriodEnd(existing.AnchorDate, cycle, start)
+		pending++
+		renewalStart, renewalEnd = start, end
+	} else {
+		// Due (or missing period): start the purchased cycle now.
+		start := existing.CurrentPeriodStart
+		if existing.CurrentPeriodEnd != nil {
+			start = *existing.CurrentPeriodEnd
+		}
+		end := recurrence.PeriodEnd(existing.AnchorDate, cycle, start)
+		existing.CurrentPeriodStart = start
+		existing.CurrentPeriodEnd = &end
+		renewalStart, renewalEnd = start, end
+	}
+
 	// A manual-renew subscription must stay manual after renewal: it gets a
 	// new period but no next_billing_date, otherwise the worker would start
 	// auto-advancing it and it would never need/expire for a decision.
-	periodEnd, nextBilling := computePeriods(
-		existing.AnchorDate, existing.Cycle(), periodStart, existing.AutoRenew)
-
-	renewed := existing
-	renewed.CurrentPeriodStart = periodStart
-	renewed.CurrentPeriodEnd = periodEnd
-	renewed.NextBillingDate = nextBilling
-	renewed.Status = string(StatusActive)
-	renewed.CancelAtPeriodEnd = false
-	if err := s.repo.SetPeriod(ctx, renewed); err != nil {
+	existing.PendingRenewals = pending
+	existing.Status = string(StatusActive)
+	existing.CancelAtPeriodEnd = false
+	if existing.AutoRenew {
+		existing.NextBillingDate = existing.CurrentPeriodEnd
+	} else {
+		existing.NextBillingDate = nil
+	}
+	if err := s.repo.SetPeriod(ctx, existing); err != nil {
 		return Subscription{}, err
 	}
-	return s.repo.Get(ctx, workspaceID, id)
+	renewed, err := s.repo.Get(ctx, workspaceID, id)
+	if err != nil {
+		return Subscription{}, err
+	}
+	renewed.RenewalPeriodStart = &renewalStart
+	renewed.RenewalPeriodEnd = &renewalEnd
+	return renewed, nil
 }
 
 // Restore un-archives a subscription and returns it to active.
@@ -597,8 +642,8 @@ func (s *Service) Archive(ctx context.Context, workspaceID, id uuid.UUID) (Subsc
 	return s.repo.Get(ctx, workspaceID, id)
 }
 
-// Delete permanently removes the subscription, its tag links and notifications;
-// existing payment records stay but lose their subscription reference.
+// Delete permanently removes the subscription, its bills, tag links and
+// notifications.
 func (s *Service) Delete(ctx context.Context, workspaceID, id uuid.UUID) error {
 	n, err := s.repo.Delete(ctx, workspaceID, id)
 	if err != nil {

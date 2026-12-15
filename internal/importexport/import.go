@@ -461,10 +461,9 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 			}
 		}
 
-		// Payments: the financial core (amount, currency, paid_at, exchange
-		// snapshot) is copied VERBATIM — immutable by design (v1.1). Charges
-		// are created first so refunds can resolve their parents regardless
-		// of file order.
+		// Payments: amount, currency, paid_at and exchange snapshot are
+		// copied VERBATIM from the export. Charges are created first so
+		// refunds can resolve their parents regardless of file order.
 		payMap := map[string]string{} // export id -> new id
 		for pass := 0; pass < 2; pass++ {
 			want := "charge"

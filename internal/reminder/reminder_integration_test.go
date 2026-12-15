@@ -86,6 +86,41 @@ func TestReminderTickExpiresCancelled(t *testing.T) {
 	require.Equal(t, "expired", body["subscription"].(map[string]any)["status"])
 }
 
+// TestReminderConsumesPendingRenewal: a manual subscription with a
+// paid-ahead period advances automatically at the current period end,
+// while remaining a manual (no next billing date) subscription.
+func TestReminderConsumesPendingRenewal(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	ctx := t.Context()
+
+	status, body := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Prepaid Manual", "amount": "9.99", "currency": "USD",
+		"billing_interval": 1, "billing_unit": "month",
+		"start_date": monthDate(1, 0), "auto_renew": false,
+	}, nil)
+	require.Equal(t, 201, status, "create: %v", body)
+	subID := body["subscription"].(map[string]any)["id"].(string)
+
+	require.NoError(t, s.DB.Exec(
+		"UPDATE cadence_subscription SET pending_renewals = 1 WHERE id = ?", subID,
+	).Error)
+
+	advanced, _, _, err := reminder.Tick(ctx, s.DB)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, advanced, 1)
+
+	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions/"+subID, nil, nil)
+	require.Equal(t, 200, status, "get: %v", body)
+	after := body["subscription"].(map[string]any)
+	require.Equal(t, "0", fmt.Sprint(after["pending_renewals"]))
+	require.Equal(t, "active", after["status"])
+	require.Nil(t, after["next_billing_date"])
+	end, err := time.Parse(time.RFC3339, after["current_period_end"].(string))
+	require.NoError(t, err)
+	require.True(t, end.After(time.Now().UTC().Add(-24*time.Hour)))
+}
+
 // TestReminderNotificationsAndReadFlow covers the full notification
 // pipeline: set-based creation on tick, idempotency, list with unread
 // count, single read, read-all, and rule toggling.

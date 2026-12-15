@@ -1,19 +1,17 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckIcon, PlusIcon, TagsIcon, XIcon } from "lucide-react";
+import { CheckIcon, TagsIcon, XIcon } from "lucide-react";
 
 import { useDictionary } from "@/hooks/use-dictionary";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/util";
 
 /**
- * Multi-select tag field. Values are tag names (the API resolves or creates
- * unknown names), so a tag can be added here before it exists in the
- * dictionary.
+ * Multi-select tag field. Values are tag names from the shared dictionary;
+ * new tags are created only through dictionary management.
  */
 export function TagPicker({
   value,
@@ -29,15 +27,8 @@ export function TagPicker({
   const { t } = useTranslation();
   const { data: tags = [] } = useDictionary("tag");
   const [open, setOpen] = useState(false);
-  const [input, setInput] = useState("");
   const selected = new Set(value);
 
-  const add = (raw: string) => {
-    const name = raw.trim();
-    if (!name) return;
-    if (!selected.has(name)) onChange([...value, name]);
-    setInput("");
-  };
   const toggle = (name: string) => {
     onChange(selected.has(name) ? value.filter((tag) => tag !== name) : [...value, name]);
   };
@@ -82,31 +73,6 @@ export function TagPicker({
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-0">
-          <div className="flex items-center gap-2 border-b p-2">
-            <Input
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  add(input);
-                }
-              }}
-              placeholder={t("tags.addPlaceholder")}
-              aria-label={t("tags.addPlaceholder")}
-              maxLength={100}
-              className="h-8"
-            />
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t("tags.add")}
-              onClick={() => add(input)}
-            >
-              <PlusIcon className="size-4" />
-            </Button>
-          </div>
           <div className="max-h-64 overflow-y-auto p-1">
             {tags.length === 0 ? (
               <p className="text-muted-foreground px-2 py-2 text-xs">{t("tags.empty")}</p>

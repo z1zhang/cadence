@@ -34,6 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
@@ -726,8 +727,12 @@ function EquipmentDetail({
   );
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        side="right"
+        className="flex w-full max-w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+      >
+        <div className="detail-drawer-enter flex-1 overflow-y-auto p-6">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">
             <EntityIcon
@@ -896,8 +901,9 @@ function EquipmentDetail({
             </CardContent>
           </Card>
         </div>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 

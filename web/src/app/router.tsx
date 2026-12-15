@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, RouterProvider, useLocation, useParams } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider, useParams } from "react-router";
 
 import { AuthGuard } from "./auth-guard";
 import { RouteError } from "./route-error";
@@ -7,15 +7,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { NotFoundPage } from "@/features/error/NotFoundPage";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-/** Payments are a tab on the subscriptions page now. */
-function PaymentsRedirect() {
-  const location = useLocation();
-  const params = new URLSearchParams(location.search);
-  params.set("tab", "payments");
-  return <Navigate to={`/subscriptions?${params.toString()}`} replace />;
-}
-
-/** Legacy detail URLs open the subscriptions list's detail dialog. */
+/** Legacy detail URLs open the subscriptions list's detail drawer. */
 function SubscriptionDetailRedirect() {
   const { id } = useParams();
   return <Navigate to={`/subscriptions?view=${id ?? ""}`} replace />;
@@ -53,7 +45,7 @@ export function AppRouter() {
                 },
                 // Creation happens in a dialog on the list page now.
                 { path: "/subscriptions/new", element: <Navigate to="/subscriptions" replace /> },
-                // Details are a dialog on the list page; old URLs redirect.
+                // Details are a drawer on the list page; old URLs redirect.
                 {
                   path: "/subscriptions/:id",
                   element: <SubscriptionDetailRedirect />,
@@ -67,7 +59,7 @@ export function AppRouter() {
                   path: "/equipment",
                   lazy: () => import("@/features/equipment/EquipmentPage"),
                 },
-                { path: "/payments", element: <PaymentsRedirect /> },
+                { path: "/payments", element: <Navigate to="/subscriptions" replace /> },
                 {
                   path: "/categories",
       lazy: () => import("@/features/category/CategoryPage"),

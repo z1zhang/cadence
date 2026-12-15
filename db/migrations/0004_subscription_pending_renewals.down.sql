@@ -1,0 +1,2 @@
+ALTER TABLE cadence_subscription DROP CONSTRAINT subscriptions_pending_renewals_check;
+ALTER TABLE cadence_subscription DROP COLUMN pending_renewals;
