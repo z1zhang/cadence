@@ -32,13 +32,21 @@ export function CurrencySelect({
 
   const base = ws.data?.workspace.base_currency;
   const configured = (data?.currencies ?? []).map((c) => c.code);
-  const codes = new Set<string>([value, ...(base ? [base] : []), ...configured]);
+  const codes = new Set<string>();
+  if (value) codes.add(value);
+  if (base) codes.add(base);
+  for (const code of configured) {
+    if (code) codes.add(code);
+  }
   const ordered = base ? [base, ...[...codes].filter((c) => c !== base).sort()] : [...codes].sort();
+  const loading = isLoading || ws.isLoading;
 
   return (
-    <Select value={value} onValueChange={onValueChange} disabled={disabled || isLoading}>
+    <Select value={value} onValueChange={onValueChange} disabled={disabled || loading}>
       <SelectTrigger aria-invalid={ariaInvalid}>
-        <SelectValue placeholder={t("common.loading")} />
+        <SelectValue
+          placeholder={loading ? t("common.loading") : t("currencySettings.select")}
+        />
       </SelectTrigger>
       <SelectContent>
         {ordered.map((code) => (

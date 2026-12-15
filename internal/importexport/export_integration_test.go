@@ -25,6 +25,7 @@ func TestExportFullWorkspaceSnapshot(t *testing.T) {
 
 	status, resp = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
 		"subscription_id": subID, "amount": "15.50", "currency": "USD", "paid_at": "2026-10-01",
+		"billing_period_start": "2026-10-01", "billing_period_end": "2026-11-01",
 	}, nil)
 	require.Equal(t, 201, status, "body: %v", resp)
 
@@ -50,7 +51,10 @@ func TestExportFullWorkspaceSnapshot(t *testing.T) {
 	require.Len(t, doc.Categories, 18, "default categories exported (9 per scope)")
 	require.Len(t, doc.Subscriptions, 1)
 	require.Equal(t, "15.5", doc.Subscriptions[0]["amount"])
+	require.Equal(t, false, doc.Subscriptions[0]["permanent"])
 	require.Len(t, doc.Payments, 1)
 	require.Equal(t, "15.5", doc.Payments[0]["amount"])
 	require.Equal(t, subID, doc.Payments[0]["subscription_id"])
+	require.Contains(t, doc.Payments[0]["billing_period_start"], "2026-10-01")
+	require.Contains(t, doc.Payments[0]["billing_period_end"], "2026-11-01")
 }

@@ -54,10 +54,19 @@ export function DateFormat({ date }: { date: string }) {
   return <>{format(new Date(date), "yyyy-MM-dd")}</>;
 }
 
-export function BillingCycleBadge({ interval, unit }: { interval: number; unit: string }) {
+export function BillingCycleBadge({
+  interval,
+  unit,
+  permanent,
+}: {
+  interval: number;
+  unit: string;
+  permanent?: boolean;
+}) {
   const { t } = useTranslation();
-  const label =
-    interval === 1
+  const label = permanent
+    ? t("cycle.permanent")
+    : interval === 1
       ? t(`cycle.${unit}`)
       : t("cycle.every", { interval, unit: t(`unit.${unit}`, { count: interval }) });
   return <Badge variant="muted">{label}</Badge>;

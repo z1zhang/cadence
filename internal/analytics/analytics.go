@@ -243,7 +243,8 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		SELECT amount, currency, billing_interval, billing_unit,
 		       anchor_date, auto_renew, cancel_at_period_end
 		FROM cadence_subscription
-		WHERE workspace_id = ? AND status IN ('trial', 'active')`,
+		WHERE workspace_id = ? AND status IN ('trial', 'active')
+		  AND NOT permanent`,
 		wsID).Scan(&costs).Error; err != nil {
 		return out, err
 	}

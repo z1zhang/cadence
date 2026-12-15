@@ -106,6 +106,50 @@ func TestExportImportRoundTrip(t *testing.T) {
 	require.Equal(t, charge["id"], refund["parent_payment_id"])
 }
 
+// Permanent subscriptions and payment billing periods survive export/import.
+func TestImportPermanentAndPeriod(t *testing.T) {
+	s := testsupport.NewServer(t)
+	src, _ := testsupport.RegisterUser(t, s)
+	dst, _ := testsupport.RegisterUser(t, s)
+
+	status, body := src.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Lifetime Import", "amount": "199.00", "currency": "USD",
+		"start_date": "2026-01-01", "permanent": true,
+	}, nil)
+	require.Equal(t, 201, status, "create permanent: %v", body)
+
+	status, body = src.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"amount": "5.00", "currency": "USD", "paid_at": "2026-01-01",
+		"billing_period_start": "2026-01-01", "billing_period_end": "2026-02-01",
+	}, nil)
+	require.Equal(t, 201, status, "create period payment: %v", body)
+
+	status, exported := src.Do("GET", s.URL+"/api/v1/import-export/export", nil, nil)
+	require.Equal(t, 200, status, "export: %v", exported)
+	payload, err := json.Marshal(exported)
+	require.NoError(t, err)
+
+	status, body = dst.Do("POST", s.URL+"/api/v1/import-export/import", json.RawMessage(payload), nil)
+	require.Equal(t, 200, status, "import: %v", body)
+
+	status, body = dst.Do("GET", s.URL+"/api/v1/subscriptions", nil, nil)
+	require.Equal(t, 200, status, "list subscriptions: %v", body)
+	subs := body["subscriptions"].([]any)
+	require.Len(t, subs, 1)
+	importedSub := subs[0].(map[string]any)
+	require.Equal(t, true, importedSub["permanent"])
+	require.Nil(t, importedSub["current_period_end"])
+	require.Nil(t, importedSub["next_billing_date"])
+
+	status, body = dst.Do("GET", s.URL+"/api/v1/payments", nil, nil)
+	require.Equal(t, 200, status, "list payments: %v", body)
+	pays := body["payments"].([]any)
+	require.Len(t, pays, 1)
+	importedPayment := pays[0].(map[string]any)
+	require.Contains(t, importedPayment["billing_period_start"], "2026-01-01")
+	require.Contains(t, importedPayment["billing_period_end"], "2026-02-01")
+}
+
 // TestImportInvalidPayloadRejected: parse-level failures (unknown
 // currency, non-positive amount) are 400s before anything is written.
 func TestImportInvalidPayloadRejected(t *testing.T) {

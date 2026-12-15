@@ -7,6 +7,7 @@ import {
   ArchiveIcon,
   ExternalLinkIcon,
   PencilIcon,
+  PlusIcon,
   RotateCcwIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -43,6 +44,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
+import { ChargeDialog } from "./PaymentPage";
 
 /** Exact decimal string → integer scaled by 1e6 (display sums only). */
 const SCALE = 1_000_000n;
@@ -104,6 +106,7 @@ function SubscriptionDetailBody({
   // Renewal asks whether the payment should be booked alongside.
   const [confirmRenew, setConfirmRenew] = useState(false);
   const [recordPayment, setRecordPayment] = useState(true);
+  const [quickPaymentOpen, setQuickPaymentOpen] = useState(false);
   // The payment list starts collapsed: the summary row is enough until the
   // user asks for the individual records.
 
@@ -315,8 +318,9 @@ function SubscriptionDetailBody({
     : null;
 
   // "按月" for one unit, "每 3 个月" otherwise.
-  const cycleLabel =
-    s.billing_interval === 1
+  const cycleLabel = s.permanent
+    ? t("cycle.permanent")
+    : s.billing_interval === 1
       ? t(`cycle.${s.billing_unit}`)
       : t("subscriptionDetail.everyN", {
           count: s.billing_interval,
@@ -381,7 +385,11 @@ function SubscriptionDetailBody({
             />
             {s.name}
             <SubscriptionStatusBadge status={s.status} />
-            <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
+            <BillingCycleBadge
+              interval={s.billing_interval}
+              unit={s.billing_unit}
+              permanent={s.permanent}
+            />
             {archived ? (
               <Badge variant="muted">{t("subscriptions.archivedBadge")}</Badge>
             ) : null}
@@ -407,7 +415,7 @@ function SubscriptionDetailBody({
               <PencilIcon aria-hidden />
               {t("subscriptionDetail.actions.edit")}
             </Button>
-            {live && (
+            {live && !s.permanent && (
               <>
                 <Button
                   variant="outline"
@@ -449,7 +457,7 @@ function SubscriptionDetailBody({
                 </Button>
               </>
             )}
-            {s.status === "paused" && (
+            {s.status === "paused" && !s.permanent && (
               <Button
                 variant="outline"
                 size="sm"
@@ -497,13 +505,15 @@ function SubscriptionDetailBody({
                 />
                 <span className="text-muted-foreground text-sm">{cycleLabel}</span>
               </div>
-              <div className="text-muted-foreground flex items-center gap-1 text-xs">
-                <span>{t("subscriptionDetail.perMonth")}</span>
-                <MoneyDisplay amount={s.monthly_amount ?? s.amount} currency={s.currency} />
-                <span aria-hidden>·</span>
-                <span>{t("subscriptionDetail.perYear")}</span>
-                <MoneyDisplay amount={s.yearly_amount ?? s.amount} currency={s.currency} />
-              </div>
+              {!s.permanent ? (
+                <div className="text-muted-foreground flex items-center gap-1 text-xs">
+                  <span>{t("subscriptionDetail.perMonth")}</span>
+                  <MoneyDisplay amount={s.monthly_amount ?? s.amount} currency={s.currency} />
+                  <span aria-hidden>·</span>
+                  <span>{t("subscriptionDetail.perYear")}</span>
+                  <MoneyDisplay amount={s.yearly_amount ?? s.amount} currency={s.currency} />
+                </div>
+              ) : null}
             </div>
 
             {/* Current period progress + countdown to the next charge. */}
@@ -567,17 +577,19 @@ function SubscriptionDetailBody({
                 ? row(t("tags.label"), <TagBadges tags={s.tags} />)
                 : null}
               {row(t("subscriptionDetail.startDate"), <DateFormat date={s.start_date} />)}
-              {row(
-                t("subscriptionDetail.autoRenew"),
-                <span className="flex items-center gap-2">
-                  {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
-                  {s.auto_renew && s.cancel_at_period_end ? (
-                    <span className="text-muted-foreground">
-                      {t("subscriptionDetail.autoRenewUntilPeriodEnd")}
-                    </span>
-                  ) : null}
-                </span>,
-              )}
+              {s.permanent
+                ? row(t("subscriptionForm.permanent"), t("subscriptionDetail.permanentValue"))
+                : row(
+                    t("subscriptionDetail.autoRenew"),
+                    <span className="flex items-center gap-2">
+                      {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
+                      {s.auto_renew && s.cancel_at_period_end ? (
+                        <span className="text-muted-foreground">
+                          {t("subscriptionDetail.autoRenewUntilPeriodEnd")}
+                        </span>
+                      ) : null}
+                    </span>,
+                  )}
               {/* Trial is only mentioned when one exists; no empty placeholder. */}
               {s.trial_end
                 ? row(
@@ -599,31 +611,47 @@ function SubscriptionDetailBody({
 
         <Card>
           <CardHeader>
-            <CardTitle>{t("subscriptionDetail.payments")}</CardTitle>
-            <CardDescription>
-              {paymentsLoading ? (
-                <Skeleton className="h-4 w-40" />
-              ) : paymentsCount === 0 ? (
-                t("subscriptionDetail.noPayments")
-              ) : (
-                <span className="flex flex-wrap items-center gap-2">
-                  <span>{t("subscriptionDetail.paymentsSummary", { count: paymentsCount })}</span>
-                  <span aria-hidden>·</span>
-                  <span className="flex items-center gap-1">
-                    {t("subscriptionDetail.netSpent")}
-                    <MoneyDisplay amount={netPaid} currency={s.currency} className="tabular-nums" />
-                  </span>
-                  {lastPaidAt ? (
-                    <>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-col gap-1.5">
+                <CardTitle>{t("subscriptionDetail.payments")}</CardTitle>
+                <CardDescription>
+                  {paymentsLoading ? (
+                    <Skeleton className="h-4 w-40" />
+                  ) : paymentsCount === 0 ? (
+                    t("subscriptionDetail.noPayments")
+                  ) : (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span>{t("subscriptionDetail.paymentsSummary", { count: paymentsCount })}</span>
                       <span aria-hidden>·</span>
-                      <span>
-                        {t("subscriptionDetail.lastPaid")} <DateFormat date={lastPaidAt} />
+                      <span className="flex items-center gap-1">
+                        {t("subscriptionDetail.netSpent")}
+                        <MoneyDisplay
+                          amount={netPaid}
+                          currency={s.currency}
+                          className="tabular-nums"
+                        />
                       </span>
-                    </>
-                  ) : null}
-                </span>
-              )}
-            </CardDescription>
+                      {lastPaidAt ? (
+                        <>
+                          <span aria-hidden>·</span>
+                          <span>
+                            {t("subscriptionDetail.lastPaid")} <DateFormat date={lastPaidAt} />
+                          </span>
+                        </>
+                      ) : null}
+                    </span>
+                  )}
+                </CardDescription>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setQuickPaymentOpen(true)}
+              >
+                <PlusIcon aria-hidden />
+                {t("subscriptionDetail.addPayment")}
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
             {paymentsLoading ? (
@@ -638,11 +666,17 @@ function SubscriptionDetailBody({
                       key={p.id}
                       className="flex items-center justify-between gap-2 py-1.5 text-xs"
                     >
-                      <span className="flex items-center gap-2">
+                      <span className="flex flex-wrap items-center gap-2">
                         <Badge variant={p.record_type === "refund" ? "warning" : "success"}>
                           {t(`payments.${p.record_type}`)}
                         </Badge>
                         <DateFormat date={p.paid_at} />
+                        {p.billing_period_start && p.billing_period_end ? (
+                          <span className="text-muted-foreground">
+                            {p.billing_period_start.slice(0, 10)} →{" "}
+                            {p.billing_period_end.slice(0, 10)}
+                          </span>
+                        ) : null}
                         {p.status === "voided" ? (
                           <span className="text-muted-foreground">
                             {t("subscriptionDetail.voided")}
@@ -807,6 +841,22 @@ function SubscriptionDetailBody({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {quickPaymentOpen ? (
+        <ChargeDialog
+          open={quickPaymentOpen}
+          onOpenChange={setQuickPaymentOpen}
+          initialSubscription={{
+            id: s.id,
+            name: s.name,
+            amount: s.amount,
+            currency: s.currency,
+            permanent: s.permanent,
+            current_period_start: s.current_period_start,
+            current_period_end: s.current_period_end,
+          }}
+        />
+      ) : null}
     </div>
   );
 }

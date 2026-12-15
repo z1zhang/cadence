@@ -232,20 +232,29 @@ func subscriptionEditableFields(s Subscription) map[string]any {
 		"trial_end":        s.TrialEnd,
 		"auto_renew":       s.AutoRenew,
 		"notes":            s.Notes,
+		"permanent":        s.Permanent,
 		"updated_at":       time.Now().UTC(),
 	}
 }
 
-// UpdateWithPeriod persists editable fields and period boundaries in
-// one transaction: Update then SetPeriod, commit or roll back as a
-// unit.
+// UpdateWithPeriod persists editable fields and period boundaries in one
+// statement. A two-step transaction would trip the permanent-subscription
+// check constraint when switching between recurring and permanent modes,
+// because the flag and the period must change together.
 func (r *GORMRepository) UpdateWithPeriod(ctx context.Context, s Subscription) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := r.update(ctx, tx, s); err != nil {
-			return err
-		}
-		return r.setPeriod(ctx, tx, s)
-	})
+	fields := subscriptionEditableFields(s)
+	for key, value := range subscriptionPeriodFields(s) {
+		fields[key] = value
+	}
+	err := r.db.WithContext(ctx).
+		Model(&Subscription{}).
+		Where("id = ? AND workspace_id = ?", s.ID, s.WorkspaceID).
+		Updates(fields).
+		Error
+	if err != nil {
+		return webutil.MapDBError(err)
+	}
+	return nil
 }
 
 // SetPeriod persists period boundaries and status flags.
@@ -256,20 +265,24 @@ func (r *GORMRepository) SetPeriod(ctx context.Context, s Subscription) error {
 func (r *GORMRepository) setPeriod(ctx context.Context, tx *gorm.DB, s Subscription) error {
 	err := tx.Model(&Subscription{}).
 		Where("id = ? AND workspace_id = ?", s.ID, s.WorkspaceID).
-		Updates(map[string]any{
-			"anchor_date":          s.AnchorDate,
-			"current_period_start": s.CurrentPeriodStart,
-			"current_period_end":   s.CurrentPeriodEnd,
-			"next_billing_date":    s.NextBillingDate,
-			"status":               s.Status,
-			"cancel_at_period_end": s.CancelAtPeriodEnd,
-			"updated_at":           time.Now().UTC(),
-		}).
+		Updates(subscriptionPeriodFields(s)).
 		Error
 	if err != nil {
 		return webutil.MapDBError(err)
 	}
 	return nil
+}
+
+func subscriptionPeriodFields(s Subscription) map[string]any {
+	return map[string]any{
+		"anchor_date":          s.AnchorDate,
+		"current_period_start": s.CurrentPeriodStart,
+		"current_period_end":   s.CurrentPeriodEnd,
+		"next_billing_date":    s.NextBillingDate,
+		"status":               s.Status,
+		"cancel_at_period_end": s.CancelAtPeriodEnd,
+		"updated_at":           time.Now().UTC(),
+	}
 }
 
 // SetArchived moves a live subscription into the business archive by

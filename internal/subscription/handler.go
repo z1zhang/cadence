@@ -78,6 +78,7 @@ type SubscriptionDTO struct {
 	Currency        string  `json:"currency"`
 	BillingInterval int     `json:"billing_interval"`
 	BillingUnit     string  `json:"billing_unit"`
+	Permanent       bool    `json:"permanent"`
 	// MonthlyAmount / YearlyAmount normalize Amount by the billing cycle
 	// (same math as the dashboard forecast), rounded for display.
 	MonthlyAmount      string   `json:"monthly_amount"`
@@ -115,6 +116,7 @@ func toDTO(s Subscription, tags []string) SubscriptionDTO {
 		Currency:           s.Currency,
 		BillingInterval:    s.BillingInterval,
 		BillingUnit:        s.BillingUnit,
+		Permanent:          s.Permanent,
 		MonthlyAmount:      displayRound(recurrence.NormalizeMonthly(s.Amount, s.Cycle()), s.Currency),
 		YearlyAmount:       displayRound(recurrence.NormalizeYearly(s.Amount, s.Cycle()), s.Currency),
 		StartDate:          utc(s.StartDate),
@@ -130,6 +132,10 @@ func toDTO(s Subscription, tags []string) SubscriptionDTO {
 		Tags:               tags,
 		CreatedAt:          utc(s.CreatedAt),
 		UpdatedAt:          utc(s.UpdatedAt),
+	}
+	if s.Permanent {
+		dto.MonthlyAmount = displayRound(decimal.Zero, s.Currency)
+		dto.YearlyAmount = displayRound(decimal.Zero, s.Currency)
 	}
 	if s.CategoryID != nil {
 		dto.CategoryID = new(s.CategoryID.String())

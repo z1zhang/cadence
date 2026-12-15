@@ -65,6 +65,7 @@ type Subscription struct {
 	CancelAtPeriodEnd  bool            `gorm:"column:cancel_at_period_end"`
 	Status             string          `gorm:"column:status"`
 	Notes              string          `gorm:"column:notes"`
+	Permanent          bool            `gorm:"column:permanent"`
 	CreatedAt          time.Time       `gorm:"column:created_at;type:timestamptz"`
 	UpdatedAt          time.Time       `gorm:"column:updated_at;type:timestamptz"`
 }
@@ -97,6 +98,10 @@ type Input struct {
 	TrialEnd        *string `json:"trial_end"`
 	AutoRenew       *bool   `json:"auto_renew"`
 	Notes           *string `json:"notes"`
+	// Permanent means no cycle and no future renewal: current_period_end and
+	// next_billing_date stay NULL, and the subscription is excluded from
+	// recurring forecasts.
+	Permanent *bool `json:"permanent"`
 	// NextBillingDate is the manual adjustment path (plan §4.3 v1.1):
 	// setting it resets the cycle anchor to the chosen day.
 	NextBillingDate *string `json:"next_billing_date"`

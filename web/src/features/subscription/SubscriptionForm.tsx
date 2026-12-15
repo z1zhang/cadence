@@ -52,6 +52,7 @@ function buildSchema(
     record_payment: z.boolean().optional(),
     trial_end: z.string().optional(),
     auto_renew: z.boolean(),
+    permanent: z.boolean(),
     notes: z.string().optional(),
     tags: z.array(z.string()).optional(),
     website_url: z
@@ -133,6 +134,7 @@ export function SubscriptionForm({
           next_billing_date: (initial.next_billing_date ?? initial.current_period_end)?.slice(0, 10),
           trial_end: initial.trial_end?.slice(0, 10),
           auto_renew: initial.auto_renew,
+          permanent: initial.permanent,
           notes: initial.notes || undefined,
           tags: initial.tags ?? [],
           website_url: initial.website_url || undefined,
@@ -142,6 +144,7 @@ export function SubscriptionForm({
           billing_interval: "1",
           billing_unit: "month",
           auto_renew: true,
+          permanent: false,
           currency: "",
           category_id: "",
           record_payment: true,
@@ -161,6 +164,7 @@ export function SubscriptionForm({
   const err = (msg?: string) => (msg ? <p className="text-destructive text-sm">{msg}</p> : null);
 
   const logoUrl = watch("logo_url");
+  const permanent = watch("permanent");
 
   return (
     <form className="flex flex-col gap-5" onSubmit={(e) => void handleSubmit(onSubmit)(e)}>
@@ -226,10 +230,33 @@ export function SubscriptionForm({
             )}
           />
         </div>
+        <div className="flex shrink-0 flex-col gap-2">
+          <Label>{t("subscriptionForm.permanent")}</Label>
+          <div className="flex h-9 items-center">
+            <Controller
+              control={control}
+              name="permanent"
+              render={({ field }) => (
+                <Switch
+                  aria-label={t("subscriptionForm.permanent")}
+                  checked={field.value}
+                  onCheckedChange={(on) => {
+                    field.onChange(on);
+                    if (on) {
+                      setValue("auto_renew", false);
+                      setValue("trial_end", "");
+                      setValue("next_billing_date", "");
+                    }
+                  }}
+                />
+              )}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Amount, currency and cycle on one line: "按 1 月". */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className={`grid gap-4 ${permanent ? "grid-cols-2" : "grid-cols-3"}`}>
         <div className="flex flex-col gap-2">
           <Label htmlFor="amount">{t("subscriptionForm.amount")}</Label>
           <Input
@@ -256,51 +283,57 @@ export function SubscriptionForm({
           />
           {err(errors.currency?.message)}
         </div>
-        <div className="flex flex-col gap-2">
-          {/* Interval and unit read as one "every N <unit>" control. */}
-          <Label htmlFor="billing_interval">{t("subscriptionForm.billingCycle")}</Label>
-          <div className="flex items-center gap-2">
-            <span className="text-muted-foreground shrink-0 text-sm">
-              {t("subscriptionForm.every")}
-            </span>
-            <Input
-              id="billing_interval"
-              type="number"
-              min={1}
-              className="w-16"
-              aria-invalid={!!errors.billing_interval}
-              aria-label={t("subscriptionForm.billingInterval")}
-              {...register("billing_interval")}
-            />
-            <Controller
-              control={control}
-              name="billing_unit"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger
-                    className="flex-1"
-                    aria-invalid={!!errors.billing_unit}
-                    aria-label={t("subscriptionForm.billingUnit")}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {units.map((u) => (
-                      <SelectItem key={u} value={u}>
-                        {t(`unit.${u}`, { count: Number(watch("billing_interval")) || 1 })}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
+        {!permanent ? (
+          <div className="flex flex-col gap-2">
+            {/* Interval and unit read as one "every N <unit>" control. */}
+            <Label htmlFor="billing_interval">{t("subscriptionForm.billingCycle")}</Label>
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground shrink-0 text-sm">
+                {t("subscriptionForm.every")}
+              </span>
+              <Input
+                id="billing_interval"
+                type="number"
+                min={1}
+                className="w-16"
+                aria-invalid={!!errors.billing_interval}
+                aria-label={t("subscriptionForm.billingInterval")}
+                {...register("billing_interval")}
+              />
+              <Controller
+                control={control}
+                name="billing_unit"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger
+                      className="flex-1"
+                      aria-invalid={!!errors.billing_unit}
+                      aria-label={t("subscriptionForm.billingUnit")}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {units.map((u) => (
+                        <SelectItem key={u} value={u}>
+                          {t(`unit.${u}`, { count: Number(watch("billing_interval")) || 1 })}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </div>
+            {err(errors.billing_interval?.message)}
           </div>
-          {err(errors.billing_interval?.message)}
-        </div>
+        ) : null}
       </div>
 
       {/* One row: start date, next renewal (edit only), auto-renew last. */}
-      <div className={`grid gap-4 ${initial ? "grid-cols-3" : "grid-cols-2"}`}>
+      <div
+        className={`grid gap-4 ${
+          permanent ? "grid-cols-1" : initial ? "grid-cols-3" : "grid-cols-2"
+        }`}
+      >
         <div className="flex flex-col gap-2">
           <Label htmlFor="sub-start-date">{t("subscriptionForm.startDate")}</Label>
           <Controller
@@ -319,7 +352,7 @@ export function SubscriptionForm({
           />
           {err(errors.start_date?.message)}
         </div>
-        {initial ? (
+        {initial && !permanent ? (
           <div className="flex flex-col gap-2">
             <Label htmlFor="sub-next-billing">{t("subscriptionForm.nextRenewal")}</Label>
             <Controller
@@ -338,55 +371,61 @@ export function SubscriptionForm({
             {err(errors.next_billing_date?.message)}
           </div>
         ) : null}
-        <div className="flex flex-col gap-2">
-          <Label>{t("subscriptionForm.autoRenew")}</Label>
-          {/* Switch only: the label above already says what it does. */}
-          <div className="flex h-9 items-center gap-3">
-            <Controller
-              control={control}
-              name="auto_renew"
-              render={({ field }) => (
-                <Switch checked={field.value} onCheckedChange={field.onChange} />
-              )}
-            />
+        {!permanent ? (
+          <div className="flex flex-col gap-2">
+            <Label>{t("subscriptionForm.autoRenew")}</Label>
+            {/* Switch only: the label above already says what it does. */}
+            <div className="flex h-9 items-center gap-3">
+              <Controller
+                control={control}
+                name="auto_renew"
+                render={({ field }) => (
+                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                )}
+              />
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
 
-      {/* Trials are opt-in: the date only appears once the switch is on. */}
-      <div className="flex flex-col gap-2">
-        <Label>{t("subscriptionForm.hasTrial")}</Label>
-        <Controller
-          control={control}
-          name="trial_end"
-          render={({ field }) => {
-            const hasTrial = !!field.value;
-            return (
-              <div className="flex h-9 items-center gap-3">
-                <Switch
-                  checked={hasTrial}
-                  onCheckedChange={(on) =>
-                    field.onChange(on ? format(addDays(new Date(), 7), "yyyy-MM-dd") : "")
-                  }
-                />
-                {hasTrial ? (
-                  <DatePicker
-                    className="w-44"
-                    value={field.value}
-                    onChange={(next) => field.onChange(next ?? "")}
-                    placeholder={t("subscriptionForm.trialEnd")}
-                  />
-                ) : (
-                  <span className="text-muted-foreground text-xs">
-                    {t("subscriptionForm.hasTrialHint")}
-                  </span>
-                )}
-              </div>
-            );
-          }}
-        />
-        {err(errors.trial_end?.message)}
-      </div>
+      {!permanent ? (
+        <>
+          {/* Trials are opt-in: the date only appears once the switch is on. */}
+          <div className="flex flex-col gap-2">
+            <Label>{t("subscriptionForm.hasTrial")}</Label>
+            <Controller
+              control={control}
+              name="trial_end"
+              render={({ field }) => {
+                const hasTrial = !!field.value;
+                return (
+                  <div className="flex h-9 items-center gap-3">
+                    <Switch
+                      checked={hasTrial}
+                      onCheckedChange={(on) =>
+                        field.onChange(on ? format(addDays(new Date(), 7), "yyyy-MM-dd") : "")
+                      }
+                    />
+                    {hasTrial ? (
+                      <DatePicker
+                        className="w-44"
+                        value={field.value}
+                        onChange={(next) => field.onChange(next ?? "")}
+                        placeholder={t("subscriptionForm.trialEnd")}
+                      />
+                    ) : (
+                      <span className="text-muted-foreground text-xs">
+                        {t("subscriptionForm.hasTrialHint")}
+                      </span>
+                    )}
+                  </div>
+                );
+              }}
+            />
+            {err(errors.trial_end?.message)}
+          </div>
+        </>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">

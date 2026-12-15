@@ -1,16 +1,18 @@
-import { LayoutGridIcon, ListIcon } from "lucide-react";
+import { ChartGanttIcon, LayoutGridIcon, ListIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ViewMode } from "@/hooks/use-view-mode";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-/** List / cards switch (shadcn ToggleGroup); pages persist with useViewMode. */
+/** List / cards / optional Gantt switch; pages persist with useViewMode. */
 export function ViewModeToggle({
   value,
   onChange,
+  allowGantt,
 }: {
   value: ViewMode;
   onChange: (mode: ViewMode) => void;
+  allowGantt?: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -21,7 +23,7 @@ export function ViewModeToggle({
       onValueChange={(next) => {
         // Radix clears the value when the active item is clicked again; the
         // list always needs a mode, so ignore the empty value.
-        if (next === "list" || next === "cards") onChange(next);
+        if (next === "list" || next === "cards" || (allowGantt && next === "gantt")) onChange(next);
       }}
       variant="outline"
       size="sm"
@@ -33,6 +35,11 @@ export function ViewModeToggle({
       <ToggleGroupItem value="cards" aria-label={t("view.cards")} title={t("view.cards")}>
         <LayoutGridIcon />
       </ToggleGroupItem>
+      {allowGantt ? (
+        <ToggleGroupItem value="gantt" aria-label={t("view.gantt")} title={t("view.gantt")}>
+          <ChartGanttIcon />
+        </ToggleGroupItem>
+      ) : null}
     </ToggleGroup>
   );
 }

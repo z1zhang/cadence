@@ -61,6 +61,7 @@ import {
 } from "@/components/ui/table";
 import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
+import { SubscriptionGantt } from "./SubscriptionGantt";
 import { ChargeDialog, PaymentPage } from "./PaymentPage";
 
 export function SubscriptionPage() {
@@ -441,13 +442,20 @@ export function SubscriptionPage() {
                 onChange={setCategoryIds}
                 label={t("subscriptions.categoryFilter")}
               />
-              <ViewModeToggle value={view} onChange={setView} />
+              <ViewModeToggle value={view} onChange={setView} allowGantt />
             </div>
           </div>
 
-      {/* List or cards, depending on the remembered preference. */}
+      {/* List, cards or Gantt, depending on the remembered preference. */}
       {isPending ? (
-        view === "cards" ? (
+        view === "gantt" ? (
+          <div className="flex flex-col gap-2 rounded-lg border p-4">
+            <Skeleton className="h-8 w-full" />
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-11 w-full" />
+            ))}
+          </div>
+        ) : view === "cards" ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
               <Skeleton key={i} className="h-44 rounded-xl" />
@@ -524,7 +532,11 @@ export function SubscriptionPage() {
                       currency={s.currency}
                       className="text-base font-semibold tabular-nums"
                     />
-                    <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
+                    <BillingCycleBadge
+                      interval={s.billing_interval}
+                      unit={s.billing_unit}
+                      permanent={s.permanent}
+                    />
                   </span>
                   {s.cancel_at_period_end ? (
                     <span className="text-xs text-amber-600 dark:text-amber-400">
@@ -548,6 +560,8 @@ export function SubscriptionPage() {
             );
           })}
         </div>
+      ) : view === "gantt" ? (
+        <SubscriptionGantt subscriptions={subs} onSelect={setDetailId} />
       ) : (
         <div className="overflow-hidden rounded-lg border">
           <Table>
@@ -599,7 +613,11 @@ export function SubscriptionPage() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />
+                    <BillingCycleBadge
+                      interval={s.billing_interval}
+                      unit={s.billing_unit}
+                      permanent={s.permanent}
+                    />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     <MoneyDisplay amount={s.amount} currency={s.currency} />

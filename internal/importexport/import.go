@@ -73,24 +73,27 @@ type importSub struct {
 	TrialEnd        *string  `json:"trial_end"`
 	AutoRenew       bool     `json:"auto_renew"`
 	CancelAtPeriod  bool     `json:"cancel_at_period_end"`
+	Permanent       bool     `json:"permanent"`
 	Status          string   `json:"status"`
 	Notes           string   `json:"notes"`
 	Tags            []string `json:"tags"`
 }
 
 type importPayment struct {
-	ID               string  `json:"id"`
-	RecordType       string  `json:"record_type"`
-	SubscriptionRef  *string `json:"subscription_id"`
-	ParentPaymentRef *string `json:"parent_payment_id"`
-	Amount           string  `json:"amount"`
-	Currency         string  `json:"currency"`
-	PaidAt           string  `json:"paid_at"`
-	Status           string  `json:"status"`
-	Notes            string  `json:"notes"`
-	BaseAmount       *string `json:"base_amount"`
-	BaseCurrency     *string `json:"base_currency"`
-	ExchangeRate     *string `json:"exchange_rate"`
+	ID                 string  `json:"id"`
+	RecordType         string  `json:"record_type"`
+	SubscriptionRef    *string `json:"subscription_id"`
+	ParentPaymentRef   *string `json:"parent_payment_id"`
+	Amount             string  `json:"amount"`
+	Currency           string  `json:"currency"`
+	PaidAt             string  `json:"paid_at"`
+	Status             string  `json:"status"`
+	Notes              string  `json:"notes"`
+	BaseAmount         *string `json:"base_amount"`
+	BaseCurrency       *string `json:"base_currency"`
+	ExchangeRate       *string `json:"exchange_rate"`
+	BillingPeriodStart *string `json:"billing_period_start"`
+	BillingPeriodEnd   *string `json:"billing_period_end"`
 }
 
 // importCounts reports what an import did (or, in preview, would do).
@@ -136,10 +139,22 @@ func parseImport(raw []byte) (importPayload, error) {
 			return importPayload{}, webutil.Field("subscriptions",
 				fmt.Sprintf("subscriptions[%d]: invalid amount or currency", i))
 		}
+		if s.Permanent {
+			if s.BillingInterval <= 0 {
+				s.BillingInterval = 1
+			}
+			if s.BillingUnit == "" {
+				s.BillingUnit = "month"
+			}
+		}
 		cycle := recurrence.Cycle{Interval: s.BillingInterval, Unit: recurrence.Unit(s.BillingUnit)}
 		if err := cycle.Validate(); err != nil {
-			return importPayload{}, webutil.Field("subscriptions",
-				fmt.Sprintf("subscriptions[%d]: %v", i, err))
+			if !s.Permanent {
+				return importPayload{}, webutil.Field("subscriptions",
+					fmt.Sprintf("subscriptions[%d]: %v", i, err))
+			}
+			s.BillingInterval, s.BillingUnit = 1, "month"
+			cycle = recurrence.Cycle{Interval: s.BillingInterval, Unit: recurrence.Unit(s.BillingUnit)}
 		}
 		if _, err := parseExportDate(s.StartDate); err != nil {
 			return importPayload{}, webutil.Field("subscriptions",
@@ -179,6 +194,26 @@ func parseImport(raw []byte) (importPayload, error) {
 		}
 		if pm.Status == "" {
 			pm.Status = "confirmed"
+		}
+		if (pm.BillingPeriodStart == nil) != (pm.BillingPeriodEnd == nil) {
+			return importPayload{}, webutil.Field("payments",
+				fmt.Sprintf("payments[%d].billing_period_start and billing_period_end must be provided together", i))
+		}
+		if pm.BillingPeriodStart != nil && pm.BillingPeriodEnd != nil {
+			start, err := parseExportDate(*pm.BillingPeriodStart)
+			if err != nil {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].billing_period_start must be an ISO 8601 date", i))
+			}
+			end, err := parseExportDate(*pm.BillingPeriodEnd)
+			if err != nil {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].billing_period_end must be an ISO 8601 date", i))
+			}
+			if !end.After(start) {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].billing_period_end must be after billing_period_start", i))
+			}
 		}
 	}
 	return p, nil
@@ -309,6 +344,18 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 			start, _ := parseExportDate(s.StartDate)
 			anchor, _ := parseExportDate(s.AnchorDate)
 			cycle := recurrence.Cycle{Interval: s.BillingInterval, Unit: recurrence.Unit(s.BillingUnit)}
+			autoRenew := s.AutoRenew
+			cancelAtPeriod := s.CancelAtPeriod
+			trialEnd := parseOptDate(s.TrialEnd)
+			status := s.Status
+			if s.Permanent {
+				autoRenew = false
+				cancelAtPeriod = false
+				trialEnd = nil
+				if status == "trial" || status == "paused" {
+					status = "active"
+				}
+			}
 
 			// Unresolved references import as NULL (FK ON DELETE SET NULL
 			// semantics: subscriptions survive without a category).
@@ -336,10 +383,11 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 				BillingUnit:       s.BillingUnit,
 				StartDate:         start,
 				AnchorDate:        anchor,
-				TrialEnd:          parseOptDate(s.TrialEnd),
-				AutoRenew:         s.AutoRenew,
-				CancelAtPeriodEnd: s.CancelAtPeriod,
-				Status:            s.Status,
+				TrialEnd:          trialEnd,
+				AutoRenew:         autoRenew,
+				CancelAtPeriodEnd: cancelAtPeriod,
+				Permanent:         s.Permanent,
+				Status:            status,
 				Notes:             s.Notes,
 			}
 			if err := tx.Create(&row).Error; err != nil {
@@ -348,28 +396,37 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 			subMap[s.ID] = row.ID.String()
 			counts.Subscriptions++
 
-			// Period recomputation.
-			periodStart := start
-			periodEnd := recurrence.Next(anchor, cycle, periodStart)
-			if s.AutoRenew && !s.CancelAtPeriod && (s.Status == "active" || s.Status == "trial") {
-				for !periodEnd.After(now) {
-					periodStart = periodEnd
-					periodEnd = recurrence.Next(anchor, cycle, periodStart)
+			// Period recomputation; permanent subscriptions have none.
+			var periodStart time.Time
+			var periodEnd *time.Time
+			var nextBilling *time.Time
+			if !s.Permanent {
+				periodStart = start
+				end := recurrence.Next(anchor, cycle, periodStart)
+				if autoRenew && !cancelAtPeriod && (s.Status == "active" || s.Status == "trial") {
+					for !end.After(now) {
+						periodStart = end
+						end = recurrence.Next(anchor, cycle, periodStart)
+					}
+				}
+				periodEnd = &end
+				if autoRenew && !cancelAtPeriod && (s.Status == "active" || s.Status == "trial") {
+					t := end
+					nextBilling = &t
 				}
 			}
-			var nextBilling *time.Time
-			if s.AutoRenew && !s.CancelAtPeriod && (s.Status == "active" || s.Status == "trial") {
-				t := periodEnd
-				nextBilling = &t
+			periodStartValue := periodStart
+			if s.Permanent {
+				periodStartValue = start
 			}
 			if err := tx.Model(&subscription.Subscription{}).
 				Where("id = ?", row.ID).
 				Updates(map[string]any{
-					"current_period_start": periodStart,
+					"current_period_start": periodStartValue,
 					"current_period_end":   periodEnd,
 					"next_billing_date":    nextBilling,
-					"status":               s.Status,
-					"cancel_at_period_end": s.CancelAtPeriod,
+					"status":               status,
+					"cancel_at_period_end": cancelAtPeriod,
 					"updated_at":           now,
 				}).Error; err != nil {
 				return fmt.Errorf("setting period for subscription %q: %w", s.Name, err)
@@ -445,16 +502,18 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 				}
 
 				row := payment.Payment{
-					ID:              uuid.New(),
-					WorkspaceID:     wsID,
-					SubscriptionID:  subID,
-					RecordType:      pm.RecordType,
-					ParentPaymentID: parentID,
-					Amount:          m.Amount,
-					Currency:        m.Currency,
-					PaidAt:          paidAt,
-					Status:          pm.Status,
-					Notes:           pm.Notes,
+					ID:                 uuid.New(),
+					WorkspaceID:        wsID,
+					SubscriptionID:     subID,
+					RecordType:         pm.RecordType,
+					ParentPaymentID:    parentID,
+					Amount:             m.Amount,
+					Currency:           m.Currency,
+					PaidAt:             paidAt,
+					Status:             pm.Status,
+					Notes:              pm.Notes,
+					BillingPeriodStart: parseOptDate(pm.BillingPeriodStart),
+					BillingPeriodEnd:   parseOptDate(pm.BillingPeriodEnd),
 				}
 				if pm.BaseAmount != nil {
 					if d, err := decimal.NewFromString(*pm.BaseAmount); err == nil {

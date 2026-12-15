@@ -305,6 +305,7 @@ components:
         - yearly_amount
         - billing_interval
         - billing_unit
+        - permanent
         - status
         - auto_renew
         - cancel_at_period_end
@@ -333,6 +334,7 @@ components:
         currency: { type: string }
         billing_interval: { type: integer, minimum: 1 }
         billing_unit: { type: string, enum: [day, week, month, year] }
+        permanent: { type: boolean, description: "Permanent subscriptions have no billing cycle, current-period end or next renewal." }
         start_date: { type: string, format: date-time }
         anchor_date: { type: string, format: date-time }
         current_period_start: { type: string, format: date-time }
@@ -366,6 +368,7 @@ components:
         start_date: { type: string, description: "ISO 8601 date or date-time" }
         trial_end: { type: [string, "null"] }
         auto_renew: { type: boolean }
+        permanent: { type: boolean, description: "Set true for a lifetime/one-off subscription with no renewal cycle." }
         notes: { type: string }
         tags: { type: array, items: { type: string }, description: Tag names; unknown names create tag dictionary entries }
         next_billing_date:
@@ -1253,8 +1256,12 @@ paths:
                 currency: { type: string }
                 paid_at: { type: string }
                 transaction_id: { type: string }
-                billing_period_start: { type: string }
-                billing_period_end: { type: string }
+                billing_period_start:
+                  type: string
+                  description: Optional period start. Provide together with billing_period_end; if both are omitted for a linked recurring subscription, its current period is used. Permanent subscriptions have no period.
+                billing_period_end:
+                  type: string
+                  description: Optional period end; must be after billing_period_start.
                 notes: { type: string }
                 exchange_rate:
                   type: string
@@ -1308,8 +1315,12 @@ paths:
               properties:
                 notes: { type: string }
                 transaction_id: { type: [string, "null"] }
-                billing_period_start: { type: string }
-                billing_period_end: { type: string }
+                billing_period_start:
+                  type: string
+                  description: Period start; pass an empty string together with billing_period_end to clear both.
+                billing_period_end:
+                  type: string
+                  description: Period end; must be after billing_period_start. Pass an empty string together with billing_period_start to clear both.
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { payment: { $ref: "#/components/schemas/Payment" } } } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

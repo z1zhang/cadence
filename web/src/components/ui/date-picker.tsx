@@ -61,13 +61,15 @@ export function DatePicker({
             // Keep date fields the same width across forms on desktop; on
             // narrow layouts let them fill their grid column instead of
             // overflowing it.
-            "w-full max-w-full justify-between px-2.5 font-normal sm:w-36",
+            // Compact gaps/padding leave room for the clear button without
+            // truncating the selected yyyy-MM-dd value.
+            "w-full max-w-full justify-between gap-1.5 px-2 font-normal has-[>svg]:px-2 sm:w-36",
             !selected && "text-muted-foreground font-normal",
             rest["aria-invalid"] && "border-destructive",
             className,
           )}
         >
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
             <CalendarIcon className="text-muted-foreground size-4 shrink-0" aria-hidden />
             <span className="truncate">
               {selected ? format(selected, "yyyy-MM-dd") : placeholder}
@@ -79,7 +81,7 @@ export function DatePicker({
             <span
               role="button"
               aria-label="Clear date"
-              className="hover:bg-accent hover:text-foreground -mr-1.5 flex size-6 shrink-0 items-center justify-center rounded-md"
+              className="hover:bg-accent hover:text-foreground -mr-1.5 flex size-5 shrink-0 items-center justify-center rounded-md"
               onClick={(e) => {
                 e.stopPropagation();
                 onChange(undefined);

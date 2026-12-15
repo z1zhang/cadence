@@ -85,7 +85,14 @@
     "allCategories": "全部分类",
     "auto": "自动",
     "filterActiveHint": "生效中、试用中、已暂停",
-    "filterArchivedHint": "已取消、已过期"
+    "filterArchivedHint": "已取消、已过期",
+    "gantt": {
+      "service": "订阅",
+      "currentPeriod": "当前周期",
+      "futurePeriod": "后续周期",
+      "permanent": "永久有效",
+      "today": "今天"
+    }
   },
   "subscriptionForm": {
     "title": "新建订阅",
@@ -102,6 +109,7 @@
     "startDate": "开始日期",
     "trialEnd": "试用结束",
     "autoRenew": "自动续费",
+    "permanent": "永久订阅",
     "notes": "备注",
     "notesPlaceholder": "备注信息",
     "website": "官网地址",
@@ -139,6 +147,12 @@
     "exchangeRate": "汇率（1 单位 = ? {{base}}）",
     "exchangeRateHint": "留空则自动使用付款日前最新记录的汇率",
     "paidAt": "付款日期",
+    "periodStart": "周期开始",
+    "periodEnd": "周期结束",
+    "periodHint": "留空时自动关联所选订阅的当前周期；永久订阅不关联周期",
+    "periodPermanentHint": "永久订阅不关联账单周期",
+    "periodPair": "请同时填写周期开始和结束日期",
+    "periodOrder": "周期结束日期必须晚于开始日期",
     "notes": "备注",
     "saving": "保存中…",
     "save": "保存",
@@ -154,6 +168,7 @@
       "subscription": "订阅",
       "amount": "金额",
       "paidAt": "付款日期",
+      "period": "账单周期",
       "actions": "操作"
     },
     "rateFromHistory": "使用 {{date}} 记录的汇率",
@@ -227,6 +242,7 @@
     "trialEnd": "试用结束",
     "autoRenew": "自动续费",
     "autoRenewUntilPeriodEnd": "是，本期结束后停止",
+    "permanentValue": "永久有效",
     "description": "描述",
     "notes": "备注",
     "website": "官网",
@@ -265,6 +281,7 @@
     "lastPaid": "最近",
     "voided": "已作废",
     "viewAllPayments": "在账单中查看全部",
+    "addPayment": "记一笔账单",
     "shownOf": "显示 {{shown}}/{{total}} 条",
     "renewBy": "到期日",
     "manualRenew": "（手动续费）",
@@ -281,6 +298,7 @@
     "week": "每周",
     "month": "每月",
     "year": "每年",
+    "permanent": "永久",
     "every": "每 {{interval}} {{unit}}"
   },
   "status": {
@@ -340,6 +358,7 @@
     "currenciesDesc": "表单可选的币种及其对基础货币的汇率",
     "empty": "还没有配置币种，添加第一个吧",
     "emptySelect": "暂无可用币种，请先在设置中添加",
+    "select": "选择币种",
     "add": "添加币种",
     "adding": "添加中…",
     "code": "币种",
@@ -710,6 +729,7 @@
   "view": {
     "list": "列表",
     "cards": "卡片",
+    "gantt": "甘特图",
     "mode": "显示方式"
   },
   "categoryFilter": {

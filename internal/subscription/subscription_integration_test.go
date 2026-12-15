@@ -75,6 +75,55 @@ func TestSubscriptionCreatePeriods(t *testing.T) {
 	require.Nil(t, sub["next_billing_date"])
 }
 
+// TestPermanentSubscriptionLifecycle verifies the lifetime/one-off mode:
+// no cycle, no period, no renewal reminders, and no recurring-forecast
+// monthly/yearly amounts. It can be toggled back to a recurring type.
+func TestPermanentSubscriptionLifecycle(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	start := time.Now().UTC().Format(time.DateOnly)
+
+	status, resp := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Lifetime App", "amount": "199.00", "currency": "USD",
+		"start_date": start, "permanent": true, "auto_renew": true,
+	}, nil)
+	require.Equal(t, 201, status, "create permanent: %v", resp)
+	sub := resp["subscription"].(map[string]any)
+	require.Equal(t, true, sub["permanent"])
+	require.Equal(t, false, sub["auto_renew"])
+	require.Nil(t, sub["current_period_end"])
+	require.Nil(t, sub["next_billing_date"])
+	require.Equal(t, "0.00", sub["monthly_amount"])
+	require.Equal(t, "0.00", sub["yearly_amount"])
+	id := sub["id"].(string)
+
+	for _, action := range []string{"renew", "pause", "cancel"} {
+		status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/"+action, nil, nil)
+		require.Equal(t, 409, status, "%s on permanent: %v", action, resp)
+	}
+
+	// Switching back to a recurring subscription recomputes a period.
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/subscriptions/"+id, map[string]any{
+		"permanent": false, "billing_interval": 1, "billing_unit": "month", "auto_renew": true,
+	}, nil)
+	require.Equal(t, 200, status, "switch to recurring: %v", resp)
+	sub = resp["subscription"].(map[string]any)
+	require.Equal(t, false, sub["permanent"])
+	require.NotNil(t, sub["current_period_end"])
+	require.NotNil(t, sub["next_billing_date"])
+	require.NotEqual(t, "0.00", sub["monthly_amount"])
+
+	// And back to permanent clears the period again.
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/subscriptions/"+id, map[string]any{
+		"permanent": true,
+	}, nil)
+	require.Equal(t, 200, status, "switch to permanent: %v", resp)
+	sub = resp["subscription"].(map[string]any)
+	require.Equal(t, true, sub["permanent"])
+	require.Nil(t, sub["current_period_end"])
+	require.Nil(t, sub["next_billing_date"])
+}
+
 // TestSubscriptionStatusTransitions covers pause/resume/cancel/archive.
 func TestSubscriptionStatusTransitions(t *testing.T) {
 	s := testsupport.NewServer(t)

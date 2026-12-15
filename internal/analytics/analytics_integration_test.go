@@ -47,6 +47,12 @@ func TestAnalyticsOverviewSeparation(t *testing.T) {
 	// Two live subscriptions: $10/mo auto-renew, $120/yr manual.
 	s1 := sub(t, c, s, "Monthly", "10.00", "USD", "month", "2026-10-01", true)
 	sub(t, c, s, "Yearly", "120.00", "USD", "year", "2026-10-01", false)
+	// A permanent subscription is live but must not enter recurring forecasts.
+	status, permanent := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Lifetime", "amount": "500.00", "currency": "USD",
+		"start_date": "2026-10-01", "permanent": true,
+	}, nil)
+	require.Equal(t, 201, status, "create permanent: %v", permanent)
 
 	// One payment of 289 + a 100 refund.
 	pay(t, c, s, s1, "289.00", "2026-10-15")
@@ -80,7 +86,7 @@ func TestAnalyticsOverviewSeparation(t *testing.T) {
 	require.Equal(t, "240.00", yearly["USD"])
 
 	// Counts.
-	require.Equal(t, 2, int(body["live_subscriptions"].(float64)))
+	require.Equal(t, 3, int(body["live_subscriptions"].(float64)))
 
 	// The manual-renew subscription contributes no forecast months.
 	fMonths := forecast["by_month"].([]any)

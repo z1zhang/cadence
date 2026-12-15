@@ -85,7 +85,14 @@
     "allCategories": "All categories",
     "auto": "auto",
     "filterActiveHint": "Active, trial and paused",
-    "filterArchivedHint": "Cancelled and expired"
+    "filterArchivedHint": "Cancelled and expired",
+    "gantt": {
+      "service": "Subscription",
+      "currentPeriod": "Current period",
+      "futurePeriod": "Upcoming period",
+      "permanent": "Lifetime",
+      "today": "Today"
+    }
   },
   "subscriptionForm": {
     "title": "New subscription",
@@ -102,6 +109,7 @@
     "startDate": "Start date",
     "trialEnd": "Trial ends",
     "autoRenew": "Auto renew",
+    "permanent": "Permanent",
     "notes": "Notes",
     "notesPlaceholder": "Notes for this subscription",
     "website": "Website URL",
@@ -139,6 +147,12 @@
     "exchangeRate": "Rate (1 unit = ? {{base}})",
     "exchangeRateHint": "Leave empty to auto-freeze the newest rate recorded on or before the paid date",
     "paidAt": "Paid on",
+    "periodStart": "Period start",
+    "periodEnd": "Period end",
+    "periodHint": "Leave empty to use the selected subscription's current period; permanent subscriptions have no period",
+    "periodPermanentHint": "Permanent subscriptions do not have a billing period",
+    "periodPair": "Enter both period dates",
+    "periodOrder": "Period end must be after the start",
     "notes": "Notes",
     "saving": "Saving…",
     "save": "Save",
@@ -154,6 +168,7 @@
       "subscription": "Subscription",
       "amount": "Amount",
       "paidAt": "Paid on",
+      "period": "Billing period",
       "actions": "Actions"
     },
     "rateFromHistory": "Using the rate recorded on {{date}}",
@@ -227,6 +242,7 @@
     "trialEnd": "Trial ends",
     "autoRenew": "Auto renew",
     "autoRenewUntilPeriodEnd": "yes, until period end",
+    "permanentValue": "Lifetime",
     "description": "Description",
     "notes": "Notes",
     "website": "Website",
@@ -265,6 +281,7 @@
     "lastPaid": "last",
     "voided": "voided",
     "viewAllPayments": "View all in Bills",
+    "addPayment": "Add a bill",
     "shownOf": "{{shown}} of {{total}}",
     "renewBy": "Renew by",
     "manualRenew": "(manual renewal)",
@@ -281,6 +298,7 @@
     "week": "weekly",
     "month": "monthly",
     "year": "yearly",
+    "permanent": "permanent",
     "every": "every {{interval}} {{unit}}"
   },
   "status": {
@@ -340,6 +358,7 @@
     "currenciesDesc": "Currencies available in forms, with rates to the base currency",
     "empty": "No currencies yet — add your first one",
     "emptySelect": "No currencies available — add one in settings first",
+    "select": "Select currency",
     "add": "Add currency",
     "adding": "Adding…",
     "code": "Currency",
@@ -714,6 +733,7 @@
   "view": {
     "list": "List",
     "cards": "Cards",
+    "gantt": "Gantt",
     "mode": "Display"
   },
   "categoryFilter": {

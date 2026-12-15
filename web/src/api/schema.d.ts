@@ -2419,7 +2419,9 @@ export interface paths {
                         currency: string;
                         paid_at: string;
                         transaction_id?: string;
+                        /** @description Optional period start. Provide together with billing_period_end; if both are omitted for a linked recurring subscription, its current period is used. Permanent subscriptions have no period. */
                         billing_period_start?: string;
+                        /** @description Optional period end; must be after billing_period_start. */
                         billing_period_end?: string;
                         notes?: string;
                         /** @description Required when currency differs from the workspace base currency. */
@@ -2618,7 +2620,9 @@ export interface paths {
                     "application/json": {
                         notes?: string;
                         transaction_id?: string | null;
+                        /** @description Period start; pass an empty string together with billing_period_end to clear both. */
                         billing_period_start?: string;
+                        /** @description Period end; must be after billing_period_start. Pass an empty string together with billing_period_start to clear both. */
                         billing_period_end?: string;
                     };
                 };
@@ -3728,6 +3732,8 @@ export interface components {
             billing_interval: number;
             /** @enum {string} */
             billing_unit: "day" | "week" | "month" | "year";
+            /** @description Permanent subscriptions have no billing cycle, current-period end or next renewal. */
+            permanent: boolean;
             /** Format: date-time */
             start_date: string;
             /** Format: date-time */
@@ -3773,6 +3779,8 @@ export interface components {
             start_date?: string;
             trial_end?: string | null;
             auto_renew?: boolean;
+            /** @description Set true for a lifetime/one-off subscription with no renewal cycle. */
+            permanent?: boolean;
             notes?: string;
             /** @description Tag names; unknown names create tag dictionary entries */
             tags?: string[];

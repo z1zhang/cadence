@@ -1,13 +1,13 @@
 import { useCallback, useState } from "react";
 
-export type ViewMode = "list" | "cards";
+export type ViewMode = "list" | "cards" | "gantt";
 
 const STORAGE_PREFIX = "cadence.view-mode.";
 
 function read(key: string, fallback: ViewMode): ViewMode {
   try {
     const stored = window.localStorage.getItem(key);
-    if (stored === "list" || stored === "cards") return stored;
+    if (stored === "list" || stored === "cards" || stored === "gantt") return stored;
   } catch {
     // localStorage can be unavailable (private mode); fall back silently.
   }
@@ -15,7 +15,7 @@ function read(key: string, fallback: ViewMode): ViewMode {
 }
 
 /**
- * Persisted list/card preference. Each page passes its own key so the
+ * Persisted list/card/gantt preference. Each page passes its own key so the
  * subscription list and the equipment list remember their own layout across
  * reloads.
  */

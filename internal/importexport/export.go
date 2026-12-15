@@ -136,6 +136,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 			"id": s.ID.String(), "name": s.Name, "description": s.Description,
 			"amount": s.Amount.String(), "currency": s.Currency,
 			"billing_interval": s.BillingInterval, "billing_unit": s.BillingUnit,
+			"permanent":   s.Permanent,
 			"start_date":  s.StartDate.UTC().Format(time.RFC3339),
 			"anchor_date": s.AnchorDate.UTC().Format(time.RFC3339),
 			"auto_renew":  s.AutoRenew, "cancel_at_period_end": s.CancelAtPeriodEnd,
@@ -195,6 +196,12 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		}
 		if p.ExchangeRate != nil {
 			row["exchange_rate"] = p.ExchangeRate.String()
+		}
+		if p.BillingPeriodStart != nil {
+			row["billing_period_start"] = p.BillingPeriodStart.UTC().Format(time.RFC3339)
+		}
+		if p.BillingPeriodEnd != nil {
+			row["billing_period_end"] = p.BillingPeriodEnd.UTC().Format(time.RFC3339)
 		}
 		data.Payments = append(data.Payments, row)
 	}

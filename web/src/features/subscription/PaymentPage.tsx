@@ -54,15 +54,27 @@ import { Textarea } from "@/components/ui/textarea";
 
 // ---------- dialogs ----------
 
+export type InitialChargeSubscription = {
+  id: string;
+  name: string;
+  amount: string;
+  currency: string;
+  permanent: boolean;
+  current_period_start: string;
+  current_period_end?: string | null;
+};
+
 // ChargeDialog records a new charge. The exchange rate field only
 // appears (and is required) when the currency differs from the
 // workspace base currency.
 export function ChargeDialog({
   open,
   onOpenChange,
+  initialSubscription,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initialSubscription?: InitialChargeSubscription;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -79,6 +91,10 @@ export function ChargeDialog({
     },
   });
   const subscriptions = subsQuery.data?.subscriptions ?? [];
+  const subscriptionOptions =
+    initialSubscription && !subscriptions.some((s) => s.id === initialSubscription.id)
+      ? [initialSubscription, ...subscriptions]
+      : subscriptions;
 
   const schema = useMemo(
     () =>
@@ -89,26 +105,42 @@ export function ChargeDialog({
           currency: z.string().length(3, t("errors.currencyInvalid")),
           exchange_rate: z.string().optional(),
           paid_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t("errors.dateFormat")),
+          billing_period_start: z.string().optional(),
+          billing_period_end: z.string().optional(),
           notes: z.string().optional(),
         })
         // A foreign-currency charge needs the rate the backend will freeze
         // into the snapshot; the form says "required", so it must enforce it.
         .superRefine((values, ctx) => {
-          if (!base || !values.currency || values.currency === base) return;
-          const raw = (values.exchange_rate ?? "").trim();
-          if (raw === "") {
-            ctx.addIssue({
-              code: "custom",
-              path: ["exchange_rate"],
-              message: t("errors.required"),
-            });
-            return;
+          if (base && values.currency && values.currency !== base) {
+            const raw = (values.exchange_rate ?? "").trim();
+            if (raw === "") {
+              ctx.addIssue({
+                code: "custom",
+                path: ["exchange_rate"],
+                message: t("errors.required"),
+              });
+            } else if (!/^\d+(\.\d+)?$/.test(raw) || Number(raw) <= 0) {
+              ctx.addIssue({
+                code: "custom",
+                path: ["exchange_rate"],
+                message: t("errors.rateFormat"),
+              });
+            }
           }
-          if (!/^\d+(\.\d+)?$/.test(raw) || Number(raw) <= 0) {
+          const periodStart = (values.billing_period_start ?? "").trim();
+          const periodEnd = (values.billing_period_end ?? "").trim();
+          if (!!periodStart !== !!periodEnd) {
             ctx.addIssue({
               code: "custom",
-              path: ["exchange_rate"],
-              message: t("errors.rateFormat"),
+              path: ["billing_period_end"],
+              message: t("payments.periodPair"),
+            });
+          } else if (periodStart && periodEnd && periodStart >= periodEnd) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["billing_period_end"],
+              message: t("payments.periodOrder"),
             });
           }
         }),
@@ -122,19 +154,43 @@ export function ChargeDialog({
     control,
     watch,
     setValue,
+    getValues,
     reset,
     formState: { errors },
   } = useForm<ChargeForm>({
     resolver: zodResolver(schema),
     defaultValues: {
       paid_at: format(new Date(), "yyyy-MM-dd"),
-      currency: "",
+      currency: initialSubscription?.currency ?? base ?? "",
+      subscription_id: initialSubscription?.id ?? "",
+      amount: initialSubscription?.amount ?? "",
+      ...(initialSubscription &&
+      !initialSubscription.permanent &&
+      initialSubscription.current_period_end
+        ? {
+            billing_period_start: initialSubscription.current_period_start.slice(0, 10),
+            billing_period_end: initialSubscription.current_period_end.slice(0, 10),
+          }
+        : {}),
     },
   });
 
   const currency = watch("currency");
   const paidAt = watch("paid_at");
+  const subscriptionId = watch("subscription_id");
+  const selectedSubscription = subscriptionOptions.find((s) => s.id === subscriptionId);
+  const selectedIsPermanent =
+    selectedSubscription?.permanent ??
+    (initialSubscription && subscriptionId === initialSubscription.id
+      ? initialSubscription.permanent
+      : false);
   const needsRate = !!base && !!currency && currency !== base;
+
+  useEffect(() => {
+    if (base && !getValues("currency")) {
+      setValue("currency", base);
+    }
+  }, [base, getValues, setValue]);
 
   // Prefill with the rate that was in force on the payment date, not
   // today's — backfilled history would otherwise freeze the wrong value.
@@ -171,6 +227,8 @@ export function ChargeDialog({
         subscription_id?: string;
         notes?: string;
         exchange_rate?: string;
+        billing_period_start?: string;
+        billing_period_end?: string;
       } = {
         amount: values.amount,
         currency: values.currency,
@@ -179,6 +237,10 @@ export function ChargeDialog({
       if (values.subscription_id) body.subscription_id = values.subscription_id;
       if (values.notes) body.notes = values.notes;
       if (needsRate && values.exchange_rate) body.exchange_rate = values.exchange_rate;
+      if (values.billing_period_start && values.billing_period_end) {
+        body.billing_period_start = values.billing_period_start;
+        body.billing_period_end = values.billing_period_end;
+      }
       const { data, error } = await api.POST("/payments", { body });
       if (error) throw error;
       return data;
@@ -187,7 +249,16 @@ export function ChargeDialog({
       toast.success(t("toast.paymentCreated"));
       void queryClient.invalidateQueries({ queryKey: ["payments"] });
       void queryClient.invalidateQueries({ queryKey: ["analytics"] });
-      reset({ paid_at: format(new Date(), "yyyy-MM-dd"), currency: "" });
+      reset({
+        paid_at: format(new Date(), "yyyy-MM-dd"),
+        currency: base ?? "",
+        subscription_id: "",
+        amount: "",
+        exchange_rate: "",
+        billing_period_start: "",
+        billing_period_end: "",
+        notes: "",
+      });
       onOpenChange(false);
     },
     onError: (err) => toast.error(errorText(err)),
@@ -197,7 +268,7 @@ export function ChargeDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("payments.newCharge")}</DialogTitle>
           <DialogDescription>{t("payments.chargeDesc")}</DialogDescription>
@@ -214,13 +285,23 @@ export function ChargeDialog({
               render={({ field }) => (
                 <Select
                   value={field.value ?? ""}
-                  onValueChange={field.onChange}
+                  onValueChange={(id) => {
+                    field.onChange(id);
+                    const sub = subscriptionOptions.find((x) => x.id === id);
+                    if (!sub || sub.permanent || !sub.current_period_end) {
+                      setValue("billing_period_start", "");
+                      setValue("billing_period_end", "");
+                    } else {
+                      setValue("billing_period_start", sub.current_period_start.slice(0, 10));
+                      setValue("billing_period_end", sub.current_period_end.slice(0, 10));
+                    }
+                  }}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder={t("payments.noSubscription")} />
                   </SelectTrigger>
                   <SelectContent>
-                    {subscriptions.map((s) => (
+                    {subscriptionOptions.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
                         {s.name}
                       </SelectItem>
@@ -283,7 +364,7 @@ export function ChargeDialog({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-2">
               <Label htmlFor="charge-paid-at">{t("payments.paidAt")}</Label>
               <Controller
@@ -302,8 +383,47 @@ export function ChargeDialog({
               />
               {err(errors.paid_at?.message)}
             </div>
-
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="charge-period-start">{t("payments.periodStart")}</Label>
+              <Controller
+                control={control}
+                name="billing_period_start"
+                render={({ field }) => (
+                  <DatePicker
+                    id="charge-period-start"
+                    value={field.value}
+                    onChange={(next) => field.onChange(next ?? "")}
+                    placeholder={t("payments.periodStart")}
+                    disabled={selectedIsPermanent}
+                    aria-invalid={!!errors.billing_period_end}
+                  />
+                )}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="charge-period-end">{t("payments.periodEnd")}</Label>
+              <Controller
+                control={control}
+                name="billing_period_end"
+                render={({ field }) => (
+                  <DatePicker
+                    id="charge-period-end"
+                    value={field.value}
+                    onChange={(next) => field.onChange(next ?? "")}
+                    placeholder={t("payments.periodEnd")}
+                    disabled={selectedIsPermanent}
+                    aria-invalid={!!errors.billing_period_end}
+                  />
+                )}
+              />
+              {err(errors.billing_period_end?.message)}
+            </div>
           </div>
+          <p className="text-muted-foreground text-xs">
+            {selectedIsPermanent
+              ? t("payments.periodPermanentHint")
+              : t("payments.periodHint")}
+          </p>
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="charge-notes">{t("payments.notes")}</Label>
@@ -389,7 +509,7 @@ function RefundDialog({
 
   return (
     <Dialog open={!!charge} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("payments.newRefund")}</DialogTitle>
           <DialogDescription>
@@ -479,18 +599,40 @@ function EditDialog({
 
   const schema = useMemo(
     () =>
-      z.object({
-        notes: z.string().optional(),
-        transaction_id: z.string().optional(),
-      }),
-    [],
+      z
+        .object({
+          notes: z.string().optional(),
+          transaction_id: z.string().optional(),
+          billing_period_start: z.string().optional(),
+          billing_period_end: z.string().optional(),
+        })
+        .superRefine((values, ctx) => {
+          const start = (values.billing_period_start ?? "").trim();
+          const end = (values.billing_period_end ?? "").trim();
+          if (!!start !== !!end) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["billing_period_end"],
+              message: t("payments.periodPair"),
+            });
+          } else if (start && end && start >= end) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["billing_period_end"],
+              message: t("payments.periodOrder"),
+            });
+          }
+        }),
+    [t],
   );
   type EditForm = z.infer<typeof schema>;
 
   const {
     register,
     handleSubmit,
+    control,
     reset,
+    formState: { errors },
   } = useForm<EditForm>({ resolver: zodResolver(schema) });
 
   useEffect(() => {
@@ -498,6 +640,8 @@ function EditDialog({
       reset({
         notes: payment.notes || undefined,
         transaction_id: payment.transaction_id || undefined,
+        billing_period_start: payment.billing_period_start?.slice(0, 10) ?? "",
+        billing_period_end: payment.billing_period_end?.slice(0, 10) ?? "",
       });
     }
   }, [payment, reset]);
@@ -507,6 +651,8 @@ function EditDialog({
       const body: Record<string, unknown> = {};
       if (values.notes !== undefined) body.notes = values.notes;
       if (values.transaction_id !== undefined) body.transaction_id = values.transaction_id;
+      body.billing_period_start = values.billing_period_start ?? "";
+      body.billing_period_end = values.billing_period_end ?? "";
       const { error } = await api.PATCH("/payments/{id}", {
         params: { path: { id: payment!.id } },
         body,
@@ -523,7 +669,7 @@ function EditDialog({
 
   return (
     <Dialog open={!!payment} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("payments.editTitle")}</DialogTitle>
           <DialogDescription>{t("payments.editDesc")}</DialogDescription>
@@ -536,6 +682,42 @@ function EditDialog({
           <div className="flex flex-col gap-2">
             <Label htmlFor="edit-txn">{t("payments.transactionId")}</Label>
             <Input id="edit-txn" {...register("transaction_id")} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="edit-period-start">{t("payments.periodStart")}</Label>
+              <Controller
+                control={control}
+                name="billing_period_start"
+                render={({ field }) => (
+                  <DatePicker
+                    id="edit-period-start"
+                    value={field.value}
+                    onChange={(next) => field.onChange(next ?? "")}
+                    placeholder={t("payments.periodStart")}
+                  />
+                )}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="edit-period-end">{t("payments.periodEnd")}</Label>
+              <Controller
+                control={control}
+                name="billing_period_end"
+                render={({ field }) => (
+                  <DatePicker
+                    id="edit-period-end"
+                    value={field.value}
+                    onChange={(next) => field.onChange(next ?? "")}
+                    placeholder={t("payments.periodEnd")}
+                    aria-invalid={!!errors.billing_period_end}
+                  />
+                )}
+              />
+              {errors.billing_period_end?.message && (
+                <p className="text-destructive text-sm">{errors.billing_period_end.message}</p>
+              )}
+            </div>
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="edit-notes">{t("payments.notes")}</Label>
@@ -661,7 +843,7 @@ export function PaymentPage({ onRecordCharge }: { onRecordCharge: () => void }) 
 
       <div className="overflow-hidden rounded-lg border">
         {isPending ? (
-          <TableSkeleton cols={5} />
+          <TableSkeleton cols={6} />
         ) : isError ? (
           <ErrorState
             message={String((error as { error?: { msg?: string } })?.error?.msg ?? error)}
@@ -688,6 +870,7 @@ export function PaymentPage({ onRecordCharge }: { onRecordCharge: () => void }) 
                 <TableHead>{t("payments.columns.subscription")}</TableHead>
                 <TableHead className="text-right">{t("payments.columns.amount")}</TableHead>
                 <TableHead>{t("payments.columns.paidAt")}</TableHead>
+                <TableHead>{t("payments.columns.period")}</TableHead>
                 <TableActionCell corner="tr">{t("payments.columns.actions")}</TableActionCell>
               </TableRow>
             </TableHeader>
@@ -717,6 +900,16 @@ export function PaymentPage({ onRecordCharge }: { onRecordCharge: () => void }) 
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {p.paid_at.slice(0, 10)}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground whitespace-nowrap text-xs">
+                      {p.billing_period_start && p.billing_period_end ? (
+                        <>
+                          {p.billing_period_start.slice(0, 10)} →{" "}
+                          {p.billing_period_end.slice(0, 10)}
+                        </>
+                      ) : (
+                        "—"
+                      )}
                     </TableCell>
                     <TableActionCell corner={i === payments.length - 1 ? "br" : undefined}>
                       <div className="flex justify-end gap-1">

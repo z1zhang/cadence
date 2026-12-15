@@ -77,12 +77,30 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 	if !money.Known(m.Currency) {
 		return Subscription{}, webutil.Field("currency", "must be a known ISO 4217 currency code")
 	}
-	if in.BillingInterval == nil || in.BillingUnit == nil {
-		return Subscription{}, webutil.Field("billing_interval", "billing_interval and billing_unit are required")
-	}
-	cycle := recurrence.Cycle{Interval: *in.BillingInterval, Unit: recurrence.Unit(*in.BillingUnit)}
-	if err := cycle.Validate(); err != nil {
-		return Subscription{}, webutil.Field("billing_interval", err.Error())
+	permanent := in.Permanent != nil && *in.Permanent
+	var cycle recurrence.Cycle
+	if permanent {
+		// The DB still requires a valid cycle shape, but it is inert for a
+		// permanent subscription (the fields are hidden in the UI).
+		interval, unit := 1, "month"
+		if in.BillingInterval != nil {
+			interval = *in.BillingInterval
+		}
+		if in.BillingUnit != nil {
+			unit = *in.BillingUnit
+		}
+		cycle = recurrence.Cycle{Interval: interval, Unit: recurrence.Unit(unit)}
+		if err := cycle.Validate(); err != nil {
+			return Subscription{}, webutil.Field("billing_interval", err.Error())
+		}
+	} else {
+		if in.BillingInterval == nil || in.BillingUnit == nil {
+			return Subscription{}, webutil.Field("billing_interval", "billing_interval and billing_unit are required")
+		}
+		cycle = recurrence.Cycle{Interval: *in.BillingInterval, Unit: recurrence.Unit(*in.BillingUnit)}
+		if err := cycle.Validate(); err != nil {
+			return Subscription{}, webutil.Field("billing_interval", err.Error())
+		}
 	}
 	if in.StartDate == nil {
 		return Subscription{}, webutil.Field("start_date", "is required")
@@ -99,6 +117,9 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 			return Subscription{}, webutil.Field("trial_end", "must be an ISO 8601 date")
 		}
 		trialEnd = new(t)
+	}
+	if permanent {
+		trialEnd = nil
 	}
 
 	categoryID, err := parseOptionalUUID(derefString(in.CategoryID))
@@ -136,14 +157,21 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 	if in.AutoRenew != nil {
 		autoRenew = *in.AutoRenew
 	}
+	if permanent {
+		autoRenew = false
+	}
 
 	status := string(StatusActive)
 	if trialEnd != nil {
 		status = string(StatusTrial)
 	}
 
-	// First period: anchored at the start date.
-	periodEnd, nextBilling := computePeriods(start, cycle, start, autoRenew)
+	// First period: anchored at the start date. Permanent subscriptions do
+	// not have one.
+	var periodEnd, nextBilling *time.Time
+	if !permanent {
+		periodEnd, nextBilling = computePeriods(start, cycle, start, autoRenew)
+	}
 
 	return s.repo.Create(ctx, Subscription{
 		WorkspaceID:        workspaceID,
@@ -169,6 +197,7 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 		CancelAtPeriodEnd:  false,
 		Status:             status,
 		Notes:              derefString(in.Notes),
+		Permanent:          permanent,
 	})
 }
 
@@ -210,6 +239,11 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		return Subscription{}, err
 	}
 	merged := existing // copy
+	wasPermanent := merged.Permanent
+	if in.Permanent != nil {
+		merged.Permanent = *in.Permanent
+	}
+	permanentChanged := wasPermanent != merged.Permanent
 
 	if in.Name != nil {
 		if strings.TrimSpace(*in.Name) == "" || len(*in.Name) > 200 {
@@ -306,6 +340,10 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 			return Subscription{}, webutil.Field("start_date", "must be an ISO 8601 date")
 		}
 		merged.StartDate = t
+		if merged.Permanent {
+			merged.AnchorDate = t
+			merged.CurrentPeriodStart = t
+		}
 	}
 
 	// Cycle: merged from existing unless patched.
@@ -325,7 +363,27 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		merged.BillingInterval, merged.BillingUnit = cycle.Interval, string(cycle.Unit)
 	}
 
+	if merged.Permanent && in.NextBillingDate != nil {
+		return Subscription{}, webutil.Field("next_billing_date", "is not valid for permanent subscriptions")
+	}
+	if merged.Permanent {
+		merged.AutoRenew = false
+		merged.CancelAtPeriodEnd = false
+		merged.TrialEnd = nil
+		if merged.Status == string(StatusTrial) || merged.Status == string(StatusPaused) {
+			merged.Status = string(StatusActive)
+		}
+		merged.CurrentPeriodEnd = nil
+		merged.NextBillingDate = nil
+	}
+
 	recomputePeriods := in.StartDate != nil || in.BillingInterval != nil || in.BillingUnit != nil
+	if merged.Permanent {
+		recomputePeriods = false
+	}
+	if wasPermanent && !merged.Permanent {
+		recomputePeriods = true
+	}
 	if in.NextBillingDate != nil {
 		// "Next renewal is on this date": the chosen date closes the current
 		// period and becomes the anchor, so later cycles land on the same
@@ -375,6 +433,10 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		if err := s.repo.UpdateWithPeriod(ctx, merged); err != nil {
 			return Subscription{}, err
 		}
+	} else if merged.Permanent || permanentChanged {
+		if err := s.repo.UpdateWithPeriod(ctx, merged); err != nil {
+			return Subscription{}, err
+		}
 	} else {
 		if err := s.repo.Update(ctx, merged); err != nil {
 			return Subscription{}, err
@@ -388,6 +450,10 @@ func (s *Service) Pause(ctx context.Context, workspaceID, id uuid.UUID) (Subscri
 	existing, err := s.repo.Get(ctx, workspaceID, id)
 	if err != nil {
 		return Subscription{}, err
+	}
+	if existing.Permanent {
+		return Subscription{}, pkgerrors.ErrConflict.WithDetails(
+			pkgerrors.Field("permanent", "permanent subscriptions cannot be paused"))
 	}
 	switch existing.Status {
 	case string(StatusActive), string(StatusTrial):
@@ -429,6 +495,10 @@ func (s *Service) Cancel(ctx context.Context, workspaceID, id uuid.UUID) (Subscr
 	existing, err := s.repo.Get(ctx, workspaceID, id)
 	if err != nil {
 		return Subscription{}, err
+	}
+	if existing.Permanent {
+		return Subscription{}, pkgerrors.ErrConflict.WithDetails(
+			pkgerrors.Field("permanent", "permanent subscriptions cannot be cancelled"))
 	}
 	switch existing.Status {
 	case string(StatusActive), string(StatusTrial):
@@ -473,6 +543,10 @@ func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscri
 	existing, err := s.repo.Get(ctx, workspaceID, id)
 	if err != nil {
 		return Subscription{}, err
+	}
+	if existing.Permanent {
+		return Subscription{}, pkgerrors.ErrConflict.WithDetails(
+			pkgerrors.Field("permanent", "permanent subscriptions do not renew"))
 	}
 
 	periodStart := existing.CurrentPeriodStart

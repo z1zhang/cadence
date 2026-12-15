@@ -5,11 +5,94 @@ package payment_test
 import (
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"cadence/internal/testsupport"
 )
+
+// TestPaymentBillingPeriodAssociation verifies that a linked recurring
+// subscription supplies its current period by default, explicit periods
+// can override it, malformed periods are rejected, metadata can clear a
+// period, permanent subscriptions have none, and refunds inherit the
+// original charge's period.
+func TestPaymentBillingPeriodAssociation(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	today := time.Now().UTC().Format(time.DateOnly)
+
+	status, resp := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Period Test Sub", "amount": "10.00", "currency": "USD",
+		"billing_interval": 1, "billing_unit": "month", "start_date": today,
+	}, nil)
+	require.Equal(t, 201, status, "create subscription: %v", resp)
+	sub := resp["subscription"].(map[string]any)
+	subID := sub["id"].(string)
+
+	// No explicit period: inherit the subscription's current period.
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "10.00", "currency": "USD", "paid_at": today,
+	}, nil)
+	require.Equal(t, 201, status, "charge: %v", resp)
+	charge := resp["payment"].(map[string]any)
+	require.Equal(t, sub["current_period_start"], charge["billing_period_start"])
+	require.Equal(t, sub["current_period_end"], charge["billing_period_end"])
+	chargeID := charge["id"].(string)
+
+	// Clearing both dates is allowed.
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+chargeID, map[string]any{
+		"billing_period_start": "", "billing_period_end": "",
+	}, nil)
+	require.Equal(t, 200, status, "clear period: %v", resp)
+	require.Nil(t, resp["payment"].(map[string]any)["billing_period_start"])
+	require.Nil(t, resp["payment"].(map[string]any)["billing_period_end"])
+
+	// Explicit periods override the inherited one.
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "10.00", "currency": "USD", "paid_at": today,
+		"billing_period_start": "2024-01-01", "billing_period_end": "2024-02-01",
+	}, nil)
+	require.Equal(t, 201, status, "explicit period: %v", resp)
+	periodCharge := resp["payment"].(map[string]any)
+	require.Contains(t, periodCharge["billing_period_start"], "2024-01-01")
+	require.Contains(t, periodCharge["billing_period_end"], "2024-02-01")
+
+	// One-sided and inverted periods are rejected.
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"amount": "1.00", "currency": "USD", "paid_at": today,
+		"billing_period_start": "2024-01-01",
+	}, nil)
+	require.Equal(t, 400, status, "one-sided period: %v", resp)
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"amount": "1.00", "currency": "USD", "paid_at": today,
+		"billing_period_start": "2024-02-01", "billing_period_end": "2024-01-01",
+	}, nil)
+	require.Equal(t, 400, status, "inverted period: %v", resp)
+
+	// Refunds inherit their parent charge's period.
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": periodCharge["id"], "amount": "2.00", "paid_at": today,
+	}, nil)
+	require.Equal(t, 201, status, "refund: %v", resp)
+	refund := resp["payment"].(map[string]any)
+	require.Equal(t, periodCharge["billing_period_start"], refund["billing_period_start"])
+	require.Equal(t, periodCharge["billing_period_end"], refund["billing_period_end"])
+
+	// Permanent subscriptions do not supply a period.
+	status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Lifetime", "amount": "99.00", "currency": "USD",
+		"start_date": today, "permanent": true,
+	}, nil)
+	require.Equal(t, 201, status, "permanent subscription: %v", resp)
+	permanentID := resp["subscription"].(map[string]any)["id"].(string)
+	status, resp = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": permanentID, "amount": "99.00", "currency": "USD", "paid_at": today,
+	}, nil)
+	require.Equal(t, 201, status, "permanent charge: %v", resp)
+	require.Nil(t, resp["payment"].(map[string]any)["billing_period_start"])
+	require.Nil(t, resp["payment"].(map[string]any)["billing_period_end"])
+}
 
 func createSubscription(t *testing.T, c *testsupport.Client, s *testsupport.Server) string {
 	t.Helper()

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -188,16 +189,19 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 	}
 
 	var subscriptionID *uuid.UUID
+	var linkedSubscription *subscription.Subscription
 	if in.SubscriptionID != nil && *in.SubscriptionID != "" {
 		sid, err := uuid.Parse(*in.SubscriptionID)
 		if err != nil {
 			return chargeDraft{}, field("subscription_id", "must be a UUID")
 		}
 		// The subscription must exist in THIS workspace.
-		if _, err := s.subs.Get(ctx, wsID, sid); err != nil {
+		sub, err := s.subs.Get(ctx, wsID, sid)
+		if err != nil {
 			return chargeDraft{}, field("subscription_id", "references an unknown subscription in this workspace")
 		}
 		subscriptionID = &sid
+		linkedSubscription = &sub
 	}
 
 	var periodStart, periodEnd *time.Time
@@ -214,6 +218,24 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 			return chargeDraft{}, field("billing_period_end", "must be an ISO 8601 date")
 		}
 		periodEnd = &t
+	}
+	// A linked recurring subscription supplies its current period when the
+	// caller did not choose one explicitly. Permanent subscriptions have no
+	// period to inherit.
+	if periodStart == nil && periodEnd == nil &&
+		linkedSubscription != nil && !linkedSubscription.Permanent &&
+		linkedSubscription.CurrentPeriodEnd != nil {
+		start := linkedSubscription.CurrentPeriodStart
+		end := *linkedSubscription.CurrentPeriodEnd
+		periodStart = &start
+		periodEnd = &end
+	}
+	if (periodStart == nil) != (periodEnd == nil) {
+		return chargeDraft{}, field("billing_period_end",
+			"billing_period_start and billing_period_end must be provided together")
+	}
+	if periodStart != nil && !periodEnd.After(*periodStart) {
+		return chargeDraft{}, field("billing_period_end", "must be after billing_period_start")
 	}
 
 	// Exchange snapshot (v1.1): same currency -> rate 1; different
@@ -395,16 +417,18 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 		// inherits the subscription and payment method, so the UI and the
 		// category breakdown attribute it to the same service.
 		created = Payment{
-			ID:              uuid.New(),
-			WorkspaceID:     wsID,
-			SubscriptionID:  parent.SubscriptionID,
-			RecordType:      string(TypeRefund),
-			ParentPaymentID: &parentID,
-			Amount:          m.Amount,
-			Currency:        parent.Currency,
-			PaidAt:          paidAt,
-			Status:          "confirmed",
-			Notes:           notes,
+			ID:                 uuid.New(),
+			WorkspaceID:        wsID,
+			SubscriptionID:     parent.SubscriptionID,
+			RecordType:         string(TypeRefund),
+			ParentPaymentID:    &parentID,
+			Amount:             m.Amount,
+			Currency:           parent.Currency,
+			PaidAt:             paidAt,
+			Status:             "confirmed",
+			Notes:              notes,
+			BillingPeriodStart: parent.BillingPeriodStart,
+			BillingPeriodEnd:   parent.BillingPeriodEnd,
 		}
 		if parent.BaseAmount != nil {
 			rate := decimal.NewFromInt(1)
@@ -506,19 +530,34 @@ func (s *Service) UpdateMetadata(ctx context.Context, wsID, id uuid.UUID, in Met
 		transactionID = in.TransactionID
 	}
 	periodStart, periodEnd := existing.BillingPeriodStart, existing.BillingPeriodEnd
-	if in.BillingPeriodStart != nil && *in.BillingPeriodStart != "" {
-		t, err := webutil.ParseDate(*in.BillingPeriodStart)
-		if err != nil {
-			return Payment{}, field("billing_period_start", "must be an ISO 8601 date")
+	if in.BillingPeriodStart != nil {
+		if strings.TrimSpace(*in.BillingPeriodStart) == "" {
+			periodStart = nil
+		} else {
+			t, err := webutil.ParseDate(*in.BillingPeriodStart)
+			if err != nil {
+				return Payment{}, field("billing_period_start", "must be an ISO 8601 date")
+			}
+			periodStart = &t
 		}
-		periodStart = &t
 	}
-	if in.BillingPeriodEnd != nil && *in.BillingPeriodEnd != "" {
-		t, err := webutil.ParseDate(*in.BillingPeriodEnd)
-		if err != nil {
-			return Payment{}, field("billing_period_end", "must be an ISO 8601 date")
+	if in.BillingPeriodEnd != nil {
+		if strings.TrimSpace(*in.BillingPeriodEnd) == "" {
+			periodEnd = nil
+		} else {
+			t, err := webutil.ParseDate(*in.BillingPeriodEnd)
+			if err != nil {
+				return Payment{}, field("billing_period_end", "must be an ISO 8601 date")
+			}
+			periodEnd = &t
 		}
-		periodEnd = &t
+	}
+	if (periodStart == nil) != (periodEnd == nil) {
+		return Payment{}, field("billing_period_end",
+			"billing_period_start and billing_period_end must be provided together")
+	}
+	if periodStart != nil && !periodEnd.After(*periodStart) {
+		return Payment{}, field("billing_period_end", "must be after billing_period_start")
 	}
 
 	if err := s.db.WithContext(ctx).
