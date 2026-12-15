@@ -261,8 +261,8 @@ export function EquipmentForm({
           </div>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="flex w-36 shrink-0 flex-col gap-2">
           <Label>{t("equipment.warrantyEnd")}</Label>
           <Controller
             control={control}
@@ -273,12 +273,11 @@ export function EquipmentForm({
                 onChange={(next) => field.onChange(next ?? "")}
                 placeholder={t("equipment.warrantyEnd")}
                 clearable
-                className="sm:w-full"
               />
             )}
           />
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-40 flex-1 flex-col gap-2">
           <Label htmlFor="eq-serial">{t("equipment.serial")}</Label>
           <Input id="eq-serial" {...register("serial_number")} />
         </div>
