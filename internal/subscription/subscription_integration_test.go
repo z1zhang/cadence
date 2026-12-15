@@ -292,6 +292,33 @@ func TestSubscriptionListCategoryTotalsAndSearch(t *testing.T) {
 	require.Len(t, resp["subscriptions"].([]any), 1)
 	require.Equal(t, 1, int(resp["page_size"].(float64)), "page_size is echoed as used")
 
+	// Multi-select: repeating category_id unions the selected categories.
+	status, resp = c.Do("POST", s.URL+"/api/v1/categories", map[string]any{
+		"name": "Gaming Only",
+	}, nil)
+	require.Equal(t, 201, status, "create second category: %v", resp)
+	gamingID := resp["category"].(map[string]any)["id"].(string)
+	mustCreate(t, c, s, map[string]any{
+		"name":             "Game Pass",
+		"amount":           "9.99",
+		"currency":         "USD",
+		"billing_interval": 1,
+		"billing_unit":     "month",
+		"start_date":       "2025-01-01",
+		"category_id":      gamingID,
+	})
+	status, resp = c.Do("GET",
+		s.URL+"/api/v1/subscriptions?category_id="+catID+"&category_id="+gamingID, nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 3, int(resp["total"].(float64)), "multi-select unions categories")
+	require.Len(t, resp["subscriptions"].([]any), 3)
+
+	// exact=true drops the "include children" expansion for every selected id.
+	status, resp = c.Do("GET",
+		s.URL+"/api/v1/subscriptions?category_id="+catID+"&category_id="+gamingID+"&exact=true", nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, 3, int(resp["total"].(float64)), "exact works with multiple ids")
+
 	// A category with no subscriptions reports zero, not the workspace count.
 	status, resp = c.Do("POST", s.URL+"/api/v1/categories", map[string]any{
 		"name": "Empty Category",

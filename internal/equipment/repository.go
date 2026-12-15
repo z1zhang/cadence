@@ -2,6 +2,7 @@ package equipment
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -13,10 +14,11 @@ import (
 type Filter struct {
 	// Status filters by life-cycle state ("in_use", "retired", …).
 	Status string
-	// CategoryID filters by equipment category id; sub-categories are
-	// included unless ExactCategory is set.
-	CategoryID string
-	// ExactCategory matches CategoryID only, ignoring its children.
+	// CategoryIDs filters by equipment category ids (multi-select). Each
+	// selected category includes its sub-categories unless ExactCategory is
+	// set.
+	CategoryIDs []string
+	// ExactCategory matches CategoryIDs only, ignoring their children.
 	ExactCategory bool
 	// Q is a case-insensitive substring match on name/brand/model.
 	Q string
@@ -54,15 +56,28 @@ func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, f Filt
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
 	}
-	if f.CategoryID != "" {
-		if f.ExactCategory {
-			q = q.Where("category_id = ?", f.CategoryID)
-		} else {
-			// Filtering by an umbrella category includes its children
-			// (e.g. 数码 -> 手机 / 平板), one level deep.
-			q = q.Where(
-				"category_id = ? OR category_id IN (SELECT id FROM cadence_category WHERE workspace_id = ? AND parent_id = ?)",
-				f.CategoryID, workspaceID, f.CategoryID)
+	if len(f.CategoryIDs) > 0 {
+		ids := make([]uuid.UUID, 0, len(f.CategoryIDs))
+		for _, raw := range f.CategoryIDs {
+			if strings.TrimSpace(raw) == "" {
+				continue
+			}
+			id, err := uuid.Parse(raw)
+			if err != nil {
+				return nil, webutil.Field("category_id", "must be UUIDs")
+			}
+			ids = append(ids, id)
+		}
+		if len(ids) > 0 {
+			if f.ExactCategory {
+				q = q.Where("category_id IN ?", ids)
+			} else {
+				// Any selected umbrella category includes its children
+				// (e.g. 数码 -> 手机 / 平板), one level deep.
+				q = q.Where(
+					"category_id IN ? OR category_id IN (SELECT id FROM cadence_category WHERE workspace_id = ? AND parent_id IN ?)",
+					ids, workspaceID, ids)
+			}
 		}
 	}
 	if f.Q != "" {

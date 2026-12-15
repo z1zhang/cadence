@@ -104,10 +104,13 @@ type Input struct {
 
 // ListQuery filters and orders the list endpoint.
 type ListQuery struct {
-	Status     *string
-	CategoryID *string
+	Status *string
+	// CategoryIDs filters to any of the given categories. Repeated query
+	// parameter (?category_id=a&category_id=b) supports the multi-select
+	// table filter.
+	CategoryIDs []string
 	// ExactCategory disables the default "include sub-categories" behaviour
-	// of CategoryID.
+	// of CategoryIDs.
 	ExactCategory bool
 	// Search is a case-insensitive substring match on the name. Server
 	// side so it covers every page, not just the one in hand.

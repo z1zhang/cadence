@@ -152,7 +152,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	items, sum, err := h.svc.List(r.Context(), wsID, Filter{
 		Status:        q.Get("status"),
-		CategoryID:    q.Get("category_id"),
+		CategoryIDs:   q["category_id"],
 		ExactCategory: q.Get("exact") == "true",
 		Q:             q.Get("q"),
 		Sort:          q.Get("sort"),

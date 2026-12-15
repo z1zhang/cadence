@@ -109,20 +109,28 @@ func (r *GORMRepository) scoped(ctx context.Context, workspaceID uuid.UUID, q Li
 	if q.Status != nil && *q.Status != "" {
 		tx = tx.Where("status = ?", *q.Status)
 	}
-	if q.CategoryID != nil && *q.CategoryID != "" {
-		id, err := uuid.Parse(*q.CategoryID)
-		if err != nil {
-			return nil, webutil.Field("category_id", "must be a UUID")
+	if len(q.CategoryIDs) > 0 {
+		ids := make([]uuid.UUID, 0, len(q.CategoryIDs))
+		for _, raw := range q.CategoryIDs {
+			if strings.TrimSpace(raw) == "" {
+				continue
+			}
+			id, err := uuid.Parse(raw)
+			if err != nil {
+				return nil, webutil.Field("category_id", "must be UUIDs")
+			}
+			ids = append(ids, id)
 		}
-		if q.ExactCategory {
-			tx = tx.Where("category_id = ?", id)
-		} else {
-			// Filtering by an umbrella category includes its children
-			// (基础设施 → 域名 / ECS / OSS). One level only, matching the
-			// category model.
-			tx = tx.Where(
-				"category_id = ? OR category_id IN (SELECT id FROM cadence_category WHERE workspace_id = ? AND parent_id = ?)",
-				id, workspaceID, id)
+		if len(ids) > 0 {
+			if q.ExactCategory {
+				tx = tx.Where("category_id IN ?", ids)
+			} else {
+				// Any selected umbrella category also matches its children
+				// (e.g. 基础设施 → 域名 / ECS / OSS). One level only.
+				tx = tx.Where(
+					"category_id IN ? OR category_id IN (SELECT id FROM cadence_category WHERE workspace_id = ? AND parent_id IN ?)",
+					ids, workspaceID, ids)
+			}
 		}
 	}
 	if q.Search != nil && *q.Search != "" {

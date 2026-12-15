@@ -1718,8 +1718,8 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: string;
-                    /** @description Filter by category; includes its sub-categories unless exact=true */
-                    category_id?: string;
+                    /** @description Filter by one or more categories (repeat the parameter); each includes its sub-categories unless exact=true */
+                    category_id?: string[];
                     /** @description Match category_id exactly */
                     exact?: boolean;
                     /** @description Case-insensitive substring match on the name */
@@ -3058,8 +3058,8 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: string;
-                    /** @description Filter by category; includes its sub-categories unless exact=true */
-                    category_id?: string;
+                    /** @description Filter by one or more categories (repeat the parameter); each includes its sub-categories unless exact=true */
+                    category_id?: string[];
                     /** @description Match category_id exactly */
                     exact?: boolean;
                     q?: string;

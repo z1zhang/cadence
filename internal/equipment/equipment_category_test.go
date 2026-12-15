@@ -58,6 +58,28 @@ func TestEquipmentCategoryHierarchy(t *testing.T) {
 	require.Equal(t, 200, status)
 	require.Empty(t, resp["equipment"], "exact filter ignores children")
 
+	// Multi-select: repeating category_id unions the selected categories.
+	status, resp = c.Do("POST", s.URL+"/api/v1/categories", map[string]any{
+		"name": "Standalone", "scope": "equipment",
+	}, nil)
+	require.Equal(t, 201, status, "standalone: %v", resp)
+	standaloneID := resp["category"].(map[string]any)["id"].(string)
+	status, resp = c.Do("POST", s.URL+"/api/v1/equipment", map[string]any{
+		"name": "Other Thing", "category_id": standaloneID,
+		"purchase_date": "2026-01-02", "purchase_price": "50", "currency": "USD",
+	}, nil)
+	require.Equal(t, 201, status, "create standalone equipment: %v", resp)
+
+	status, resp = c.Do("GET",
+		s.URL+"/api/v1/equipment?category_id="+parentID+"&category_id="+standaloneID, nil, nil)
+	require.Equal(t, 200, status)
+	require.Len(t, resp["equipment"].([]any), 2, "multi-select unions categories")
+
+	status, resp = c.Do("GET",
+		s.URL+"/api/v1/equipment?category_id="+parentID+"&category_id="+standaloneID+"&exact=true", nil, nil)
+	require.Equal(t, 200, status)
+	require.Len(t, resp["equipment"].([]any), 1, "exact ignores the parent's child")
+
 	// Deleting the parent promotes the child to top level (existing FK rule).
 	status, _ = c.Do("DELETE", s.URL+"/api/v1/categories/"+parentID, nil, nil)
 	require.Equal(t, 200, status)

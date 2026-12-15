@@ -165,7 +165,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	q := ListQuery{
 		Status:        webutil.QueryValue(r, "status"),
-		CategoryID:    webutil.QueryValue(r, "category_id"),
+		CategoryIDs:   r.URL.Query()["category_id"],
 		ExactCategory: r.URL.Query().Get("exact") == "true",
 		Search:        webutil.QueryValue(r, "q"),
 		Archived:      r.URL.Query().Get("archived") == "true",

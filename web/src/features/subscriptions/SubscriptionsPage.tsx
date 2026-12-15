@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 import { api, errorText, type Subscription } from "@/lib/api-client";
-import { useCategories, categoryTree } from "@/hooks/use-categories";
+import { useCategories } from "@/hooks/use-categories";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePagination } from "@/hooks/use-pagination";
 import { BillingCycleBadge, DateFormat, MoneyDisplay } from "@/components/data-display/money";
@@ -29,6 +29,7 @@ import { TableSkeleton } from "@/components/data-display/TableSkeleton";
 import { ViewModeToggle } from "@/components/data-display/ViewModeToggle";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
+import { CategoryFilter } from "@/components/data-display/CategoryFilter";
 import { useViewMode } from "@/hooks/use-view-mode";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
@@ -39,13 +40,6 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -67,8 +61,6 @@ import {
 import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
 import { PaymentsPage } from "@/features/payments/PaymentsPage";
-
-const ALL_CATEGORIES = "__all__";
 
 export function SubscriptionsPage() {
   const { t } = useTranslation();
@@ -93,8 +85,16 @@ export function SubscriptionsPage() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim());
   const [archived, setArchived] = useState(false);
-  // Deep link from the categories page / dashboard: ?category=<id>.
-  const categoryFilter = searchParams.get("category") ?? "";
+  // Deep link from the categories page / dashboard: ?category=<id>. The
+  // filter is multi-select, so the parameter repeats for extra ids.
+  const categoryIds = searchParams.getAll("category");
+  const setCategoryIds = (ids: string[]) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("category");
+    for (const id of ids) next.append("category", id);
+    setSearchParams(next, { replace: true });
+    setPage(1);
+  };
   // Payment records are a tab here now (?tab=payments); the sidebar keeps
   // only the two main areas (subscriptions / equipment).
   const activeTab = searchParams.get("tab") === "payments" ? "payments" : "subscriptions";
@@ -115,10 +115,9 @@ export function SubscriptionsPage() {
   const { data: categories = [] } = useCategories("subscription");
   const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
   const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
-  const tree = categoryTree(categories);
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["subscriptions", page, pageSize, archived, debouncedSearch, categoryFilter],
+    queryKey: ["subscriptions", page, pageSize, archived, debouncedSearch, categoryIds],
     enabled: activeTab === "subscriptions",
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions", {
@@ -129,7 +128,7 @@ export function SubscriptionsPage() {
             page_size: pageSize,
             ...(archived ? { archived: true } : {}),
             ...(debouncedSearch ? { q: debouncedSearch } : {}),
-            ...(categoryFilter ? { category_id: categoryFilter } : {}),
+            ...(categoryIds.length ? { category_id: categoryIds } : {}),
           },
         },
       });
@@ -398,41 +397,12 @@ export function SubscriptionsPage() {
           />
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <Select
-            value={categoryFilter || ALL_CATEGORIES}
-            onValueChange={(v) => {
-              const next = new URLSearchParams(searchParams);
-              if (v === ALL_CATEGORIES) next.delete("category");
-              else next.set("category", v);
-              setSearchParams(next, { replace: true });
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="w-44" aria-label={t("subscriptions.categoryFilter")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_CATEGORIES}>{t("subscriptions.allCategories")}</SelectItem>
-              {tree.map((parent) =>
-                parent.children.length === 0 ? (
-                  <SelectItem key={parent.id} value={parent.id}>
-                    {parent.name}
-                  </SelectItem>
-                ) : (
-                  <Fragment key={parent.id}>
-                    {/* Parent first, children indented: no duplicated group
-                        label above it. */}
-                    <SelectItem value={parent.id}>{parent.name}</SelectItem>
-                    {parent.children.map((child) => (
-                      <SelectItem key={child.id} value={child.id} className="pl-8">
-                        {child.name}
-                      </SelectItem>
-                    ))}
-                  </Fragment>
-                ),
-              )}
-            </SelectContent>
-          </Select>
+          <CategoryFilter
+            categories={categories}
+            value={categoryIds}
+            onChange={setCategoryIds}
+            label={t("subscriptions.categoryFilter")}
+          />
           <div className="flex items-center gap-1">
             <Button
               size="sm"

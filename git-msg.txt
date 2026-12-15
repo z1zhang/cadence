@@ -1,0 +1,24 @@
+feat: multi-select category filter for subscriptions and equipment
+
+Backend:
+- the category filter of /subscriptions and /equipment accepts repeated
+  category_id parameters and unions them; each id still includes its
+  sub-categories unless exact=true;
+- OpenAPI documents category_id as an array; TS types regenerated.
+
+Frontend:
+- new CategoryFilter (shadcn Popover + Checkbox): two-level checkbox list
+  where selecting a parent selects its children, partial selection shows
+  the indeterminate state, and selecting all children collapses back to the
+  parent id; "清除" resets the filter;
+- both tables use it; the selection lives in the URL
+  (?category=a&category=b), so links from the categories page still work and
+  the equipment deep link now applies its filter;
+- added shadcn Checkbox (@radix-ui/react-checkbox) and categoryFilter copy.
+
+Verified: go vet ./...; go test ./...; full integration suite
+go test -tags=integration -p 1 ./internal/...; tsc --noEmit; npm run build;
+browser: parent checkbox selects parent+children and stores only the parent
+id, partial child selection shows mixed, all children collapse to parent,
+multi-select unions URLs, reload keeps the filter, /equipment?category=...
+applies the filter.

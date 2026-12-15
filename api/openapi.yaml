@@ -1003,7 +1003,10 @@ paths:
       summary: List subscriptions
       parameters:
         - { name: status, in: query, schema: { type: string } }
-        - { name: category_id, in: query, schema: { type: string }, description: Filter by category; includes its sub-categories unless exact=true }
+        - name: category_id
+          in: query
+          schema: { type: array, items: { type: string } }
+          description: Filter by one or more categories (repeat the parameter); each includes its sub-categories unless exact=true
         - { name: exact, in: query, schema: { type: boolean }, description: Match category_id exactly, ignoring sub-categories }
         - { name: q, in: query, schema: { type: string }, description: Case-insensitive substring match on the name, applied to every page }
         - { name: archived, in: query, schema: { type: boolean }, description: Return business-archived rows only (status cancelled or expired); soft-deleted rows are never listed }
@@ -1495,7 +1498,10 @@ paths:
       summary: List equipment with per-item and aggregate cost
       parameters:
         - { name: status, in: query, schema: { type: string } }
-        - { name: category_id, in: query, schema: { type: string }, description: Filter by category; includes its sub-categories unless exact=true }
+        - name: category_id
+          in: query
+          schema: { type: array, items: { type: string } }
+          description: Filter by one or more categories (repeat the parameter); each includes its sub-categories unless exact=true
         - { name: exact, in: query, schema: { type: boolean }, description: Match category_id exactly, ignoring sub-categories }
         - { name: q, in: query, schema: { type: string } }
         - name: sort

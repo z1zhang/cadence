@@ -637,5 +637,11 @@
     "list": "列表",
     "cards": "卡片",
     "mode": "显示方式"
+  },
+  "categoryFilter": {
+    "title": "按分类筛选",
+    "all": "全部分类",
+    "many": "{{name}} 等 {{count}} 个",
+    "clear": "清除"
   }
 }

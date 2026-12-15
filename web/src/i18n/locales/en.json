@@ -641,5 +641,11 @@
     "list": "List",
     "cards": "Cards",
     "mode": "Display"
+  },
+  "categoryFilter": {
+    "title": "Filter by category",
+    "all": "All categories",
+    "many": "{{name}} ({{count}})",
+    "clear": "Clear"
   }
 }

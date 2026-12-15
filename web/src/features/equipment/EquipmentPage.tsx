@@ -1,4 +1,5 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import {
@@ -14,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { api, errorText, type Equipment } from "@/lib/api-client";
-import { useCategories, categoryTree } from "@/hooks/use-categories";
+import { useCategories } from "@/hooks/use-categories";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -22,6 +23,7 @@ import { RefreshButton } from "@/components/feedback/RefreshButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { MoneyDisplay } from "@/components/data-display/money";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
+import { CategoryFilter } from "@/components/data-display/CategoryFilter";
 import { StatusBadge } from "@/components/data-display/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -64,7 +66,6 @@ import { EquipmentForm, type EquipmentFormValues } from "./EquipmentForm";
 const SORTS = ["purchase_desc", "daily_desc", "daily_asc", "price_desc", "name"] as const;
 type Sort = (typeof SORTS)[number];
 
-const ALL_CATEGORIES = "__all__";
 const DEFAULT_SORT = "__default__";
 
 const statusTones: Record<string, "success" | "muted" | "info" | "warning" | "danger"> = {
@@ -80,7 +81,15 @@ export function EquipmentPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
-  const [categoryId, setCategoryId] = useState(ALL_CATEGORIES);
+  // Multi-select category filter lives in the URL: ?category=<id>&...
+  const [searchParams, setSearchParams] = useSearchParams();
+  const categoryIds = searchParams.getAll("category");
+  const setCategoryIds = (ids: string[]) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("category");
+    for (const id of ids) next.append("category", id);
+    setSearchParams(next, { replace: true });
+  };
   const [sort, setSort] = useState<string>(DEFAULT_SORT);
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search.trim());
@@ -94,12 +103,12 @@ export function EquipmentPage() {
   const [view, setView] = useViewMode("equipment");
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["equipment", categoryId, sort, q],
+    queryKey: ["equipment", categoryIds, sort, q],
     queryFn: async () => {
       const { data, error } = await api.GET("/equipment", {
         params: {
           query: {
-            ...(categoryId !== ALL_CATEGORIES ? { category_id: categoryId } : {}),
+            ...(categoryIds.length ? { category_id: categoryIds } : {}),
             ...(sort !== DEFAULT_SORT ? { sort: sort as Sort } : {}),
             ...(q ? { q } : {}),
           },
@@ -112,7 +121,6 @@ export function EquipmentPage() {
 
   const { data: categories = [] } = useCategories("equipment");
   const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
-  const tree = categoryTree(categories);
   const items = data?.equipment ?? [];
 
   const invalidate = () => {
@@ -307,30 +315,12 @@ export function EquipmentPage() {
             aria-label={t("equipment.search")}
           />
         </div>
-        <Select value={categoryId} onValueChange={setCategoryId}>
-          <SelectTrigger className="w-40" aria-label={t("equipment.category")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_CATEGORIES}>{t("equipment.allCategories")}</SelectItem>
-            {tree.map((parent) =>
-              parent.children.length === 0 ? (
-                <SelectItem key={parent.id} value={parent.id}>
-                  {parent.name}
-                </SelectItem>
-              ) : (
-                <Fragment key={parent.id}>
-                  <SelectItem value={parent.id}>{parent.name}</SelectItem>
-                  {parent.children.map((child) => (
-                    <SelectItem key={child.id} value={child.id} className="pl-8">
-                      {child.name}
-                    </SelectItem>
-                  ))}
-                </Fragment>
-              ),
-            )}
-          </SelectContent>
-        </Select>
+        <CategoryFilter
+          categories={categories}
+          value={categoryIds}
+          onChange={setCategoryIds}
+          label={t("equipment.category")}
+        />
         <Select value={sort} onValueChange={setSort}>
           <SelectTrigger className="w-44" aria-label={t("equipment.sortLabel")}>
             <SelectValue />
@@ -373,11 +363,11 @@ export function EquipmentPage() {
         <div className="overflow-hidden rounded-lg border">
           <EmptyState
             icon={<SmartphoneIcon />}
-            title={q || categoryId !== ALL_CATEGORIES ? t("equipment.noMatches") : t("equipment.empty")}
-            description={q || categoryId !== ALL_CATEGORIES ? undefined : t("equipment.emptyHint")}
+            title={q || categoryIds.length > 0 ? t("equipment.noMatches") : t("equipment.empty")}
+            description={q || categoryIds.length > 0 ? undefined : t("equipment.emptyHint")}
             bordered={false}
             action={
-              q || categoryId !== ALL_CATEGORIES ? undefined : (
+              q || categoryIds.length > 0 ? undefined : (
                 <Button variant="outline" size="sm" onClick={() => setCreateOpen(true)}>
                   {t("equipment.new")}
                 </Button>
