@@ -155,7 +155,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
         "[&>tr>:first-child]:font-normal [&>tr>:first-child_*]:font-normal",
         // Secondary data columns are supporting information and use the
         // muted tone; the first column carries the name/identity.
-        "[&>tr>:not(:first-child)]:text-muted-foreground",
+        "[&>tr>:not(:first-child):not([data-slot=table-action-cell])]:text-muted-foreground",
         className,
       )}
       {...props}
@@ -229,6 +229,7 @@ function TableActionCell({ className, corner, ...props }: React.ComponentProps<"
 }) {
   return (
     <td
+      data-slot="table-action-cell"
       className={cn(
         "bg-background sticky right-0 z-10 min-w-[108px] text-right",
         "group-data-[head=true]:bg-background group-data-[head=true]:group-hover:bg-background group-data-[head=true]:text-foreground group-data-[head=true]:font-semibold",
