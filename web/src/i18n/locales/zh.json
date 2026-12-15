@@ -453,6 +453,9 @@
     "categoryCreated": "分类已创建",
     "categorySaved": "分类已保存",
     "categoryRemoved": "分类已删除",
+    "dictionaryCreated": "{{kind}}已添加",
+    "dictionarySaved": "{{kind}}已保存",
+    "dictionaryRemoved": "{{kind}}已删除",
     "methodCreated": "付款方式已创建",
     "methodSaved": "付款方式已保存",
     "methodRemoved": "付款方式已删除"

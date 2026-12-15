@@ -453,6 +453,9 @@
     "categoryCreated": "Category created",
     "categorySaved": "Category saved",
     "categoryRemoved": "Category removed",
+    "dictionaryCreated": "{{kind}} added",
+    "dictionarySaved": "{{kind}} saved",
+    "dictionaryRemoved": "{{kind}} removed",
     "methodCreated": "Payment method created",
     "methodSaved": "Payment method saved",
     "methodRemoved": "Payment method removed"

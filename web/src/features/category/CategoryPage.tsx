@@ -165,7 +165,9 @@ function DictionaryDialog({
       void queryClient.invalidateQueries({ queryKey: ["equipment"] });
       void queryClient.invalidateQueries({ queryKey: ["analytics"] });
       toast.success(
-        editing ? t("toast.categorySaved") : t("toast.categoryCreated"),
+        editing
+          ? t("toast.dictionarySaved", { kind: kindLabel })
+          : t("toast.dictionaryCreated", { kind: kindLabel }),
       );
       onOpenChange(false);
       onSaved();
@@ -292,18 +294,20 @@ export function CategoryPage() {
   const { data, isPending, isError, error, refetch, isFetching } = useDictionary(kind);
 
   const remove = useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async (item: DictionaryItem) => {
       const { error } = await api.DELETE("/dictionary/{id}", {
-        params: { path: { id } },
+        params: { path: { id: item.id } },
       });
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_data, item) => {
       void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
       void queryClient.invalidateQueries({ queryKey: ["equipment"] });
       void queryClient.invalidateQueries({ queryKey: ["analytics"] });
-      toast.success(t("toast.categoryRemoved"));
+      toast.success(
+        t("toast.dictionaryRemoved", { kind: t(`categories.kind.${item.kind}`) }),
+      );
       setDeleteTarget(null);
     },
     onError: (err) => toast.error(errorText(err)),
@@ -513,7 +517,7 @@ export function CategoryPage() {
         description={deleteTarget ? t(deleteHintKey(deleteTarget.kind)) : ""}
         confirmLabel={t("common.delete")}
         destructive
-        onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
+        onConfirm={() => deleteTarget && remove.mutate(deleteTarget)}
       />
     </div>
   );
