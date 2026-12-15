@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { api, errorText, type Equipment } from "@/lib/api-client";
-import { categoryLabel as categoryPath, useCategories } from "@/hooks/use-categories";
+import { dictionaryLabel as categoryPath, useDictionary } from "@/hooks/use-dictionary";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePagination } from "@/hooks/use-pagination";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -26,6 +26,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { MoneyDisplay } from "@/components/data-display/money";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { CategoryFilter } from "@/components/data-display/CategoryFilter";
+import { TagBadges } from "@/components/data-display/TagBadges";
 import { ArchivedToggle, type ArchiveScope } from "@/components/data-display/ArchivedToggle";
 import { StatusBadge } from "@/components/data-display/StatusBadge";
 import { Pagination } from "@/components/data-display/Pagination";
@@ -145,7 +146,8 @@ export function EquipmentPage() {
     },
   });
 
-  const { data: categories = [] } = useCategories("equipment");
+  const { data: dictionary = [] } = useDictionary();
+  const categories = dictionary.filter((item) => item.kind === "equipment_category");
   const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
   const items = data?.equipment ?? [];
   const total = data?.total ?? 0;
@@ -160,7 +162,7 @@ export function EquipmentPage() {
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["equipment"] });
-    void queryClient.invalidateQueries({ queryKey: ["equipment-bundles"] });
+    void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
     void queryClient.invalidateQueries({ queryKey: ["analytics"] });
   };
 
@@ -177,6 +179,7 @@ export function EquipmentPage() {
     currency: values.currency,
     vendor: values.vendor ?? "",
     notes: values.notes ?? "",
+    tags: values.tags ?? [],
     warranty_end: values.warranty_end ?? "",
     expected_lifespan_months: values.expected_lifespan_months
       ? Number(values.expected_lifespan_months)
@@ -508,6 +511,8 @@ export function EquipmentPage() {
                 <span>{e.purchase_date.slice(0, 10)}</span>
               </div>
 
+              <TagBadges tags={e.tags} />
+
               <div className="border-t pt-2">{actionsFor(e)}</div>
             </Card>
           ))}
@@ -553,6 +558,7 @@ export function EquipmentPage() {
                     <div className="flex flex-col items-start gap-1">
                       <span>{categoryLabel(e)}</span>
                       {bundleBadge(e.bundle_name)}
+                      <TagBadges tags={e.tags} />
                     </div>
                   </TableCell>
                   <TableCell className="tabular-nums">{e.purchase_date.slice(0, 10)}</TableCell>
@@ -839,6 +845,9 @@ function EquipmentDetail({
             t("equipment.category"),
             categoryPath || item.category_name || t("equipment.noCategory"),
           )}
+                {item.tags.length > 0
+                  ? row(t("tags.label"), <TagBadges tags={item.tags} />)
+                  : null}
                 {item.bundle_name
                   ? row(
                       t("equipment.bundle"),

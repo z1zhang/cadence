@@ -143,11 +143,14 @@ func TestRegisterCreatesUserWorkspaceAndDefaults(t *testing.T) {
 		`SELECT id FROM "cadence_user" WHERE email = $1`, email).Scan(&userID))
 	wsID := personalWorkspaceID(t, pool, userID)
 
-	var nCat int
+	var nCat, nChannel int
 	require.NoError(t, pool.QueryRow(t.Context(),
-		`SELECT count(*) FROM cadence_category WHERE workspace_id = $1`, wsID).Scan(&nCat))
+		`SELECT count(*) FILTER (WHERE kind IN ('subscription_category', 'equipment_category')),
+		        count(*) FILTER (WHERE kind = 'purchase_channel')
+		 FROM cadence_dictionary_item WHERE workspace_id = $1`, wsID).Scan(&nCat, &nChannel))
 	// 9 subscription categories + 9 equipment categories share the table.
 	require.Equal(t, 18, nCat, "default categories (plan §4.5)")
+	require.Equal(t, 6, nChannel, "default purchase channels")
 }
 
 func TestRegisterDuplicateEmail(t *testing.T) {

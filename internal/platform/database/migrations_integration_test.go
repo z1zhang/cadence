@@ -77,7 +77,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 
 	wantTables := []string{
 		"cadence_user", "cadence_session", "cadence_workspace", "cadence_workspace_member",
-		"cadence_category", "cadence_subscription", "schema_migrations",
+		"cadence_dictionary_item", "cadence_subscription", "schema_migrations",
 	}
 	assertTablesExist(t, conn, wantTables)
 
@@ -86,7 +86,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_billing_unit_check")
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_status_check")
 	assertIndexExists(t, conn, "users_email_unique")
-	assertIndexExists(t, conn, "categories_workspace_name_scope_unique")
+	assertIndexExists(t, conn, "dictionary_workspace_kind_name_unique")
 
 	// 6. Roll back all migrations, then re-apply (tests down.sql too).
 	require.NoError(t, m.Down())

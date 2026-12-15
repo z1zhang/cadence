@@ -14,7 +14,7 @@ import (
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
-	"cadence/internal/category"
+	"cadence/internal/dictionary"
 	"cadence/internal/payment"
 	"cadence/internal/platform/httpserver"
 	"cadence/internal/platform/webutil"
@@ -55,26 +55,27 @@ type importCategory struct {
 }
 
 type importSub struct {
-	ID              string  `json:"id"`
-	Name            string  `json:"name"`
-	Description     string  `json:"description"`
-	LogoURL         *string `json:"logo_url"`
-	LogoProvider    *string `json:"logo_provider"`
-	LogoSlug        *string `json:"logo_slug"`
-	WebsiteURL      *string `json:"website_url"`
-	ManagementURL   *string `json:"management_url"`
-	CategoryRef     *string `json:"category_id"`
-	Amount          string  `json:"amount"`
-	Currency        string  `json:"currency"`
-	BillingInterval int     `json:"billing_interval"`
-	BillingUnit     string  `json:"billing_unit"`
-	StartDate       string  `json:"start_date"`
-	AnchorDate      string  `json:"anchor_date"`
-	TrialEnd        *string `json:"trial_end"`
-	AutoRenew       bool    `json:"auto_renew"`
-	CancelAtPeriod  bool    `json:"cancel_at_period_end"`
-	Status          string  `json:"status"`
-	Notes           string  `json:"notes"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Description     string   `json:"description"`
+	LogoURL         *string  `json:"logo_url"`
+	LogoProvider    *string  `json:"logo_provider"`
+	LogoSlug        *string  `json:"logo_slug"`
+	WebsiteURL      *string  `json:"website_url"`
+	ManagementURL   *string  `json:"management_url"`
+	CategoryRef     *string  `json:"category_id"`
+	Amount          string   `json:"amount"`
+	Currency        string   `json:"currency"`
+	BillingInterval int      `json:"billing_interval"`
+	BillingUnit     string   `json:"billing_unit"`
+	StartDate       string   `json:"start_date"`
+	AnchorDate      string   `json:"anchor_date"`
+	TrialEnd        *string  `json:"trial_end"`
+	AutoRenew       bool     `json:"auto_renew"`
+	CancelAtPeriod  bool     `json:"cancel_at_period_end"`
+	Status          string   `json:"status"`
+	Notes           string   `json:"notes"`
+	Tags            []string `json:"tags"`
 }
 
 type importPayment struct {
@@ -119,11 +120,7 @@ func parseImport(raw []byte) (importPayload, error) {
 			return importPayload{}, webutil.Field("categories",
 				fmt.Sprintf("categories[%d].name must be 1-100 characters", i))
 		}
-		if p.Categories[i].Scope == "" {
-			// Older exports predate scopes; they only had subscriptions.
-			p.Categories[i].Scope = category.ScopeSubscription
-		}
-		if !category.ValidScope(p.Categories[i].Scope) {
+		if _, ok := importCategoryKind(p.Categories[i].Scope); !ok {
 			return importPayload{}, webutil.Field("categories",
 				fmt.Sprintf("categories[%d].scope must be subscription or equipment", i))
 		}
@@ -158,6 +155,12 @@ func parseImport(raw []byte) (importPayload, error) {
 		if s.Status == "" {
 			s.Status = "active"
 		}
+		tags, err := dictionary.NormalizeTagNames(s.Tags)
+		if err != nil {
+			return importPayload{}, webutil.Field("subscriptions",
+				fmt.Sprintf("subscriptions[%d]: invalid tags", i))
+		}
+		s.Tags = tags
 	}
 	for i := range p.Payments {
 		pm := &p.Payments[i]
@@ -181,6 +184,18 @@ func parseImport(raw []byte) (importPayload, error) {
 	return p, nil
 }
 
+// importCategoryKind maps the v1 export's scope field onto dictionary kinds.
+func importCategoryKind(scope string) (string, bool) {
+	switch strings.TrimSpace(scope) {
+	case "", "subscription":
+		return dictionary.KindSubscriptionCategory, true
+	case "equipment":
+		return dictionary.KindEquipmentCategory, true
+	default:
+		return "", false
+	}
+}
+
 func parseExportDate(raw string) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339, raw); err == nil {
 		return t, nil
@@ -196,15 +211,15 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 		// Reference data matches BY NAME: re-imports and imports into a
 		// workspace that already has the (seeded) defaults reuse rows
 		// instead of duplicating them.
-		// Categories match by (scope, name): the two scopes share default
+		// Categories match by (kind, name): the two kinds share default
 		// names ("Other"), so a name alone is ambiguous.
 		exportCatName := map[string]string{} // export id -> name
-		exportCatScope := map[string]string{}
-		catKey := func(scope, name string) string { return scope + "\x00" + name }
+		exportCatKind := map[string]string{}
+		catKey := func(kind, name string) string { return kind + "\x00" + name }
 		catIDByKey := map[string]uuid.UUID{}
 		createdKey := map[string]bool{}
 		type parentLink struct {
-			scope    string
+			kind     string
 			childKey string
 			parentID string
 		}
@@ -212,13 +227,13 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 		for i := range p.Categories {
 			c := p.Categories[i]
 			name := strings.TrimSpace(c.Name)
-			scope := c.Scope
+			kind, _ := importCategoryKind(c.Scope)
 			exportCatName[c.ID] = name
-			exportCatScope[c.ID] = scope
-			key := catKey(scope, name)
+			exportCatKind[c.ID] = kind
+			key := catKey(kind, name)
 
-			var existing category.Category
-			findErr := tx.Where("workspace_id = ? AND name = ? AND scope = ?", wsID, name, scope).
+			var existing dictionary.Item
+			findErr := tx.Where("workspace_id = ? AND name = ? AND kind = ?", wsID, name, kind).
 				First(&existing).Error
 			if findErr == nil {
 				catIDByKey[key] = existing.ID
@@ -226,11 +241,11 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 			} else if findErr != gorm.ErrRecordNotFound {
 				return fmt.Errorf("matching category %q: %w", c.Name, findErr)
 			} else {
-				row := category.Category{
+				row := dictionary.Item{
 					ID:          uuid.New(),
 					WorkspaceID: wsID,
 					Name:        name,
-					Scope:       scope,
+					Kind:        kind,
 					Icon:        c.Icon,
 					Color:       c.Color,
 					SortOrder:   c.SortOrder,
@@ -244,7 +259,7 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 			}
 			if c.ParentRef != nil && strings.TrimSpace(*c.ParentRef) != "" {
 				parentLinks = append(parentLinks, parentLink{
-					scope: scope, childKey: key, parentID: strings.TrimSpace(*c.ParentRef),
+					kind: kind, childKey: key, parentID: strings.TrimSpace(*c.ParentRef),
 				})
 			}
 		}
@@ -255,16 +270,16 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 			if !createdKey[link.childKey] {
 				continue
 			}
-			parentScope, ok := exportCatScope[link.parentID]
-			if !ok || parentScope != link.scope {
+			parentKind, ok := exportCatKind[link.parentID]
+			if !ok || parentKind != link.kind {
 				continue
 			}
-			parentID, ok := catIDByKey[catKey(parentScope, exportCatName[link.parentID])]
+			parentID, ok := catIDByKey[catKey(parentKind, exportCatName[link.parentID])]
 			if !ok {
 				continue
 			}
 			childID := catIDByKey[link.childKey]
-			if err := tx.Model(&category.Category{}).
+			if err := tx.Model(&dictionary.Item{}).
 				Where("id = ?", childID).
 				Update("parent_id", parentID).Error; err != nil {
 				return fmt.Errorf("setting parent for category %q: %w", link.childKey, err)
@@ -273,11 +288,11 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 
 		// export id -> new ID for FK resolution.
 		newCategoryID := func(exportID string) (uuid.UUID, bool) {
-			scope, ok := exportCatScope[exportID]
+			kind, ok := exportCatKind[exportID]
 			if !ok {
 				return uuid.Nil, false
 			}
-			id, ok := catIDByKey[catKey(scope, exportCatName[exportID])]
+			id, ok := catIDByKey[catKey(kind, exportCatName[exportID])]
 			return id, ok
 		}
 
@@ -358,6 +373,34 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 					"updated_at":           now,
 				}).Error; err != nil {
 				return fmt.Errorf("setting period for subscription %q: %w", s.Name, err)
+			}
+
+			for _, tagName := range s.Tags {
+				var tag dictionary.Item
+				findErr := tx.Where("workspace_id = ? AND kind = ? AND name = ?",
+					wsID, dictionary.KindTag, tagName).First(&tag).Error
+				if findErr != nil {
+					if findErr != gorm.ErrRecordNotFound {
+						return fmt.Errorf("resolving tag %q: %w", tagName, findErr)
+					}
+					row := dictionary.Item{
+						ID:          uuid.New(),
+						WorkspaceID: wsID,
+						Kind:        dictionary.KindTag,
+						Name:        tagName,
+					}
+					if err := tx.Create(&row).Error; err != nil {
+						return fmt.Errorf("creating tag %q: %w", tagName, err)
+					}
+					tag = row
+				}
+				if err := tx.Exec(
+					`INSERT INTO cadence_subscription_tag (subscription_id, tag_id, workspace_id)
+					 VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+					row.ID, tag.ID, wsID,
+				).Error; err != nil {
+					return fmt.Errorf("tagging subscription %q: %w", s.Name, err)
+				}
 			}
 		}
 
@@ -510,13 +553,10 @@ func previewCounts(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPay
 	var counts importCounts
 
 	for i := range p.Categories {
-		scope := p.Categories[i].Scope
-		if scope == "" {
-			scope = category.ScopeSubscription
-		}
+		kind, _ := importCategoryKind(p.Categories[i].Scope)
 		var n int64
-		if err := db.WithContext(ctx).Model(&category.Category{}).
-			Where("workspace_id = ? AND name = ? AND scope = ?", wsID, strings.TrimSpace(p.Categories[i].Name), scope).
+		if err := db.WithContext(ctx).Model(&dictionary.Item{}).
+			Where("workspace_id = ? AND name = ? AND kind = ?", wsID, strings.TrimSpace(p.Categories[i].Name), kind).
 			Count(&n).Error; err != nil {
 			return counts, err
 		}

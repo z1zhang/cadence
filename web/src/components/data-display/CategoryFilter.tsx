@@ -2,8 +2,8 @@ import { useState } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { Category } from "@/lib/api-client";
-import { categoryTree, type CategoryNode } from "@/hooks/use-categories";
+import type { DictionaryItem } from "@/lib/api-client";
+import { dictionaryTree, type DictionaryNode } from "@/hooks/use-dictionary";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -20,14 +20,14 @@ export function CategoryFilter({
   onChange,
   label,
 }: {
-  categories: Category[];
+  categories: DictionaryItem[];
   value: string[];
   onChange: (ids: string[]) => void;
   label: string;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const tree = categoryTree(categories);
+  const tree = dictionaryTree(categories);
   const names = new Map(categories.map((c) => [c.id, c.name]));
   const selected = new Set(value);
 
@@ -44,17 +44,17 @@ export function CategoryFilter({
   // A selected parent stands for itself plus all of its children, so the
   // stored ids stay minimal: selecting a parent only stores the parent, and
   // selecting every child collapses back to the parent.
-  const childIdsOf = (node: CategoryNode) => node.children.map((c) => c.id);
-  const allChildrenSelected = (node: CategoryNode) => {
+  const childIdsOf = (node: DictionaryNode) => node.children.map((c) => c.id);
+  const allChildrenSelected = (node: DictionaryNode) => {
     const children = childIdsOf(node);
     return children.length > 0 && children.every((id) => selected.has(id));
   };
-  const parentChecked = (node: CategoryNode) =>
+  const parentChecked = (node: DictionaryNode) =>
     selected.has(node.id) || allChildrenSelected(node);
-  const parentIndeterminate = (node: CategoryNode) =>
+  const parentIndeterminate = (node: DictionaryNode) =>
     !parentChecked(node) && childIdsOf(node).some((id) => selected.has(id));
 
-  const toggleParent = (node: CategoryNode) => {
+  const toggleParent = (node: DictionaryNode) => {
     const next = new Set(selected);
     const children = childIdsOf(node);
     if (parentChecked(node)) {
@@ -67,7 +67,7 @@ export function CategoryFilter({
     onChange([...next]);
   };
 
-  const toggleChild = (node: CategoryNode, childId: string) => {
+  const toggleChild = (node: DictionaryNode, childId: string) => {
     const next = new Set(selected);
     const children = childIdsOf(node);
     if (parentChecked(node)) {

@@ -13,8 +13,9 @@ import {
 import { Link } from "react-router";
 
 import { api, errorText } from "@/lib/api-client";
-import { categoryLabel, useCategories } from "@/hooks/use-categories";
+import { dictionaryLabel as categoryLabel, useDictionary } from "@/hooks/use-dictionary";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
+import { TagBadges } from "@/components/data-display/TagBadges";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import {
@@ -95,7 +96,8 @@ function SubscriptionDetailBody({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { data: categories = [] } = useCategories("subscription");
+  const { data: dictionary = [] } = useDictionary();
+  const categories = dictionary.filter((item) => item.kind === "subscription_category");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -222,7 +224,7 @@ function SubscriptionDetailBody({
     onSuccess: () => {
       toast.success(t("toast.subscriptionSaved"));
       invalidate();
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       void queryClient.invalidateQueries({ queryKey: ["analytics"] });
       setEditOpen(false);
     },
@@ -238,7 +240,7 @@ function SubscriptionDetailBody({
     },
     onSuccess: () => {
       invalidate();
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       toast.success(t("toast.archived"));
       onClose();
     },
@@ -254,7 +256,7 @@ function SubscriptionDetailBody({
     },
     onSuccess: () => {
       invalidate();
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       toast.success(t("toast.deleted"));
       onClose();
     },
@@ -270,7 +272,7 @@ function SubscriptionDetailBody({
     },
     onSuccess: () => {
       invalidate();
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       toast.success(t("toast.restored"));
       onClose();
     },
@@ -561,6 +563,9 @@ function SubscriptionDetailBody({
                   ? (categoryLabel(categories, s.category_id) ?? "—")
                   : t("subscriptionDetail.uncategorized"),
               )}
+              {s.tags.length > 0
+                ? row(t("tags.label"), <TagBadges tags={s.tags} />)
+                : null}
               {row(t("subscriptionDetail.startDate"), <DateFormat date={s.start_date} />)}
               {row(
                 t("subscriptionDetail.autoRenew"),

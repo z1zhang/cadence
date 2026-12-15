@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
-	"cadence/internal/category"
+	"cadence/internal/dictionary"
 	"cadence/internal/workspace"
 	"cadence/pkg/money"
 )
@@ -19,9 +19,10 @@ type WorkspaceReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (workspace.Workspace, error)
 }
 
-// CategoryReader is the slice of the category domain equipment needs.
-type CategoryReader interface {
-	Get(ctx context.Context, workspaceID, id uuid.UUID) (category.Category, error)
+// DictionaryReader is the slice of the dictionary domain equipment needs.
+type DictionaryReader interface {
+	Get(ctx context.Context, workspaceID, id uuid.UUID) (dictionary.Item, error)
+	Resolve(ctx context.Context, workspaceID uuid.UUID, kind, name string) (dictionary.Item, error)
 }
 
 // RatesReader is the slice of the currency domain equipment needs.
@@ -51,18 +52,18 @@ type Service struct {
 	repo  Repository
 	ws    WorkspaceReader
 	rates RatesReader
-	cats  CategoryReader
+	dict  DictionaryReader
 	// now is injectable so cost math is testable.
 	now func() time.Time
 }
 
 // NewService builds the service.
-func NewService(repo Repository, ws WorkspaceReader, rates RatesReader, cats CategoryReader) *Service {
+func NewService(repo Repository, ws WorkspaceReader, rates RatesReader, dict DictionaryReader) *Service {
 	return &Service{
 		repo:  repo,
 		ws:    ws,
 		rates: rates,
-		cats:  cats,
+		dict:  dict,
 		now:   func() time.Time { return time.Now().UTC() },
 	}
 }
@@ -170,14 +171,12 @@ func (s *Service) Create(ctx context.Context, wsID uuid.UUID, in Input) (Equipme
 		ID:            uuid.New(),
 		WorkspaceID:   wsID,
 		Name:          strings.TrimSpace(*in.Name),
-		Brand:         deref(in.Brand),
 		Model:         deref(in.Model),
 		ImageURL:      emptyToNil(in.ImageURL),
 		SerialNumber:  deref(in.SerialNumber),
 		PurchaseDate:  purchaseDate,
 		PurchasePrice: m.Amount,
 		Currency:      m.Currency,
-		Vendor:        deref(in.Vendor),
 		Notes:         deref(in.Notes),
 		Status:        string(StatusInUse),
 	}
@@ -187,6 +186,12 @@ func (s *Service) Create(ctx context.Context, wsID uuid.UUID, in Input) (Equipme
 			return Equipment{}, err
 		}
 		e.CategoryID = id
+	}
+	if err := s.applyBrand(ctx, wsID, &e, in); err != nil {
+		return Equipment{}, err
+	}
+	if err := s.applyVendor(ctx, wsID, &e, in); err != nil {
+		return Equipment{}, err
 	}
 	if err := applyOptional(&e, in); err != nil {
 		return Equipment{}, err
@@ -238,9 +243,6 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in Input) (Equ
 			e.CategoryID = id
 		}
 	}
-	if in.Brand != nil {
-		e.Brand = *in.Brand
-	}
 	if in.Model != nil {
 		e.Model = *in.Model
 	}
@@ -249,9 +251,6 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in Input) (Equ
 	}
 	if in.SerialNumber != nil {
 		e.SerialNumber = *in.SerialNumber
-	}
-	if in.Vendor != nil {
-		e.Vendor = *in.Vendor
 	}
 	if in.Notes != nil {
 		e.Notes = *in.Notes
@@ -277,6 +276,12 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in Input) (Equ
 			return Equipment{}, field("purchase_price", "must be zero or a positive amount with an ISO 4217 currency")
 		}
 		e.PurchasePrice, e.Currency = m.Amount, m.Currency
+	}
+	if err := s.applyBrand(ctx, wsID, &e, in); err != nil {
+		return Equipment{}, err
+	}
+	if err := s.applyVendor(ctx, wsID, &e, in); err != nil {
+		return Equipment{}, err
 	}
 	if err := applyOptional(&e, in); err != nil {
 		return Equipment{}, err
@@ -313,12 +318,56 @@ func (s *Service) Delete(ctx context.Context, wsID, id uuid.UUID) error {
 	return s.repo.Delete(ctx, wsID, id)
 }
 
-// ListBundles returns the bundles that currently have members.
-func (s *Service) ListBundles(ctx context.Context, wsID uuid.UUID) ([]EquipmentBundle, error) {
-	return s.repo.ListBundles(ctx, wsID)
+// ---------- helpers ----------
+
+// applyBrand resolves the optional brand name on create/update. An empty
+// string clears the reference; nil leaves it unchanged.
+func (s *Service) applyBrand(ctx context.Context, wsID uuid.UUID, e *Equipment, in Input) error {
+	if in.Brand == nil {
+		return nil
+	}
+	name := strings.TrimSpace(*in.Brand)
+	if name == "" {
+		e.BrandID = nil
+		return nil
+	}
+	if len(name) > 120 {
+		return field("brand", "must be at most 120 characters")
+	}
+	if s.dict == nil {
+		return field("brand", "brands are unavailable")
+	}
+	item, err := s.dict.Resolve(ctx, wsID, dictionary.KindBrand, name)
+	if err != nil {
+		return err
+	}
+	e.BrandID = &item.ID
+	return nil
 }
 
-// ---------- helpers ----------
+// applyVendor resolves the optional purchase-channel name.
+func (s *Service) applyVendor(ctx context.Context, wsID uuid.UUID, e *Equipment, in Input) error {
+	if in.Vendor == nil {
+		return nil
+	}
+	name := strings.TrimSpace(*in.Vendor)
+	if name == "" {
+		e.PurchaseChannelID = nil
+		return nil
+	}
+	if len(name) > 160 {
+		return field("vendor", "must be at most 160 characters")
+	}
+	if s.dict == nil {
+		return field("vendor", "purchase channels are unavailable")
+	}
+	item, err := s.dict.Resolve(ctx, wsID, dictionary.KindPurchaseChannel, name)
+	if err != nil {
+		return err
+	}
+	e.PurchaseChannelID = &item.ID
+	return nil
+}
 
 // applyBundle resolves the optional bundle name on create/update. An empty
 // string clears membership; nil leaves it unchanged (PATCH semantics).
@@ -334,7 +383,10 @@ func (s *Service) applyBundle(ctx context.Context, wsID uuid.UUID, e *Equipment,
 	if len(name) > 120 {
 		return field("bundle_name", "must be at most 120 characters")
 	}
-	bundle, err := s.repo.ResolveBundle(ctx, wsID, name)
+	if s.dict == nil {
+		return field("bundle_name", "bundles are unavailable")
+	}
+	bundle, err := s.dict.Resolve(ctx, wsID, dictionary.KindEquipmentBundle, name)
 	if err != nil {
 		return err
 	}
@@ -437,14 +489,14 @@ func (s *Service) validateCategory(ctx context.Context, wsID uuid.UUID, raw stri
 	if err != nil {
 		return nil, field("category_id", "must be a UUID")
 	}
-	if s.cats == nil {
+	if s.dict == nil {
 		return nil, field("category_id", "categories are unavailable")
 	}
-	c, err := s.cats.Get(ctx, wsID, id)
+	c, err := s.dict.Get(ctx, wsID, id)
 	if err != nil {
 		return nil, field("category_id", "references an unknown category in this workspace")
 	}
-	if c.Scope != "equipment" {
+	if c.Kind != dictionary.KindEquipmentCategory {
 		return nil, field("category_id", "must be an equipment category")
 	}
 	return &id, nil

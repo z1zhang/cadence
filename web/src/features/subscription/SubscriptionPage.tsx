@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 import { api, errorText, type Subscription } from "@/lib/api-client";
-import { categoryLabel, useCategories } from "@/hooks/use-categories";
+import { dictionaryLabel as categoryLabel, useDictionary } from "@/hooks/use-dictionary";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePagination } from "@/hooks/use-pagination";
 import { BillingCycleBadge, DateFormat, MoneyDisplay } from "@/components/data-display/money";
@@ -29,6 +29,7 @@ import { TableSkeleton } from "@/components/data-display/TableSkeleton";
 import { ViewModeToggle } from "@/components/data-display/ViewModeToggle";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { CategoryFilter } from "@/components/data-display/CategoryFilter";
+import { TagBadges } from "@/components/data-display/TagBadges";
 import { ArchivedToggle, type ArchiveScope } from "@/components/data-display/ArchivedToggle";
 import { useViewMode } from "@/hooks/use-view-mode";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -116,7 +117,8 @@ export function SubscriptionPage() {
   const { page, pageSize, setPage, setPageSize } = usePagination();
   // List vs cards; the choice is remembered per page.
   const [view, setView] = useViewMode("subscriptions");
-  const { data: categories = [] } = useCategories("subscription");
+  const { data: dictionary = [] } = useDictionary();
+  const categories = dictionary.filter((item) => item.kind === "subscription_category");
   const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
@@ -193,7 +195,7 @@ export function SubscriptionPage() {
         toast.success(t("toast.subscriptionCreated"));
       }
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       void queryClient.invalidateQueries({ queryKey: ["payments"] });
       void queryClient.invalidateQueries({ queryKey: ["analytics"] });
       setCreateOpen(false);
@@ -217,7 +219,7 @@ export function SubscriptionPage() {
     onSuccess: () => {
       toast.success(t("toast.subscriptionSaved"));
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       void queryClient.invalidateQueries({ queryKey: ["analytics"] });
       setEditTarget(null);
     },
@@ -233,7 +235,7 @@ export function SubscriptionPage() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       toast.success(t("toast.restored"));
     },
     onError: (err) => toast.error(errorText(err)),
@@ -248,7 +250,7 @@ export function SubscriptionPage() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       toast.success(t("toast.archived"));
     },
     onError: (err) => toast.error(errorText(err)),
@@ -263,7 +265,7 @@ export function SubscriptionPage() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       toast.success(t("toast.deleted"));
       setDeleteTarget(null);
     },
@@ -509,6 +511,7 @@ export function SubscriptionPage() {
                           ? (categoryLabel(categories, s.category_id) ?? "—")
                           : t("subscriptions.none")}
                       </p>
+                      <TagBadges tags={s.tags} className="mt-1" />
                     </div>
                   </div>
                   <SubscriptionStatusBadge status={s.status} />
@@ -586,9 +589,14 @@ export function SubscriptionPage() {
                     </span>
                   </TableStickyCell>
                   <TableCell className="text-muted-foreground">
-                    {s.category_id
-                      ? (categoryLabel(categories, s.category_id) ?? "—")
-                      : t("subscriptions.none")}
+                    <div className="flex flex-col items-start gap-1">
+                      <span>
+                        {s.category_id
+                          ? (categoryLabel(categories, s.category_id) ?? "—")
+                          : t("subscriptions.none")}
+                      </span>
+                      <TagBadges tags={s.tags} />
+                    </div>
                   </TableCell>
                   <TableCell>
                     <BillingCycleBadge interval={s.billing_interval} unit={s.billing_unit} />

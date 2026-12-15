@@ -277,9 +277,9 @@ func TestEquipmentBundleAndZeroPrice(t *testing.T) {
 	require.EqualValues(t, 3, summary["total"])
 	require.Equal(t, "1010.00", summary["invested"], "the 0-price gift adds no investment")
 
-	status, resp = c.Do("GET", s.URL+"/api/v1/equipment-bundles", nil, nil)
+	status, resp = c.Do("GET", s.URL+"/api/v1/dictionary?kind=equipment_bundle", nil, nil)
 	require.Equal(t, 200, status, "bundles: %v", resp)
-	bundles := resp["bundles"].([]any)
+	bundles := resp["items"].([]any)
 	require.Len(t, bundles, 1)
 	require.Equal(t, "Tablet Kit", bundles[0].(map[string]any)["name"])
 
@@ -288,8 +288,8 @@ func TestEquipmentBundleAndZeroPrice(t *testing.T) {
 	require.Equal(t, 200, status, "bundle filter: %v", resp)
 	require.Len(t, resp["equipment"].([]any), 2)
 
-	// Moving to another name creates its own group; clearing hides the now
-	// empty group from the suggestions endpoint.
+	// Moving to another name creates its own group; clearing leaves the
+	// now-empty group in the dictionary for later reuse.
 	earbudsID := gift["id"].(string)
 	status, resp = c.Do("PATCH", s.URL+"/api/v1/equipment/"+earbudsID, map[string]any{
 		"bundle_name": "Phone Kit",
@@ -297,9 +297,9 @@ func TestEquipmentBundleAndZeroPrice(t *testing.T) {
 	require.Equal(t, 200, status, "move bundle: %v", resp)
 	require.NotEqual(t, tablet["bundle_id"], resp["equipment"].(map[string]any)["bundle_id"])
 
-	status, resp = c.Do("GET", s.URL+"/api/v1/equipment-bundles", nil, nil)
+	status, resp = c.Do("GET", s.URL+"/api/v1/dictionary?kind=equipment_bundle", nil, nil)
 	require.Equal(t, 200, status, "bundles after move: %v", resp)
-	require.Len(t, resp["bundles"].([]any), 2)
+	require.Len(t, resp["items"].([]any), 2)
 
 	status, resp = c.Do("PATCH", s.URL+"/api/v1/equipment/"+earbudsID, map[string]any{
 		"bundle_name": "",
@@ -308,7 +308,7 @@ func TestEquipmentBundleAndZeroPrice(t *testing.T) {
 	require.Nil(t, resp["equipment"].(map[string]any)["bundle_id"])
 	require.Equal(t, "", resp["equipment"].(map[string]any)["bundle_name"])
 
-	status, resp = c.Do("GET", s.URL+"/api/v1/equipment-bundles", nil, nil)
+	status, resp = c.Do("GET", s.URL+"/api/v1/dictionary?kind=equipment_bundle", nil, nil)
 	require.Equal(t, 200, status, "bundles after leave: %v", resp)
-	require.Len(t, resp["bundles"].([]any), 1)
+	require.Len(t, resp["items"].([]any), 2)
 }

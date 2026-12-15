@@ -20,13 +20,20 @@ import (
 
 // Handler exposes the subscription endpoints (plan §8.3).
 type Handler struct {
-	svc *Service
-	log *slog.Logger
+	svc  *Service
+	tags TagReader
+	log  *slog.Logger
+}
+
+// TagReader is the slice of the dictionary domain subscriptions use.
+type TagReader interface {
+	SubscriptionTags(ctx context.Context, workspaceID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]string, error)
+	SetSubscriptionTags(ctx context.Context, workspaceID, subscriptionID uuid.UUID, names []string) error
 }
 
 // NewHandler builds the handler.
-func NewHandler(svc *Service, log *slog.Logger) *Handler {
-	return &Handler{svc: svc, log: log}
+func NewHandler(svc *Service, tags TagReader, log *slog.Logger) *Handler {
+	return &Handler{svc: svc, tags: tags, log: log}
 }
 
 // Routes mounts the subscription endpoints. Requires auth + workspace.
@@ -73,23 +80,27 @@ type SubscriptionDTO struct {
 	BillingUnit     string  `json:"billing_unit"`
 	// MonthlyAmount / YearlyAmount normalize Amount by the billing cycle
 	// (same math as the dashboard forecast), rounded for display.
-	MonthlyAmount      string  `json:"monthly_amount"`
-	YearlyAmount       string  `json:"yearly_amount"`
-	StartDate          string  `json:"start_date"`
-	AnchorDate         string  `json:"anchor_date"`
-	CurrentPeriodStart string  `json:"current_period_start"`
-	CurrentPeriodEnd   *string `json:"current_period_end"`
-	NextBillingDate    *string `json:"next_billing_date"`
-	TrialEnd           *string `json:"trial_end"`
-	AutoRenew          bool    `json:"auto_renew"`
-	CancelAtPeriodEnd  bool    `json:"cancel_at_period_end"`
-	Status             string  `json:"status"`
-	Notes              string  `json:"notes"`
-	CreatedAt          string  `json:"created_at"`
-	UpdatedAt          string  `json:"updated_at"`
+	MonthlyAmount      string   `json:"monthly_amount"`
+	YearlyAmount       string   `json:"yearly_amount"`
+	StartDate          string   `json:"start_date"`
+	AnchorDate         string   `json:"anchor_date"`
+	CurrentPeriodStart string   `json:"current_period_start"`
+	CurrentPeriodEnd   *string  `json:"current_period_end"`
+	NextBillingDate    *string  `json:"next_billing_date"`
+	TrialEnd           *string  `json:"trial_end"`
+	AutoRenew          bool     `json:"auto_renew"`
+	CancelAtPeriodEnd  bool     `json:"cancel_at_period_end"`
+	Status             string   `json:"status"`
+	Notes              string   `json:"notes"`
+	Tags               []string `json:"tags"`
+	CreatedAt          string   `json:"created_at"`
+	UpdatedAt          string   `json:"updated_at"`
 }
 
-func toDTO(s Subscription) SubscriptionDTO {
+func toDTO(s Subscription, tags []string) SubscriptionDTO {
+	if tags == nil {
+		tags = []string{}
+	}
 	dto := SubscriptionDTO{
 		ID:                 s.ID.String(),
 		WorkspaceID:        s.WorkspaceID.String(),
@@ -116,6 +127,7 @@ func toDTO(s Subscription) SubscriptionDTO {
 		CancelAtPeriodEnd:  s.CancelAtPeriodEnd,
 		Status:             s.Status,
 		Notes:              s.Notes,
+		Tags:               tags,
 		CreatedAt:          utc(s.CreatedAt),
 		UpdatedAt:          utc(s.UpdatedAt),
 	}
@@ -179,9 +191,21 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
+	tagMap := map[uuid.UUID][]string{}
+	if h.tags != nil {
+		ids := make([]uuid.UUID, 0, len(subs))
+		for i := range subs {
+			ids = append(ids, subs[i].ID)
+		}
+		tagMap, err = h.tags.SubscriptionTags(r.Context(), wsID, ids)
+		if err != nil {
+			httpserver.RespondError(w, r, h.log, err)
+			return
+		}
+	}
 	out := make([]SubscriptionDTO, len(subs))
 	for i := range subs {
-		out[i] = toDTO(subs[i])
+		out[i] = toDTO(subs[i], tagMap[subs[i].ID])
 	}
 	// Echo the values actually used, not the raw query string: asking for
 	// page_size=100000 returns 100 rows and must say so.
@@ -209,7 +233,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusCreated, oneResponse{Subscription: toDTO(sub)})
+	tags, err := h.saveAndLoadTags(r.Context(), wsID, sub.ID, in.Tags)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusCreated, oneResponse{Subscription: toDTO(sub, tags)})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -232,7 +261,12 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Subscription: toDTO(sub)})
+	tags, err := h.loadTags(r.Context(), wsID, sub.ID)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Subscription: toDTO(sub, tags)})
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -256,7 +290,32 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Subscription: toDTO(sub)})
+	tags, err := h.saveAndLoadTags(r.Context(), wsID, sub.ID, in.Tags)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Subscription: toDTO(sub, tags)})
+}
+
+func (h *Handler) loadTags(ctx context.Context, workspaceID, id uuid.UUID) ([]string, error) {
+	if h.tags == nil {
+		return nil, nil
+	}
+	tags, err := h.tags.SubscriptionTags(ctx, workspaceID, []uuid.UUID{id})
+	if err != nil {
+		return nil, err
+	}
+	return tags[id], nil
+}
+
+func (h *Handler) saveAndLoadTags(ctx context.Context, workspaceID, id uuid.UUID, tags *[]string) ([]string, error) {
+	if tags != nil && h.tags != nil {
+		if err := h.tags.SetSubscriptionTags(ctx, workspaceID, id, *tags); err != nil {
+			return nil, err
+		}
+	}
+	return h.loadTags(ctx, workspaceID, id)
 }
 
 func (h *Handler) archive(w http.ResponseWriter, r *http.Request) {
@@ -298,7 +357,12 @@ func (h *Handler) transition(fn func(ctx context.Context, wsID, id uuid.UUID) (S
 			httpserver.RespondError(w, r, h.log, err)
 			return
 		}
-		httpserver.WriteJSON(w, http.StatusOK, oneResponse{Subscription: toDTO(sub)})
+		tags, err := h.loadTags(r.Context(), wsID, sub.ID)
+		if err != nil {
+			httpserver.RespondError(w, r, h.log, err)
+			return
+		}
+		httpserver.WriteJSON(w, http.StatusOK, oneResponse{Subscription: toDTO(sub, tags)})
 	}
 }
 

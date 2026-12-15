@@ -100,6 +100,8 @@ type Input struct {
 	// NextBillingDate is the manual adjustment path (plan §4.3 v1.1):
 	// setting it resets the cycle anchor to the chosen day.
 	NextBillingDate *string `json:"next_billing_date"`
+	// Tags are tag names; unknown names create tag dictionary entries.
+	Tags *[]string `json:"tags"`
 }
 
 // ListQuery filters and orders the list endpoint.

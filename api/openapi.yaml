@@ -215,12 +215,34 @@ components:
         is_system: { type: boolean }
         item_count: { type: integer, description: Live subscriptions (subscription scope) or equipment (equipment scope) }
 
+    DictionaryItem:
+      type: object
+      required: [id, workspace_id, kind, parent_id, name, icon, color, sort_order, is_system, item_count]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        kind:
+          type: string
+          enum: [subscription_category, equipment_category, brand, purchase_channel, equipment_bundle, tag]
+        parent_id:
+          type: [string, "null"]
+          format: uuid
+          description: Only category kinds may be nested (two levels max).
+        name: { type: string }
+        icon: { type: string }
+        color: { type: string }
+        sort_order: { type: integer }
+        is_system: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        item_count: { type: integer, description: "Usage count for this kind (subscriptions, equipment, or tag links)" }
+
     Equipment:
       type: object
       required: [
         id, workspace_id, name, category_name, bundle_name, brand, model, serial_number, purchase_date,
         purchase_price, currency, vendor, notes, status, created_at, updated_at,
-        days_held, net_cost, daily_cost, monthly_cost,
+        tags, days_held, net_cost, daily_cost, monthly_cost,
       ]
       description: |
         One owned item. The cost fields (days_held, net_cost, daily_cost,
@@ -251,6 +273,7 @@ components:
           enum: [in_use, idle, retired, sold, lost]
         retired_at: { type: [string, "null"] }
         resale_amount: { type: [string, "null"] }
+        tags: { type: array, items: { type: string }, description: Tag names from the shared tag dictionary }
         created_at: { type: string }
         updated_at: { type: string }
         days_held: { type: integer }
@@ -258,13 +281,6 @@ components:
         daily_cost: { type: string }
         monthly_cost: { type: string }
         residual_value: { type: [string, "null"], description: Estimated remaining value from the expected lifespan }
-
-    EquipmentBundle:
-      type: object
-      required: [id, name]
-      properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
 
     EquipmentSummary:
       type: object
@@ -298,6 +314,7 @@ components:
         - start_date
         - anchor_date
         - current_period_start
+        - tags
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
@@ -329,6 +346,7 @@ components:
         cancel_at_period_end: { type: boolean }
         status: { type: string, enum: [trial, active, paused, cancelled, expired] }
         notes: { type: string }
+        tags: { type: array, items: { type: string }, description: Tag names from the shared tag dictionary }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -352,6 +370,7 @@ components:
         trial_end: { type: [string, "null"] }
         auto_renew: { type: boolean }
         notes: { type: string }
+        tags: { type: array, items: { type: string }, description: Tag names; unknown names create tag dictionary entries }
         next_billing_date:
           type: string
           description: Manual adjustment — resets the cycle anchor (v1.1).
@@ -926,6 +945,86 @@ paths:
                 properties:
                   job: { $ref: "#/components/schemas/ScheduledJob" }
         "400": { description: Invalid schedule, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /dictionary:
+    get:
+      tags: [dictionary]
+      summary: List workspace dictionary items
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [subscription_category, equipment_category, brand, purchase_channel, equipment_bundle, tag]
+          description: Restrict to one kind; omit for all kinds
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/DictionaryItem" }
+    post:
+      tags: [dictionary]
+      summary: Create a dictionary item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, name]
+              properties:
+                kind:
+                  type: string
+                  enum: [subscription_category, equipment_category, brand, purchase_channel, equipment_bundle, tag]
+                name: { type: string, maxLength: 160 }
+                icon: { type: string }
+                color: { type: string }
+                sort_order: { type: integer }
+                parent_id:
+                  type: [string, "null"]
+                  format: uuid
+                  description: Optional top-level parent; only valid for category kinds.
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { item: { $ref: "#/components/schemas/DictionaryItem" } } } } } }
+        "409": { description: Name exists for this kind, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /dictionary/{id}:
+    patch:
+      tags: [dictionary]
+      summary: Patch a dictionary item
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                icon: { type: string }
+                color: { type: string }
+                sort_order: { type: integer }
+                parent_id:
+                  type: [string, "null"]
+                  description: Move under a top-level item of the same category kind; empty string or null clears it.
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { item: { $ref: "#/components/schemas/DictionaryItem" } } } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [dictionary]
+      summary: Delete a dictionary item
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Deleted }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /categories:
     get:
@@ -1563,6 +1662,7 @@ paths:
                 notes: { type: string }
                 status: { type: string }
                 resale_amount: { type: string }
+                tags: { type: array, items: { type: string }, description: Tag names; unknown names create tag dictionary entries }
       responses:
         "201": { description: Created, content: { application/json: { schema: { type: object, properties: { equipment: { $ref: "#/components/schemas/Equipment" } } } } } }
         "400": { description: Validation failed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -1609,6 +1709,7 @@ paths:
                 status: { type: string }
                 retired_at: { type: string }
                 resale_amount: { type: string }
+                tags: { type: array, items: { type: string }, description: Tag names; unknown names create tag dictionary entries }
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { equipment: { $ref: "#/components/schemas/Equipment" } } } } } }
         "400": { description: Validation failed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -1621,19 +1722,3 @@ paths:
       responses:
         "204": { description: Deleted }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-
-  /equipment-bundles:
-    get:
-      tags: [equipment]
-      summary: List named equipment bundles that have members
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  bundles:
-                    type: array
-                    items: { $ref: "#/components/schemas/EquipmentBundle" }

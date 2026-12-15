@@ -17,7 +17,7 @@ import {
 
 import { api } from "@/lib/api-client";
 import { minorUnits } from "@/lib/currency";
-import { useCategories } from "@/hooks/use-categories";
+import { useDictionary } from "@/hooks/use-dictionary";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { MoneyDisplay, DateFormat } from "@/components/data-display/money";
 import { CategoryIcon } from "@/components/data-display/CategoryIcon";
@@ -175,9 +175,10 @@ function MultiCurrencyAmount({ entries }: { entries: [string, string][] }) {
 
 export function DashboardPage() {
   const { t, i18n } = useTranslation();
-  const { data: categories = [] } = useCategories("subscription");
+  const { data: dictionary = [] } = useDictionary();
+  const categories = dictionary.filter((item) => item.kind === "subscription_category");
   const iconById = new Map(categories.map((category) => [category.id, category.icon]));
-  const { data: equipmentCategories = [] } = useCategories("equipment");
+  const equipmentCategories = dictionary.filter((item) => item.kind === "equipment_category");
   const equipmentCategoryById = new Map(
     equipmentCategories.map((category) => [category.id, category]),
   );

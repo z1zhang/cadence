@@ -1,6 +1,6 @@
 //go:build integration
 
-package category_test
+package dictionary_test
 
 import (
 	"testing"

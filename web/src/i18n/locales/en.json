@@ -40,7 +40,7 @@
     "signOut": "Sign out",
     "overview": "Overview",
     "payments": "Bills",
-    "categories": "Categories",
+    "categories": "Categories & options",
     "settings": "Settings",
     "automation": "Scheduled jobs",
     "equipment": "Equipment"
@@ -175,19 +175,24 @@
     "clearFilter": "Clear subscription filter"
   },
   "categories": {
-    "title": "Categories",
-    "empty": "No categories yet",
+    "title": "Categories & options",
+    "empty": "Nothing configured yet",
     "name": "Name",
-    "namePlaceholder": "New category name",
+    "namePlaceholder": "New name",
     "subscriptions": "Subscriptions",
     "icon": "Icon",
     "actions": "Actions",
-    "add": "Add category",
+    "add": "Add",
     "new": "New",
     "edit": "Edit",
-    "newTitle": "New category",
-    "editTitle": "Edit category",
+    "newTitle": "New {{kind}}",
+    "editTitle": "Edit {{kind}}",
     "deleteHint": "Subscriptions using it become uncategorised; its sub-categories move to the top level",
+    "deleteHintEquipment": "Equipment using it becomes uncategorised; its sub-categories move to the top level",
+    "deleteHintBrand": "Equipment using this brand will lose its brand",
+    "deleteHintPurchaseChannel": "Equipment using this purchase channel will lose it",
+    "deleteHintEquipmentBundle": "Equipment in this bundle will leave the group",
+    "deleteHintTag": "This tag will be removed from every subscription and equipment item",
     "parent": "Parent category",
     "noParent": "Top level",
     "hasChildrenHint": "This category has sub-categories; move them out before nesting it",
@@ -196,10 +201,31 @@
     "viewSubscriptions": "View subscriptions in \"{{name}}\"",
     "scope": {
       "subscription": "Subscription",
-      "equipment": "Equipment"
+      "equipment": "Equipment",
+      "brand": "Brands",
+      "purchase_channel": "Purchase channels",
+      "equipment_bundle": "Bundles",
+      "tag": "Tags"
     },
-    "items": "Items",
+    "kind": {
+      "subscription_category": "Subscription category",
+      "equipment_category": "Equipment category",
+      "brand": "Brand",
+      "purchase_channel": "Purchase channel",
+      "equipment_bundle": "Bundle",
+      "tag": "Tag"
+    },
+    "items": "Equipment",
+    "usage": "Uses",
     "viewEquipment": "View equipment in \"{{name}}\""
+  },
+  "tags": {
+    "label": "Tags",
+    "placeholder": "Select tags",
+    "empty": "No tags yet",
+    "addPlaceholder": "Enter a new tag",
+    "add": "Add tag",
+    "remove": "Remove tag {{name}}"
   },
   "subscriptionDetail": {
     "billing": "Info",
@@ -605,6 +631,9 @@
     "name": "Name",
     "namePlaceholder": "iPhone 15 Pro",
     "brand": "Brand",
+    "noBrand": "Not set",
+    "brandCustom": "Custom",
+    "brandPlaceholder": "Enter brand",
     "model": "Model",
     "serial": "Serial number",
     "purchaseDate": "Purchased on",

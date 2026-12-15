@@ -6,7 +6,7 @@ import { z } from "zod";
 import { useTranslation } from "react-i18next";
 
 import type { Subscription } from "@/lib/api-client";
-import { useCategories, categoryTree } from "@/hooks/use-categories";
+import { dictionaryTree, useDictionary } from "@/hooks/use-dictionary";
 import { useWorkspace } from "@/lib/currency";
 import { CurrencySelect } from "@/components/data-display/CurrencySelect";
 import { CategoryIcon } from "@/components/data-display/CategoryIcon";
@@ -24,6 +24,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { LogoPicker } from "@/components/data-display/LogoPicker";
+import { TagPicker } from "@/components/data-display/TagPicker";
 
 // Radix Select forbids an empty-string item value, so "no category"
 // travels through the form as this sentinel and maps to "" on submit.
@@ -52,6 +53,7 @@ function buildSchema(
     trial_end: z.string().optional(),
     auto_renew: z.boolean(),
     notes: z.string().optional(),
+    tags: z.array(z.string()).optional(),
     website_url: z
       .string()
       .optional()
@@ -98,8 +100,11 @@ export function SubscriptionForm({
 }) {
   const { t } = useTranslation();
   const { data: ws } = useWorkspace();
-  const { data: categories = [] } = useCategories("subscription");
-  const tree = useMemo(() => categoryTree(categories), [categories]);
+  const { data: dictionary = [] } = useDictionary();
+  const tree = useMemo(
+    () => dictionaryTree(dictionary.filter((item) => item.kind === "subscription_category")),
+    [dictionary],
+  );
 
   const periodStart = initial?.current_period_start.slice(0, 10);
   const formSchema = useMemo(() => buildSchema(t, periodStart), [t, periodStart]);
@@ -129,6 +134,7 @@ export function SubscriptionForm({
           trial_end: initial.trial_end?.slice(0, 10),
           auto_renew: initial.auto_renew,
           notes: initial.notes || undefined,
+          tags: initial.tags ?? [],
           website_url: initial.website_url || undefined,
           management_url: initial.management_url || undefined,
         }
@@ -140,6 +146,7 @@ export function SubscriptionForm({
           category_id: "",
           record_payment: true,
           start_date: format(new Date(), "yyyy-MM-dd"),
+          tags: [],
         },
   });
 
@@ -413,6 +420,19 @@ export function SubscriptionForm({
           {...register("notes")}
         />
       </div>
+
+      <Controller
+        control={control}
+        name="tags"
+        render={({ field }) => (
+          <TagPicker
+            id="sub-tags"
+            label={t("tags.label")}
+            value={field.value ?? []}
+            onChange={field.onChange}
+          />
+        )}
+      />
 
       {/* Create only: book the first payment alongside the subscription. */}
       {!initial ? (

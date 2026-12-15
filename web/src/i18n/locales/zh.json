@@ -40,7 +40,7 @@
     "signOut": "退出登录",
     "overview": "总览",
     "payments": "账单",
-    "categories": "分类",
+    "categories": "分类与选项",
     "settings": "设置",
     "automation": "定时任务",
     "equipment": "装备"
@@ -175,19 +175,24 @@
     "clearFilter": "清除订阅筛选"
   },
   "categories": {
-    "title": "分类管理",
-    "empty": "还没有分类",
+    "title": "分类与选项",
+    "empty": "还没有配置项",
     "name": "名称",
-    "namePlaceholder": "新分类名称",
+    "namePlaceholder": "新名称",
     "subscriptions": "订阅数",
     "icon": "图标标识",
     "actions": "操作",
-    "add": "添加分类",
+    "add": "添加",
     "new": "新建",
     "edit": "编辑",
-    "newTitle": "新建分类",
-    "editTitle": "编辑分类",
+    "newTitle": "新建{{kind}}",
+    "editTitle": "编辑{{kind}}",
     "deleteHint": "删除后，使用该分类的订阅会变成未分类；它的子分类会自动变成顶级分类",
+    "deleteHintEquipment": "删除后，使用该分类的装备会变成未分类；它的子分类会自动变成顶级分类",
+    "deleteHintBrand": "删除后，使用该品牌的装备会清空品牌信息",
+    "deleteHintPurchaseChannel": "删除后，使用该购买渠道的装备会清空购买渠道",
+    "deleteHintEquipmentBundle": "删除后，套装组内的装备会解除套装关系",
+    "deleteHintTag": "删除后，该标签会从所有订阅和装备上移除",
     "parent": "上级分类",
     "noParent": "顶级分类",
     "hasChildrenHint": "该分类下有子分类，先把子分类移走，才能挂到别的分类下",
@@ -196,10 +201,31 @@
     "viewSubscriptions": "查看\"{{name}}\"下的订阅",
     "scope": {
       "subscription": "订阅分类",
-      "equipment": "装备分类"
+      "equipment": "装备分类",
+      "brand": "品牌",
+      "purchase_channel": "购买渠道",
+      "equipment_bundle": "套装组",
+      "tag": "标签"
+    },
+    "kind": {
+      "subscription_category": "订阅分类",
+      "equipment_category": "装备分类",
+      "brand": "品牌",
+      "purchase_channel": "购买渠道",
+      "equipment_bundle": "套装组",
+      "tag": "标签"
     },
     "items": "装备数",
+    "usage": "使用数",
     "viewEquipment": "查看\"{{name}}\"下的装备"
+  },
+  "tags": {
+    "label": "标签",
+    "placeholder": "选择标签",
+    "empty": "还没有标签",
+    "addPlaceholder": "输入新标签",
+    "add": "添加标签",
+    "remove": "移除标签 {{name}}"
   },
   "subscriptionDetail": {
     "billing": "信息",
@@ -601,6 +627,9 @@
     "name": "名称",
     "namePlaceholder": "iPhone 15 Pro",
     "brand": "品牌",
+    "noBrand": "未指定",
+    "brandCustom": "自定义",
+    "brandPlaceholder": "输入品牌",
     "model": "型号",
     "serial": "序列号",
     "purchaseDate": "购入日期",

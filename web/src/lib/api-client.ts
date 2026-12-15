@@ -46,6 +46,9 @@ export type Subscription =
 export type Category =
   NonNullable<paths["/categories"]["get"]["responses"][200]["content"]["application/json"]["categories"]>[number];
 
+export type DictionaryItem =
+  NonNullable<paths["/dictionary"]["get"]["responses"][200]["content"]["application/json"]["items"]>[number];
+
 export type Equipment =
   NonNullable<paths["/equipment"]["get"]["responses"][200]["content"]["application/json"]["equipment"]>[number];
 

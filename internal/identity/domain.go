@@ -83,6 +83,10 @@ var defaultEquipmentCategories = []DefaultEquipmentCategory{
 	{Name: "Other", Icon: "package"},
 }
 
+// DefaultPurchaseChannels seeds the dictionary's purchase-channel list for
+// every new workspace. Users can rename, remove or add entries afterwards.
+var DefaultPurchaseChannels = []string{"京东", "淘宝", "拼多多", "抖音", "闲鱼", "官网"}
+
 // DefaultReminderOffsets seeds every new workspace (plan §4.8: lead
 // days before a renewal).
 var DefaultReminderOffsets = []int{30, 7, 1, 0}

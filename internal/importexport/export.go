@@ -10,7 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 
-	"cadence/internal/category"
+	"cadence/internal/dictionary"
 	"cadence/internal/payment"
 	"cadence/internal/platform/httpserver"
 	"cadence/internal/subscription"
@@ -61,10 +61,12 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var categories []category.Category
+	var categories []dictionary.Item
 	if err := h.db.WithContext(ctx).
-		Where("workspace_id = ?", wsID).
-		Order("sort_order, name").
+		Where("workspace_id = ? AND kind IN ?", wsID, []string{
+			dictionary.KindSubscriptionCategory, dictionary.KindEquipmentCategory,
+		}).
+		Order("kind, sort_order, name").
 		Find(&categories).Error; err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
@@ -77,6 +79,25 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		Find(&subs).Error; err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
+	}
+
+	var subTags []struct {
+		SubscriptionID string `gorm:"column:subscription_id"`
+		Name           string `gorm:"column:name"`
+	}
+	if err := h.db.WithContext(ctx).Raw(`
+		SELECT st.subscription_id::text AS subscription_id, di.name
+		FROM cadence_subscription_tag st
+		JOIN cadence_dictionary_item di
+		  ON di.id = st.tag_id AND di.workspace_id = st.workspace_id AND di.kind = 'tag'
+		WHERE st.workspace_id = ?
+		ORDER BY di.sort_order, di.name`, wsID).Scan(&subTags).Error; err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	tagsBySub := map[string][]string{}
+	for _, row := range subTags {
+		tagsBySub[row.SubscriptionID] = append(tagsBySub[row.SubscriptionID], row.Name)
 	}
 
 	var payments []payment.Payment
@@ -101,7 +122,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 	for i := range categories {
 		c := categories[i]
 		row := map[string]any{
-			"id": c.ID.String(), "name": c.Name, "scope": c.Scope, "icon": c.Icon,
+			"id": c.ID.String(), "name": c.Name, "scope": categoryScope(c.Kind), "icon": c.Icon,
 			"color": c.Color, "sort_order": c.SortOrder, "is_system": c.IsSystem,
 		}
 		if c.ParentID != nil {
@@ -137,6 +158,9 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.CategoryID != nil {
 			row["category_id"] = s.CategoryID.String()
+		}
+		if tags := tagsBySub[s.ID.String()]; len(tags) > 0 {
+			row["tags"] = tags
 		}
 		if s.CurrentPeriodEnd != nil {
 			row["current_period_end"] = s.CurrentPeriodEnd.UTC().Format(time.RFC3339)
@@ -178,4 +202,11 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="cadence-export.json"`)
 	httpserver.WriteJSON(w, http.StatusOK, data)
+}
+
+func categoryScope(kind string) string {
+	if kind == dictionary.KindEquipmentCategory {
+		return "equipment"
+	}
+	return "subscription"
 }

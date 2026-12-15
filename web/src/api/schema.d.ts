@@ -1526,6 +1526,183 @@ export interface paths {
         };
         trace?: never;
     };
+    "/dictionary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List workspace dictionary items */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Restrict to one kind; omit for all kinds */
+                    kind?: "subscription_category" | "equipment_category" | "brand" | "purchase_channel" | "equipment_bundle" | "tag";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items?: components["schemas"]["DictionaryItem"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a dictionary item */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        kind: "subscription_category" | "equipment_category" | "brand" | "purchase_channel" | "equipment_bundle" | "tag";
+                        name: string;
+                        icon?: string;
+                        color?: string;
+                        sort_order?: number;
+                        /**
+                         * Format: uuid
+                         * @description Optional top-level parent; only valid for category kinds.
+                         */
+                        parent_id?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            item?: components["schemas"]["DictionaryItem"];
+                        };
+                    };
+                };
+                /** @description Name exists for this kind */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dictionary/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a dictionary item */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Patch a dictionary item */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        icon?: string;
+                        color?: string;
+                        sort_order?: number;
+                        /** @description Move under a top-level item of the same category kind; empty string or null clears it. */
+                        parent_id?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            item?: components["schemas"]["DictionaryItem"];
+                        };
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/categories": {
         parameters: {
             query?: never;
@@ -3131,6 +3308,8 @@ export interface paths {
                         notes?: string;
                         status?: string;
                         resale_amount?: string;
+                        /** @description Tag names; unknown names create tag dictionary entries */
+                        tags?: string[];
                     };
                 };
             };
@@ -3276,6 +3455,8 @@ export interface paths {
                         status?: string;
                         retired_at?: string;
                         resale_amount?: string;
+                        /** @description Tag names; unknown names create tag dictionary entries */
+                        tags?: string[];
                     };
                 };
             };
@@ -3311,44 +3492,6 @@ export interface paths {
                 };
             };
         };
-        trace?: never;
-    };
-    "/equipment-bundles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List named equipment bundles that have members */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            bundles?: components["schemas"]["EquipmentBundle"][];
-                        };
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
 }
@@ -3549,6 +3692,30 @@ export interface components {
             /** @description Live subscriptions (subscription scope) or equipment (equipment scope) */
             item_count: number;
         };
+        DictionaryItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspace_id: string;
+            /** @enum {string} */
+            kind: "subscription_category" | "equipment_category" | "brand" | "purchase_channel" | "equipment_bundle" | "tag";
+            /**
+             * Format: uuid
+             * @description Only category kinds may be nested (two levels max).
+             */
+            parent_id: string | null;
+            name: string;
+            icon: string;
+            color: string;
+            sort_order: number;
+            is_system: boolean;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+            /** @description Usage count for this kind (subscriptions, equipment, or tag links) */
+            item_count: number;
+        };
         /**
          * @description One owned item. The cost fields (days_held, net_cost, daily_cost,
          *     monthly_cost, residual_value) are derived on read, never stored.
@@ -3587,6 +3754,8 @@ export interface components {
             status: "in_use" | "idle" | "retired" | "sold" | "lost";
             retired_at?: string | null;
             resale_amount?: string | null;
+            /** @description Tag names from the shared tag dictionary */
+            tags: string[];
             created_at: string;
             updated_at: string;
             days_held: number;
@@ -3596,11 +3765,6 @@ export interface components {
             monthly_cost: string;
             /** @description Estimated remaining value from the expected lifespan */
             residual_value?: string | null;
-        };
-        EquipmentBundle: {
-            /** Format: uuid */
-            id: string;
-            name: string;
         };
         EquipmentSummary: {
             total: number;
@@ -3659,6 +3823,8 @@ export interface components {
             /** @enum {string} */
             status: "trial" | "active" | "paused" | "cancelled" | "expired";
             notes?: string;
+            /** @description Tag names from the shared tag dictionary */
+            tags: string[];
             /** Format: date-time */
             created_at?: string;
             /** Format: date-time */
@@ -3686,6 +3852,8 @@ export interface components {
             trial_end?: string | null;
             auto_renew?: boolean;
             notes?: string;
+            /** @description Tag names; unknown names create tag dictionary entries */
+            tags?: string[];
             /** @description Manual adjustment — resets the cycle anchor (v1.1). */
             next_billing_date?: string;
         };

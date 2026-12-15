@@ -18,9 +18,9 @@ import (
 
 	"cadence/internal/analytics"
 	"cadence/internal/asset"
-	"cadence/internal/category"
 	"cadence/internal/currency"
 	"cadence/internal/datasource"
+	"cadence/internal/dictionary"
 	"cadence/internal/equipment"
 	"cadence/internal/exchange"
 	"cadence/internal/identity"
@@ -128,8 +128,8 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	wsRepo := workspace.NewRepository(db)
 	wsMiddleware := workspace.NewMiddleware(wsRepo, log)
 	wsHandler := workspace.NewHandler(workspace.NewService(wsRepo), log)
-	categorySvc := category.NewService(db)
-	categoryHandler := category.NewHandler(categorySvc, log)
+	dictionarySvc := dictionary.NewService(db)
+	dictionaryHandler := dictionary.NewHandler(dictionarySvc, log)
 	currencySvc := currency.NewService(db)
 	currencyHandler := currency.NewHandler(currencySvc, log)
 
@@ -146,7 +146,7 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	exchangeSvc := exchange.NewService(dataSourceSvc, currencySvc, wsRepo, log, cfg.ExchangeSyncAt)
 	dataSourceHandler := datasource.NewHandler(dataSourceSvc, exchangeSvc, log)
 	subscriptionSvc := subscription.NewService(subscription.NewRepository(db))
-	subscriptionHandler := subscription.NewHandler(subscriptionSvc, log)
+	subscriptionHandler := subscription.NewHandler(subscriptionSvc, dictionarySvc, log)
 	// payment reads subscriptions, the workspace and exchange rates
 	// through injected readers — the same instances, never duplicates.
 	paymentHandler := payment.NewHandler(payment.NewService(db, subscriptionSvc, wsRepo, currencySvc), log)
@@ -154,7 +154,7 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	// equipment prices snapshot the purchase-date rate, so it reads the
 	// same workspace + currency instances the payment domain uses.
 	equipmentHandler := equipment.NewHandler(
-		equipment.NewService(equipment.NewRepository(db), wsRepo, currencySvc, categorySvc), log)
+		equipment.NewService(equipment.NewRepository(db), wsRepo, currencySvc, dictionarySvc), dictionarySvc, log)
 	importExportHandler := importexport.NewHandler(db, log)
 	notificationHandler := notification.NewHandler(notification.NewService(db), log)
 	assetHandler := asset.NewHandler(asset.NewService(db), log)
@@ -172,7 +172,7 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 			r.Use(auth.RequireLogin)
 			r.Use(wsMiddleware.RequireWorkspace)
 			wsHandler.Routes(r)
-			categoryHandler.Routes(r)
+			dictionaryHandler.Routes(r)
 			assetHandler.Routes(r)
 			currencyHandler.Routes(r)
 			dataSourceHandler.Routes(r)

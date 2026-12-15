@@ -86,7 +86,7 @@ func (r *GORMRepository) CreateRegistration(ctx context.Context, user User) (Use
 				Icon:        c.Icon,
 				SortOrder:   i,
 				IsSystem:    true,
-				Scope:       "subscription",
+				Kind:        "subscription_category",
 			}
 			if err := tx.Create(&cat).Error; err != nil {
 				return fmt.Errorf("seed category %q: %w", c.Name, err)
@@ -100,10 +100,23 @@ func (r *GORMRepository) CreateRegistration(ctx context.Context, user User) (Use
 				Icon:        c.Icon,
 				SortOrder:   i,
 				IsSystem:    true,
-				Scope:       "equipment",
+				Kind:        "equipment_category",
 			}
 			if err := tx.Create(&cat).Error; err != nil {
 				return fmt.Errorf("seed equipment category %q: %w", c.Name, err)
+			}
+		}
+		for i, name := range DefaultPurchaseChannels {
+			item := seedCategory{
+				ID:          uuid.New(),
+				WorkspaceID: workspaceID,
+				Kind:        "purchase_channel",
+				Name:        name,
+				SortOrder:   i,
+				IsSystem:    true,
+			}
+			if err := tx.Create(&item).Error; err != nil {
+				return fmt.Errorf("seed purchase channel %q: %w", name, err)
 			}
 		}
 
@@ -251,10 +264,10 @@ type seedCategory struct {
 	Icon        string    `gorm:"column:icon"`
 	SortOrder   int       `gorm:"column:sort_order"`
 	IsSystem    bool      `gorm:"column:is_system"`
-	Scope       string    `gorm:"column:scope"`
+	Kind        string    `gorm:"column:kind"`
 }
 
-func (seedCategory) TableName() string { return "cadence_category" }
+func (seedCategory) TableName() string { return "cadence_dictionary_item" }
 
 type seedReminderRule struct {
 	ID          uuid.UUID `gorm:"column:id;type:uuid;primaryKey"`

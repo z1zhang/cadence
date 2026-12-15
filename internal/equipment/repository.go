@@ -2,12 +2,10 @@ package equipment
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"cadence/internal/platform/webutil"
 )
@@ -61,10 +59,6 @@ type Repository interface {
 	List(ctx context.Context, workspaceID uuid.UUID, f Filter) ([]Equipment, error)
 	// Get returns one item or a mapped not-found error.
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (Equipment, error)
-	// ListBundles returns the bundles that currently have at least one item.
-	ListBundles(ctx context.Context, workspaceID uuid.UUID) ([]EquipmentBundle, error)
-	// ResolveBundle finds a bundle by name or creates it.
-	ResolveBundle(ctx context.Context, workspaceID uuid.UUID, name string) (EquipmentBundle, error)
 	// Create inserts one row.
 	Create(ctx context.Context, e Equipment) (Equipment, error)
 	// Update writes the editable columns of one row.
@@ -114,14 +108,16 @@ func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, f Filt
 				// Any selected umbrella category includes its children
 				// (e.g. 数码 -> 手机 / 平板), one level deep.
 				q = q.Where(
-					"category_id IN ? OR category_id IN (SELECT id FROM cadence_category WHERE workspace_id = ? AND parent_id IN ?)",
+					"category_id IN ? OR category_id IN (SELECT id FROM cadence_dictionary_item WHERE workspace_id = ? AND kind = 'equipment_category' AND parent_id IN ?)",
 					ids, workspaceID, ids)
 			}
 		}
 	}
 	if f.Q != "" {
 		like := "%" + f.Q + "%"
-		q = q.Where("name ILIKE ? OR brand ILIKE ? OR model ILIKE ?", like, like, like)
+		q = q.Where(
+			"name ILIKE ? OR model ILIKE ? OR brand_id IN (SELECT id FROM cadence_dictionary_item WHERE workspace_id = ? AND kind = 'brand' AND name ILIKE ?)",
+			like, like, workspaceID, like)
 	}
 	if f.BundleID != "" {
 		id, err := uuid.Parse(f.BundleID)
@@ -134,7 +130,12 @@ func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, f Filt
 	q = q.Order("purchase_date DESC, created_at DESC")
 
 	var out []Equipment
-	if err := q.Preload("Category").Preload("Bundle").Find(&out).Error; err != nil {
+	if err := q.
+		Preload("Category").
+		Preload("Brand").
+		Preload("PurchaseChannel").
+		Preload("Bundle").
+		Find(&out).Error; err != nil {
 		return nil, webutil.MapDBError(err)
 	}
 	return out, nil
@@ -145,6 +146,8 @@ func (r *GORMRepository) Get(ctx context.Context, workspaceID, id uuid.UUID) (Eq
 	var e Equipment
 	err := r.db.WithContext(ctx).
 		Preload("Category").
+		Preload("Brand").
+		Preload("PurchaseChannel").
 		Preload("Bundle").
 		Where("id = ? AND workspace_id = ?", id, workspaceID).
 		First(&e).Error
@@ -152,54 +155,6 @@ func (r *GORMRepository) Get(ctx context.Context, workspaceID, id uuid.UUID) (Eq
 		return Equipment{}, webutil.MapDBError(err)
 	}
 	return e, nil
-}
-
-// ListBundles implements Repository.
-func (r *GORMRepository) ListBundles(ctx context.Context, workspaceID uuid.UUID) ([]EquipmentBundle, error) {
-	var out []EquipmentBundle
-	err := r.db.WithContext(ctx).
-		Where("workspace_id = ?", workspaceID).
-		Where(
-			"id IN (SELECT bundle_id FROM cadence_equipment WHERE workspace_id = ? AND bundle_id IS NOT NULL)",
-			workspaceID,
-		).
-		Order("name ASC").
-		Find(&out).Error
-	if err != nil {
-		return nil, webutil.MapDBError(err)
-	}
-	return out, nil
-}
-
-// ResolveBundle implements Repository.
-func (r *GORMRepository) ResolveBundle(ctx context.Context, workspaceID uuid.UUID, name string) (EquipmentBundle, error) {
-	var bundle EquipmentBundle
-	err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND name = ?", workspaceID, name).
-		First(&bundle).Error
-	if err == nil {
-		return bundle, nil
-	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return EquipmentBundle{}, webutil.MapDBError(err)
-	}
-
-	candidate := EquipmentBundle{ID: uuid.New(), WorkspaceID: workspaceID, Name: name}
-	if err := r.db.WithContext(ctx).
-		Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "name"}},
-			DoNothing: true,
-		}).
-		Create(&candidate).Error; err != nil {
-		return EquipmentBundle{}, webutil.MapDBError(err)
-	}
-	// The conflict branch inserted nothing; read whichever row won.
-	if err := r.db.WithContext(ctx).
-		Where("workspace_id = ? AND name = ?", workspaceID, name).
-		First(&bundle).Error; err != nil {
-		return EquipmentBundle{}, webutil.MapDBError(err)
-	}
-	return bundle, nil
 }
 
 // Create implements Repository.
@@ -218,8 +173,9 @@ func (r *GORMRepository) Update(ctx context.Context, e Equipment) (Equipment, er
 		Updates(map[string]any{
 			"name":                     e.Name,
 			"category_id":              e.CategoryID,
+			"brand_id":                 e.BrandID,
+			"purchase_channel_id":      e.PurchaseChannelID,
 			"bundle_id":                e.BundleID,
-			"brand":                    e.Brand,
 			"model":                    e.Model,
 			"image_url":                e.ImageURL,
 			"serial_number":            e.SerialNumber,
@@ -231,7 +187,6 @@ func (r *GORMRepository) Update(ctx context.Context, e Equipment) (Equipment, er
 			"exchange_rate":            e.ExchangeRate,
 			"expected_lifespan_months": e.ExpectedLifespanMonths,
 			"warranty_end":             e.WarrantyEnd,
-			"vendor":                   e.Vendor,
 			"notes":                    e.Notes,
 			"status":                   e.Status,
 			"retired_at":               e.RetiredAt,

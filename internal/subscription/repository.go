@@ -129,7 +129,7 @@ func (r *GORMRepository) scoped(ctx context.Context, workspaceID uuid.UUID, q Li
 				// Any selected umbrella category also matches its children
 				// (e.g. 基础设施 → 域名 / ECS / OSS). One level only.
 				tx = tx.Where(
-					"category_id IN ? OR category_id IN (SELECT id FROM cadence_category WHERE workspace_id = ? AND parent_id IN ?)",
+					"category_id IN ? OR category_id IN (SELECT id FROM cadence_dictionary_item WHERE workspace_id = ? AND kind = 'subscription_category' AND parent_id IN ?)",
 					ids, workspaceID, ids)
 			}
 		}

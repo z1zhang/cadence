@@ -1,6 +1,7 @@
 package equipment
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
@@ -18,13 +19,20 @@ import (
 
 // Handler exposes the equipment endpoints.
 type Handler struct {
-	svc *Service
-	log *slog.Logger
+	svc  *Service
+	tags TagReader
+	log  *slog.Logger
+}
+
+// TagReader is the slice of the dictionary domain equipment uses for tags.
+type TagReader interface {
+	EquipmentTags(ctx context.Context, workspaceID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]string, error)
+	SetEquipmentTags(ctx context.Context, workspaceID, equipmentID uuid.UUID, names []string) error
 }
 
 // NewHandler builds the handler.
-func NewHandler(svc *Service, log *slog.Logger) *Handler {
-	return &Handler{svc: svc, log: log}
+func NewHandler(svc *Service, tags TagReader, log *slog.Logger) *Handler {
+	return &Handler{svc: svc, tags: tags, log: log}
 }
 
 // Routes mounts the equipment endpoints (auth + workspace scope applied by
@@ -32,7 +40,6 @@ func NewHandler(svc *Service, log *slog.Logger) *Handler {
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/equipment", h.list)
 	r.Post("/equipment", h.create)
-	r.Get("/equipment-bundles", h.listBundles)
 	r.Get("/equipment/{id}", h.get)
 	r.Patch("/equipment/{id}", h.update)
 	r.Delete("/equipment/{id}", h.delete)
@@ -50,31 +57,32 @@ func (h *Handler) scope(r *http.Request) (uuid.UUID, error) {
 
 // EquipmentDTO is one item plus its derived cost view.
 type EquipmentDTO struct {
-	ID                     string  `json:"id"`
-	WorkspaceID            string  `json:"workspace_id"`
-	Name                   string  `json:"name"`
-	CategoryID             *string `json:"category_id"`
-	CategoryName           string  `json:"category_name"`
-	BundleID               *string `json:"bundle_id"`
-	BundleName             string  `json:"bundle_name"`
-	Brand                  string  `json:"brand"`
-	Model                  string  `json:"model"`
-	ImageURL               *string `json:"image_url"`
-	SerialNumber           string  `json:"serial_number"`
-	PurchaseDate           string  `json:"purchase_date"`
-	PurchasePrice          string  `json:"purchase_price"`
-	Currency               string  `json:"currency"`
-	BaseAmount             *string `json:"base_amount"`
-	BaseCurrency           *string `json:"base_currency"`
-	ExpectedLifespanMonths *int    `json:"expected_lifespan_months"`
-	WarrantyEnd            *string `json:"warranty_end"`
-	Vendor                 string  `json:"vendor"`
-	Notes                  string  `json:"notes"`
-	Status                 string  `json:"status"`
-	RetiredAt              *string `json:"retired_at"`
-	ResaleAmount           *string `json:"resale_amount"`
-	CreatedAt              string  `json:"created_at"`
-	UpdatedAt              string  `json:"updated_at"`
+	ID                     string   `json:"id"`
+	WorkspaceID            string   `json:"workspace_id"`
+	Name                   string   `json:"name"`
+	CategoryID             *string  `json:"category_id"`
+	CategoryName           string   `json:"category_name"`
+	BundleID               *string  `json:"bundle_id"`
+	BundleName             string   `json:"bundle_name"`
+	Brand                  string   `json:"brand"`
+	Model                  string   `json:"model"`
+	ImageURL               *string  `json:"image_url"`
+	SerialNumber           string   `json:"serial_number"`
+	PurchaseDate           string   `json:"purchase_date"`
+	PurchasePrice          string   `json:"purchase_price"`
+	Currency               string   `json:"currency"`
+	BaseAmount             *string  `json:"base_amount"`
+	BaseCurrency           *string  `json:"base_currency"`
+	ExpectedLifespanMonths *int     `json:"expected_lifespan_months"`
+	WarrantyEnd            *string  `json:"warranty_end"`
+	Vendor                 string   `json:"vendor"`
+	Notes                  string   `json:"notes"`
+	Status                 string   `json:"status"`
+	RetiredAt              *string  `json:"retired_at"`
+	ResaleAmount           *string  `json:"resale_amount"`
+	Tags                   []string `json:"tags"`
+	CreatedAt              string   `json:"created_at"`
+	UpdatedAt              string   `json:"updated_at"`
 
 	// Derived (never stored): the reason this page exists.
 	DaysHeld      int     `json:"days_held"`
@@ -97,7 +105,10 @@ type SummaryDTO struct {
 	Partial      bool   `json:"partial"`
 }
 
-func toDTO(e Equipment) EquipmentDTO {
+func toDTO(e Equipment, tags []string) EquipmentDTO {
+	if tags == nil {
+		tags = []string{}
+	}
 	cost := Compute(e, time.Now().UTC())
 	dto := EquipmentDTO{
 		ID:                     e.ID.String(),
@@ -105,7 +116,6 @@ func toDTO(e Equipment) EquipmentDTO {
 		Name:                   e.Name,
 		CategoryID:             uuidPtrString(e.CategoryID),
 		BundleID:               uuidPtrString(e.BundleID),
-		Brand:                  e.Brand,
 		Model:                  e.Model,
 		ImageURL:               e.ImageURL,
 		SerialNumber:           e.SerialNumber,
@@ -113,7 +123,6 @@ func toDTO(e Equipment) EquipmentDTO {
 		PurchasePrice:          moneyString(e.PurchasePrice, e.Currency),
 		Currency:               e.Currency,
 		ExpectedLifespanMonths: e.ExpectedLifespanMonths,
-		Vendor:                 e.Vendor,
 		Notes:                  e.Notes,
 		Status:                 e.Status,
 		CreatedAt:              e.CreatedAt.UTC().Format(time.RFC3339),
@@ -122,9 +131,16 @@ func toDTO(e Equipment) EquipmentDTO {
 		NetCost:                moneyString(cost.NetCost, e.Currency),
 		DailyCost:              moneyString(cost.DailyCost, e.Currency),
 		MonthlyCost:            moneyString(cost.MonthlyCost, e.Currency),
+		Tags:                   tags,
 	}
 	if e.Category != nil {
 		dto.CategoryName = e.Category.Name
+	}
+	if e.Brand != nil {
+		dto.Brand = e.Brand.Name
+	}
+	if e.PurchaseChannel != nil {
+		dto.Vendor = e.PurchaseChannel.Name
 	}
 	if e.Bundle != nil {
 		dto.BundleName = e.Bundle.Name
@@ -178,9 +194,21 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
+	tagMap := map[uuid.UUID][]string{}
+	if h.tags != nil {
+		ids := make([]uuid.UUID, 0, len(items))
+		for i := range items {
+			ids = append(ids, items[i].ID)
+		}
+		tagMap, err = h.tags.EquipmentTags(r.Context(), wsID, ids)
+		if err != nil {
+			httpserver.RespondError(w, r, h.log, err)
+			return
+		}
+	}
 	out := make([]EquipmentDTO, 0, len(items))
 	for i := range items {
-		out = append(out, toDTO(items[i]))
+		out = append(out, toDTO(items[i], tagMap[items[i].ID]))
 	}
 	httpserver.WriteJSON(w, http.StatusOK, map[string]any{
 		"equipment": out,
@@ -202,30 +230,6 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// EquipmentBundleDTO is one named bundle group.
-type EquipmentBundleDTO struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-func (h *Handler) listBundles(w http.ResponseWriter, r *http.Request) {
-	wsID, err := h.scope(r)
-	if err != nil {
-		httpserver.RespondError(w, r, h.log, err)
-		return
-	}
-	bundles, err := h.svc.ListBundles(r.Context(), wsID)
-	if err != nil {
-		httpserver.RespondError(w, r, h.log, err)
-		return
-	}
-	out := make([]EquipmentBundleDTO, 0, len(bundles))
-	for i := range bundles {
-		out = append(out, EquipmentBundleDTO{ID: bundles[i].ID.String(), Name: bundles[i].Name})
-	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"bundles": out})
-}
-
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	wsID, err := h.scope(r)
 	if err != nil {
@@ -242,7 +246,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusCreated, map[string]any{"equipment": toDTO(e)})
+	tags, err := h.saveAndLoadTags(r.Context(), wsID, e.ID, in.Tags)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusCreated, map[string]any{"equipment": toDTO(e, tags)})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -261,7 +270,12 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"equipment": toDTO(e)})
+	tags, err := h.loadTags(r.Context(), wsID, e.ID)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"equipment": toDTO(e, tags)})
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -285,7 +299,32 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"equipment": toDTO(e)})
+	tags, err := h.saveAndLoadTags(r.Context(), wsID, e.ID, in.Tags)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"equipment": toDTO(e, tags)})
+}
+
+func (h *Handler) loadTags(ctx context.Context, workspaceID, id uuid.UUID) ([]string, error) {
+	if h.tags == nil {
+		return nil, nil
+	}
+	tags, err := h.tags.EquipmentTags(ctx, workspaceID, []uuid.UUID{id})
+	if err != nil {
+		return nil, err
+	}
+	return tags[id], nil
+}
+
+func (h *Handler) saveAndLoadTags(ctx context.Context, workspaceID, id uuid.UUID, tags *[]string) ([]string, error) {
+	if tags != nil && h.tags != nil {
+		if err := h.tags.SetEquipmentTags(ctx, workspaceID, id, *tags); err != nil {
+			return nil, err
+		}
+	}
+	return h.loadTags(ctx, workspaceID, id)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {

@@ -8,8 +8,12 @@ import { Link } from "react-router";
 import { toast } from "sonner";
 import { PencilIcon, PlusIcon, TagsIcon, Trash2Icon } from "lucide-react";
 
-import { api, errorText, type Category } from "@/lib/api-client";
-import { useCategories, categoryTree, type CategoryScope } from "@/hooks/use-categories";
+import { api, errorText, type DictionaryItem } from "@/lib/api-client";
+import {
+  dictionaryTree,
+  useDictionary,
+  type DictionaryKind,
+} from "@/hooks/use-dictionary";
 import { CategoryIcon, CATEGORY_ICONS } from "@/components/data-display/CategoryIcon";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -48,31 +52,61 @@ import {
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
+const KINDS: DictionaryKind[] = [
+  "subscription_category",
+  "equipment_category",
+  "brand",
+  "purchase_channel",
+  "equipment_bundle",
+  "tag",
+];
+
+function isCategoryKind(kind: DictionaryKind): boolean {
+  return kind === "subscription_category" || kind === "equipment_category";
+}
+
+function deleteHintKey(kind: DictionaryKind): string {
+  switch (kind) {
+    case "subscription_category":
+      return "categories.deleteHint";
+    case "equipment_category":
+      return "categories.deleteHintEquipment";
+    case "brand":
+      return "categories.deleteHintBrand";
+    case "purchase_channel":
+      return "categories.deleteHintPurchaseChannel";
+    case "equipment_bundle":
+      return "categories.deleteHintEquipmentBundle";
+    case "tag":
+      return "categories.deleteHintTag";
+  }
+}
+
 // ---------- create/edit dialog ----------
 
-function CategoryDialog({
+function DictionaryDialog({
   open,
   editing,
-  categories,
-  scope,
+  items,
+  kind,
   onOpenChange,
   onSaved,
 }: {
   open: boolean;
   /** null = create mode. */
-  editing: Category | null;
-  categories: Category[];
-  /** Which list a NEW category belongs to (existing ones keep theirs). */
-  scope: CategoryScope;
+  editing: DictionaryItem | null;
+  items: DictionaryItem[];
+  kind: DictionaryKind;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  // "" means top level; Radix Select forbids an empty item value, so the
-  // root option travels as this sentinel.
+  const categoryKind = isCategoryKind(kind);
+  const kindLabel = t(`categories.kind.${kind}`);
   const NO_PARENT = "__root__";
   const [parent, setParent] = useState("");
+  const [iconOpen, setIconOpen] = useState(false);
 
   const schema = useMemo(
     () =>
@@ -93,46 +127,48 @@ function CategoryDialog({
   } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
 
   const icon = watch("icon") ?? "";
-  const [iconOpen, setIconOpen] = useState(false);
 
-  // Seed the form each time the dialog opens.
   useEffect(() => {
     if (!open) return;
     reset(editing ? { name: editing.name, icon: editing.icon || undefined } : {});
     setParent(editing?.parent_id ?? "");
+    setIconOpen(false);
   }, [open, editing, reset]);
 
-  // A category that already has children cannot move under another
-  // category: that would create a third level.
-  const hasChildren = !!editing && categories.some((c) => c.parent_id === editing.id);
-  const parentOptions = categories.filter(
-    (c) => !c.parent_id && c.id !== editing?.id,
-  );
+  const hasChildren =
+    categoryKind && !!editing && items.some((item) => item.parent_id === editing.id);
+  const parentOptions = categoryKind
+    ? items.filter((item) => !item.parent_id && item.id !== editing?.id)
+    : [];
 
   const save = useMutation({
     mutationFn: async (values: { name: string; icon?: string }) => {
       const body = {
         name: values.name,
-        ...(values.icon ? { icon: values.icon } : {}),
-        ...(!editing ? { scope } : {}),
-        parent_id: parent,
+        ...(categoryKind && values.icon ? { icon: values.icon } : {}),
+        ...(categoryKind ? { parent_id: parent } : {}),
       };
       if (editing) {
-        const { error } = await api.PATCH("/categories/{id}", {
+        const { error } = await api.PATCH("/dictionary/{id}", {
           params: { path: { id: editing.id } },
           body,
         });
         if (error) throw error;
-        return;
+      } else {
+        const { error } = await api.POST("/dictionary", { body: { ...body, kind } });
+        if (error) throw error;
       }
-      const { error } = await api.POST("/categories", { body });
-      if (error) throw error;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
-      onSaved();
-      toast.success(editing ? t("toast.categorySaved") : t("toast.categoryCreated"));
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
+      void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      void queryClient.invalidateQueries({ queryKey: ["equipment"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      toast.success(
+        editing ? t("toast.categorySaved") : t("toast.categoryCreated"),
+      );
       onOpenChange(false);
+      onSaved();
     },
     onError: (err) => toast.error(errorText(err)),
   });
@@ -142,54 +178,56 @@ function CategoryDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {editing ? t("categories.editTitle") : t("categories.newTitle")}
+            {editing
+              ? t("categories.editTitle", { kind: kindLabel })
+              : t("categories.newTitle", { kind: kindLabel })}
           </DialogTitle>
         </DialogHeader>
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => void handleSubmit((v) => save.mutate(v))(e)}
         >
-          <div className="flex flex-col gap-2">
-            <Label>{t("categories.icon")}</Label>
-            <Popover open={iconOpen} onOpenChange={setIconOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="justify-start gap-2"
-                  aria-label={t("categories.chooseIcon")}
-                >
-                  <CategoryIcon name={icon} className="size-4" />
-                  <span className="text-sm">
-                    {icon || t("categories.chooseIcon")}
-                  </span>
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-72 p-2" align="start">
-                <div className="grid grid-cols-8 gap-1">
-                  {CATEGORY_ICONS.map(({ name, Icon }) => (
-                    <button
-                      key={name}
-                      type="button"
-                      title={name}
-                      aria-label={name}
-                      aria-pressed={name === icon}
-                      className={
-                        "hover:bg-accent flex size-8 items-center justify-center rounded-md " +
-                        (name === icon ? "bg-accent ring-ring ring-1" : "")
-                      }
-                      onClick={() => {
-                        setValue("icon", name, { shouldDirty: true });
-                        setIconOpen(false);
-                      }}
-                    >
-                      <Icon className="size-4" />
-                    </button>
-                  ))}
-                </div>
-              </PopoverContent>
-            </Popover>
-          </div>
+          {categoryKind ? (
+            <div className="flex flex-col gap-2">
+              <Label>{t("categories.icon")}</Label>
+              <Popover open={iconOpen} onOpenChange={setIconOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="justify-start gap-2"
+                    aria-label={t("categories.chooseIcon")}
+                  >
+                    <CategoryIcon name={icon} className="size-4" />
+                    <span className="text-sm">{icon || t("categories.chooseIcon")}</span>
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-72 p-2" align="start">
+                  <div className="grid grid-cols-8 gap-1">
+                    {CATEGORY_ICONS.map(({ name, Icon }) => (
+                      <button
+                        key={name}
+                        type="button"
+                        title={name}
+                        aria-label={name}
+                        aria-pressed={name === icon}
+                        className={
+                          "hover:bg-accent flex size-8 items-center justify-center rounded-md " +
+                          (name === icon ? "bg-accent ring-ring ring-1" : "")
+                        }
+                        onClick={() => {
+                          setValue("icon", name, { shouldDirty: true });
+                          setIconOpen(false);
+                        }}
+                      >
+                        <Icon className="size-4" />
+                      </button>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
+          ) : null}
           <div className="flex flex-col gap-2">
             <Label htmlFor="cat-name">{t("categories.name")}</Label>
             <Input
@@ -200,29 +238,31 @@ function CategoryDialog({
             />
             {errors.name && <p className="text-destructive text-sm">{errors.name.message}</p>}
           </div>
-          <div className="flex flex-col gap-2">
-            <Label>{t("categories.parent")}</Label>
-            <Select
-              value={parent || NO_PARENT}
-              onValueChange={(v) => setParent(v === NO_PARENT ? "" : v)}
-              disabled={hasChildren}
-            >
-              <SelectTrigger aria-label={t("categories.parent")}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_PARENT}>{t("categories.noParent")}</SelectItem>
-                {parentOptions.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {hasChildren ? (
-              <p className="text-muted-foreground text-xs">{t("categories.hasChildrenHint")}</p>
-            ) : null}
-          </div>
+          {categoryKind ? (
+            <div className="flex flex-col gap-2">
+              <Label>{t("categories.parent")}</Label>
+              <Select
+                value={parent || NO_PARENT}
+                onValueChange={(v) => setParent(v === NO_PARENT ? "" : v)}
+                disabled={hasChildren}
+              >
+                <SelectTrigger aria-label={t("categories.parent")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_PARENT}>{t("categories.noParent")}</SelectItem>
+                  {parentOptions.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {hasChildren ? (
+                <p className="text-muted-foreground text-xs">{t("categories.hasChildrenHint")}</p>
+              ) : null}
+            </div>
+          ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
@@ -242,69 +282,81 @@ function CategoryDialog({
 export function CategoryPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [dialog, setDialog] = useState<{ open: boolean; editing: Category | null }>({
+  const [dialog, setDialog] = useState<{ open: boolean; editing: DictionaryItem | null }>({
     open: false,
     editing: null,
   });
-  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
-  // One page, two lists: subscription categories (two-level tree) and
-  // equipment categories (flat). Same table, scope column.
-  const [scope, setScope] = useState<CategoryScope>("subscription");
+  const [deleteTarget, setDeleteTarget] = useState<DictionaryItem | null>(null);
+  const [kind, setKind] = useState<DictionaryKind>("subscription_category");
 
-  const { data, isPending, isError, error, refetch, isFetching } = useCategories(scope);
+  const { data, isPending, isError, error, refetch, isFetching } = useDictionary(kind);
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await api.DELETE("/categories/{id}", {
+      const { error } = await api.DELETE("/dictionary/{id}", {
         params: { path: { id } },
       });
       if (error) throw error;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["dictionary"] });
       void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      void queryClient.invalidateQueries({ queryKey: ["equipment"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
       toast.success(t("toast.categoryRemoved"));
       setDeleteTarget(null);
     },
     onError: (err) => toast.error(errorText(err)),
   });
 
-  const categories = data ?? [];
-  const tree = useMemo(() => categoryTree(categories), [categories]);
-  // Flatten the two-level tree for the table; parents show their own plus
-  // their children's subscription counts.
-  const rows = useMemo(
-    () =>
-      tree.flatMap((parent) => [
+  const items = data ?? [];
+  const rows = useMemo(() => {
+    if (isCategoryKind(kind)) {
+      return dictionaryTree(items).flatMap((parent) => [
         {
-          cat: parent,
+          item: parent,
           depth: 0,
           childCount: parent.children.length,
-          count:
-            parent.item_count + parent.children.reduce((n, c) => n + c.item_count, 0),
+          count: parent.item_count + parent.children.reduce((n, c) => n + c.item_count, 0),
         },
         ...parent.children.map((child) => ({
-          cat: child,
+          item: child,
           depth: 1,
           childCount: 0,
           count: child.item_count,
         })),
-      ]),
-    [tree],
-  );
+      ]);
+    }
+    return items.map((item) => ({
+      item,
+      depth: 0,
+      childCount: 0,
+      count: item.item_count,
+    }));
+  }, [items, kind]);
+
+  const countLabel = (): string => {
+    switch (kind) {
+      case "subscription_category":
+        return t("categories.subscriptions");
+      case "equipment_category":
+        return t("categories.items");
+      default:
+        return t("categories.usage");
+    }
+  };
+
+  const newItem = () => setDialog({ open: true, editing: null });
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
         title={t("categories.title")}
-        description={categories.length > 0 ? t("common.total", { count: categories.length }) : undefined}
+        description={items.length > 0 ? t("common.total", { count: items.length }) : undefined}
         actions={
           <>
             <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
-            <Button
-              size="sm"
-              onClick={() => setDialog({ open: true, editing: null })}
-            >
+            <Button size="sm" onClick={newItem}>
               <PlusIcon />
               {t("categories.new")}
             </Button>
@@ -312,10 +364,13 @@ export function CategoryPage() {
         }
       />
 
-      <Tabs value={scope} onValueChange={(value) => setScope(value as CategoryScope)}>
-        <TabsList>
-          <TabsTrigger value="subscription">{t("categories.scope.subscription")}</TabsTrigger>
-          <TabsTrigger value="equipment">{t("categories.scope.equipment")}</TabsTrigger>
+      <Tabs value={kind} onValueChange={(value) => setKind(value as DictionaryKind)}>
+        <TabsList className="overflow-x-auto">
+          {KINDS.map((value) => (
+            <TabsTrigger key={value} value={value}>
+              {t(`categories.kind.${value}`)}
+            </TabsTrigger>
+          ))}
         </TabsList>
       </Tabs>
 
@@ -328,17 +383,13 @@ export function CategoryPage() {
             message={String((error as { error?: { msg?: string } })?.error?.msg ?? error)}
             onRetry={() => void refetch()}
           />
-        ) : categories.length === 0 ? (
+        ) : items.length === 0 ? (
           <EmptyState
             icon={<TagsIcon />}
             title={t("categories.empty")}
             bordered={false}
             action={
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setDialog({ open: true, editing: null })}
-              >
+              <Button variant="outline" size="sm" onClick={newItem}>
                 {t("categories.new")}
               </Button>
             }
@@ -347,18 +398,14 @@ export function CategoryPage() {
           <Table>
             <TableHeader>
               <TableRow data-head="true">
-                <TableStickyCell corner="tl">
-                  {t("categories.name")}
-                </TableStickyCell>
-                <TableHead>
-                  {scope === "subscription" ? t("categories.subscriptions") : t("categories.items")}
-                </TableHead>
+                <TableStickyCell corner="tl">{t("categories.name")}</TableStickyCell>
+                <TableHead>{countLabel()}</TableHead>
                 <TableActionCell corner="tr">{t("categories.actions")}</TableActionCell>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((row, i) => (
-                <TableRow key={row.cat.id}>
+                <TableRow key={row.item.id}>
                   <TableStickyCell corner={i === rows.length - 1 ? "bl" : undefined}>
                     {/* Children are shown by indentation + a lighter
                         treatment; no tree glyph. */}
@@ -369,20 +416,18 @@ export function CategoryPage() {
                           : "flex items-center gap-2"
                       }
                     >
-                      <CategoryIcon
-                        name={row.cat.icon}
-                        className={
-                          row.depth === 1
-                            ? "text-muted-foreground/60 size-4 shrink-0"
-                            : "text-muted-foreground size-4 shrink-0"
-                        }
-                      />
-                      <span
-                        className={
-                          row.depth === 1 ? "text-muted-foreground" : "font-medium"
-                        }
-                      >
-                        {row.cat.name}
+                      {isCategoryKind(kind) ? (
+                        <CategoryIcon
+                          name={row.item.icon}
+                          className={
+                            row.depth === 1
+                              ? "text-muted-foreground/60 size-4 shrink-0"
+                              : "text-muted-foreground size-4 shrink-0"
+                          }
+                        />
+                      ) : null}
+                      <span className={row.depth === 1 ? "text-muted-foreground" : "font-medium"}>
+                        {row.item.name}
                       </span>
                       {row.childCount > 0 ? (
                         <span className="text-muted-foreground text-xs">
@@ -392,25 +437,25 @@ export function CategoryPage() {
                     </span>
                   </TableStickyCell>
                   <TableCell className="tabular-nums">
-                    {row.count > 0 ? (
+                    {isCategoryKind(kind) && row.count > 0 ? (
                       <Link
                         to={
-                          scope === "subscription"
-                            ? `/subscriptions?category=${row.cat.id}`
-                            : `/equipment?category=${row.cat.id}`
+                          kind === "subscription_category"
+                            ? `/subscriptions?category=${row.item.id}`
+                            : `/equipment?category=${row.item.id}`
                         }
                         className="bg-muted text-foreground hover:bg-accent inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors"
                         title={
-                          scope === "subscription"
-                            ? t("categories.viewSubscriptions", { name: row.cat.name })
-                            : t("categories.viewEquipment", { name: row.cat.name })
+                          kind === "subscription_category"
+                            ? t("categories.viewSubscriptions", { name: row.item.name })
+                            : t("categories.viewEquipment", { name: row.item.name })
                         }
                       >
                         {row.count}
                       </Link>
                     ) : (
                       <span className="bg-muted/60 text-muted-foreground inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums">
-                        0
+                        {row.count}
                       </span>
                     )}
                   </TableCell>
@@ -422,7 +467,7 @@ export function CategoryPage() {
                             variant="ghost"
                             size="icon-sm"
                             aria-label={t("categories.edit")}
-                            onClick={() => setDialog({ open: true, editing: row.cat })}
+                            onClick={() => setDialog({ open: true, editing: row.item })}
                           >
                             <PencilIcon className="size-4" />
                           </Button>
@@ -436,7 +481,7 @@ export function CategoryPage() {
                             size="icon-sm"
                             disabled={remove.isPending}
                             aria-label={t("common.delete")}
-                            onClick={() => setDeleteTarget(row.cat)}
+                            onClick={() => setDeleteTarget(row.item)}
                           >
                             <Trash2Icon />
                           </Button>
@@ -452,11 +497,11 @@ export function CategoryPage() {
         )}
       </div>
 
-      <CategoryDialog
+      <DictionaryDialog
         open={dialog.open}
         editing={dialog.editing}
-        categories={categories}
-        scope={dialog.editing?.scope === "equipment" ? "equipment" : scope}
+        items={items}
+        kind={dialog.editing?.kind ?? kind}
         onOpenChange={(open) => !open && setDialog({ open: false, editing: null })}
         onSaved={() => void refetch()}
       />
@@ -465,7 +510,7 @@ export function CategoryPage() {
         open={!!deleteTarget}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
         title={t("common.confirmDelete", { name: deleteTarget?.name ?? "" })}
-        description={t("categories.deleteHint")}
+        description={deleteTarget ? t(deleteHintKey(deleteTarget.kind)) : ""}
         confirmLabel={t("common.delete")}
         destructive
         onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}

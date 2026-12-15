@@ -185,8 +185,10 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		       ), 0)::numeric AS total
 		FROM cadence_payment_record pr
 		LEFT JOIN cadence_subscription s ON s.id = pr.subscription_id
-		LEFT JOIN cadence_category c ON c.id = s.category_id
-		LEFT JOIN cadence_category p ON p.id = c.parent_id
+		LEFT JOIN cadence_dictionary_item c
+		       ON c.id = s.category_id AND c.kind = 'subscription_category'
+		LEFT JOIN cadence_dictionary_item p
+		       ON p.id = c.parent_id AND p.kind = 'subscription_category'
 		WHERE pr.workspace_id = ? AND pr.status = 'confirmed'
 		GROUP BY c.id, c.name, c.parent_id, p.name
 		ORDER BY 5 DESC`, wsID).Scan(&byCategory).Error; err != nil {

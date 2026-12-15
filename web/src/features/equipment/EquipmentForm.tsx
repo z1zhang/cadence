@@ -5,11 +5,11 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
 import type { Equipment } from "@/lib/api-client";
-import { useCategories, categoryTree } from "@/hooks/use-categories";
-import { useEquipmentBundles } from "@/hooks/use-equipment-bundles";
+import { dictionaryTree, useDictionary } from "@/hooks/use-dictionary";
 import { useWorkspace } from "@/lib/currency";
 import { CurrencySelect } from "@/components/data-display/CurrencySelect";
 import { LogoPicker } from "@/components/data-display/LogoPicker";
+import { TagPicker } from "@/components/data-display/TagPicker";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
@@ -28,17 +28,10 @@ import { format } from "date-fns";
 const NO_CATEGORY = "__none__";
 const NO_BUNDLE = "__no_bundle__";
 const NEW_BUNDLE = "__new_bundle__";
+const NO_BRAND = "__no_brand__";
+const CUSTOM_BRAND = "__custom_brand__";
 const NO_VENDOR = "__no_vendor__";
 const CUSTOM_VENDOR = "__custom_vendor__";
-const VENDOR_PRESETS = [
-  { value: "京东", labelKey: "equipment.vendorPreset.jd" },
-  { value: "淘宝", labelKey: "equipment.vendorPreset.taobao" },
-  { value: "拼多多", labelKey: "equipment.vendorPreset.pdd" },
-  { value: "抖音", labelKey: "equipment.vendorPreset.douyin" },
-  { value: "闲鱼", labelKey: "equipment.vendorPreset.xianyu" },
-  { value: "官网", labelKey: "equipment.vendorPreset.official" },
-] as const;
-const VENDOR_VALUES: readonly string[] = VENDOR_PRESETS.map((preset) => preset.value);
 
 function buildSchema(t: (k: string, o?: Record<string, unknown>) => string) {
   return z.object({
@@ -62,6 +55,7 @@ function buildSchema(t: (k: string, o?: Record<string, unknown>) => string) {
     warranty_end: z.string().optional(),
     vendor: z.string().optional(),
     notes: z.string().optional(),
+    tags: z.array(z.string()).optional(),
   });
 }
 
@@ -85,11 +79,26 @@ export function EquipmentForm({
 }) {
   const { t } = useTranslation();
   const { data: ws } = useWorkspace();
-  const { data: categories = [] } = useCategories("equipment");
-  const { data: bundles = [] } = useEquipmentBundles();
+  const { data: dictionary = [], isSuccess: dictionaryReady } = useDictionary();
+  const categories = useMemo(
+    () => dictionary.filter((item) => item.kind === "equipment_category"),
+    [dictionary],
+  );
+  const brands = useMemo(
+    () => dictionary.filter((item) => item.kind === "brand"),
+    [dictionary],
+  );
+  const vendors = useMemo(
+    () => dictionary.filter((item) => item.kind === "purchase_channel"),
+    [dictionary],
+  );
+  const bundles = useMemo(
+    () => dictionary.filter((item) => item.kind === "equipment_bundle"),
+    [dictionary],
+  );
   const categoryOptions = useMemo(() => {
     const out: { id: string; name: string; depth: number }[] = [];
-    for (const parent of categoryTree(categories)) {
+    for (const parent of dictionaryTree(categories)) {
       out.push({ id: parent.id, name: parent.name, depth: 0 });
       for (const child of parent.children) out.push({ id: child.id, name: child.name, depth: 1 });
     }
@@ -127,11 +136,13 @@ export function EquipmentForm({
           warranty_end: initial.warranty_end?.slice(0, 10),
           vendor: initial.vendor || undefined,
           notes: initial.notes || undefined,
+          tags: initial.tags ?? [],
         }
       : {
           category_id: "",
           purchase_date: format(new Date(), "yyyy-MM-dd"),
           currency: ws?.workspace.base_currency ?? "",
+          tags: [],
         },
   });
 
@@ -144,10 +155,8 @@ export function EquipmentForm({
   }, [getValues, initial, setValue, ws?.workspace.base_currency]);
 
   const [creatingBundle, setCreatingBundle] = useState(false);
-  const [customVendor, setCustomVendor] = useState(() => {
-    const vendor = initial?.vendor.trim() ?? "";
-    return !!vendor && !VENDOR_VALUES.includes(vendor);
-  });
+  const [customBrand, setCustomBrand] = useState(false);
+  const [customVendor, setCustomVendor] = useState(false);
   const err = (msg?: string) => (msg ? <p className="text-destructive text-sm">{msg}</p> : null);
 
   const imageUrl = watch("image_url");
@@ -218,7 +227,63 @@ export function EquipmentForm({
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">
           <Label htmlFor="eq-brand">{t("equipment.brand")}</Label>
-          <Input id="eq-brand" {...register("brand")} />
+          <Controller
+            control={control}
+            name="brand"
+            render={({ field }) => {
+              const current = field.value ?? "";
+              const brandCustom =
+                customBrand ||
+                (dictionaryReady &&
+                  !!current &&
+                  !brands.some((item) => item.name === current));
+              return (
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Select
+                    value={brandCustom ? CUSTOM_BRAND : current || NO_BRAND}
+                    onValueChange={(value) => {
+                      if (value === CUSTOM_BRAND) {
+                        setCustomBrand(true);
+                        field.onChange("");
+                        return;
+                      }
+                      setCustomBrand(false);
+                      field.onChange(value === NO_BRAND ? "" : value);
+                    }}
+                  >
+                    <SelectTrigger
+                      id="eq-brand"
+                      aria-label={t("equipment.brand")}
+                      className="w-32 shrink-0"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_BRAND}>{t("equipment.noBrand")}</SelectItem>
+                      {brands.map((item) => (
+                        <SelectItem key={item.id} value={item.name}>
+                          {item.name}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={CUSTOM_BRAND}>{t("equipment.brandCustom")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {brandCustom ? (
+                    <Input
+                      id="eq-brand-custom"
+                      autoFocus
+                      maxLength={120}
+                      placeholder={t("equipment.brandPlaceholder")}
+                      aria-label={t("equipment.brandPlaceholder")}
+                      value={current}
+                      onChange={(event) => field.onChange(event.target.value)}
+                      className="w-auto min-w-0 flex-1 basis-24"
+                    />
+                  ) : null}
+                </div>
+              );
+            }}
+          />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="eq-model">{t("equipment.model")}</Label>
@@ -317,14 +382,15 @@ export function EquipmentForm({
             name="vendor"
             render={({ field }) => {
               const current = field.value ?? "";
-              const options: { value: string; labelKey: string }[] = [...VENDOR_PRESETS];
-              if (!customVendor && current && !VENDOR_VALUES.includes(current)) {
-                options.push({ value: current, labelKey: "" });
-              }
+              const vendorCustom =
+                customVendor ||
+                (dictionaryReady &&
+                  !!current &&
+                  !vendors.some((item) => item.name === current));
               return (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <Select
-                    value={customVendor ? CUSTOM_VENDOR : current || NO_VENDOR}
+                    value={vendorCustom ? CUSTOM_VENDOR : current || NO_VENDOR}
                     onValueChange={(value) => {
                       if (value === CUSTOM_VENDOR) {
                         setCustomVendor(true);
@@ -344,15 +410,15 @@ export function EquipmentForm({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NO_VENDOR}>{t("equipment.noVendor")}</SelectItem>
-                      {options.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.labelKey ? t(option.labelKey) : option.value}
+                      {vendors.map((item) => (
+                        <SelectItem key={item.id} value={item.name}>
+                          {item.name}
                         </SelectItem>
                       ))}
                       <SelectItem value={CUSTOM_VENDOR}>{t("equipment.vendorCustom")}</SelectItem>
                     </SelectContent>
                   </Select>
-                  {customVendor ? (
+                  {vendorCustom ? (
                     <Input
                       id="eq-vendor-custom"
                       autoFocus
@@ -370,20 +436,21 @@ export function EquipmentForm({
           />
         </div>
         <div className="order-1 flex flex-col gap-2">
-          <Label>{t("equipment.bundle")}</Label>
+          <Label htmlFor="eq-bundle">{t("equipment.bundle")}</Label>
           <Controller
           control={control}
           name="bundle_name"
           render={({ field }) => {
             const current = field.value ?? "";
-            const names = bundles.map((bundle) => bundle.name);
-            if (!creatingBundle && current && !names.includes(current)) {
-              names.push(current);
-            }
+            const bundleCustom =
+              creatingBundle ||
+              (dictionaryReady &&
+                !!current &&
+                !bundles.some((bundle) => bundle.name === current));
             return (
               <>
                 <Select
-                  value={creatingBundle ? NEW_BUNDLE : current || NO_BUNDLE}
+                  value={bundleCustom ? NEW_BUNDLE : current || NO_BUNDLE}
                   onValueChange={(value) => {
                     clearErrors("bundle_name");
                     if (value === NEW_BUNDLE) {
@@ -395,20 +462,20 @@ export function EquipmentForm({
                     field.onChange(value === NO_BUNDLE ? "" : value);
                   }}
                 >
-                  <SelectTrigger aria-label={t("equipment.bundle")}>
+                  <SelectTrigger id="eq-bundle" aria-label={t("equipment.bundle")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NO_BUNDLE}>{t("equipment.noBundle")}</SelectItem>
-                    {names.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
+                    {bundles.map((bundle) => (
+                      <SelectItem key={bundle.id} value={bundle.name}>
+                        {bundle.name}
                       </SelectItem>
                     ))}
                     <SelectItem value={NEW_BUNDLE}>{t("equipment.bundleNew")}</SelectItem>
                   </SelectContent>
                 </Select>
-                {creatingBundle ? (
+                {bundleCustom ? (
                   <>
                     <Input
                       id="eq-bundle-name"
@@ -436,6 +503,19 @@ export function EquipmentForm({
         <Label htmlFor="eq-notes">{t("equipment.notes")}</Label>
         <Textarea id="eq-notes" rows={2} {...register("notes")} />
       </div>
+
+      <Controller
+        control={control}
+        name="tags"
+        render={({ field }) => (
+          <TagPicker
+            id="eq-tags"
+            label={t("tags.label")}
+            value={field.value ?? []}
+            onChange={field.onChange}
+          />
+        )}
+      />
 
       <div className="flex justify-end gap-2 border-t pt-4">
         {onCancel && (
