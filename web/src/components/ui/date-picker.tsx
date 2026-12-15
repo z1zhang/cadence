@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { format, parse, isValid } from "date-fns";
 import { useTranslation } from "react-i18next";
 import { CalendarIcon, XIcon } from "lucide-react";
@@ -43,6 +43,11 @@ export function DatePicker({
   const locale = i18n.language === "zh" ? zhCN : enUS;
   const parsed = value ? parse(value, "yyyy-MM-dd", new Date()) : undefined;
   const selected = parsed && isValid(parsed) ? parsed : undefined;
+  // Range for the year / month dropdowns: a century back and ten years
+  // ahead covers purchase / payment dates as well as warranties and future
+  // renewals.
+  const startMonth = useMemo(() => new Date(new Date().getFullYear() - 100, 0, 1), []);
+  const endMonth = useMemo(() => new Date(new Date().getFullYear() + 10, 11, 31), []);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -87,6 +92,10 @@ export function DatePicker({
           mode="single"
           locale={locale}
           selected={selected}
+          captionLayout="dropdown"
+          startMonth={startMonth}
+          endMonth={endMonth}
+          reverseYears
           onSelect={(date) => {
             onChange(date ? format(date, "yyyy-MM-dd") : undefined);
             if (date) setOpen(false);
