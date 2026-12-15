@@ -70,7 +70,7 @@ function Calendar({
         month: "flex flex-col gap-4",
         // The nav overlays the caption; keep its empty middle click-through
         // so it cannot steal clicks from the month/year selects.
-        nav: "pointer-events-none absolute inset-x-3 top-0 flex h-9 items-center justify-between",
+        nav: "pointer-events-none absolute inset-x-0 top-0 flex h-9 items-center justify-between",
         button_previous:
           "pointer-events-auto flex size-8 items-center justify-center rounded-md border border-transparent transition-colors hover:bg-accent aria-disabled:opacity-50",
         button_next:
