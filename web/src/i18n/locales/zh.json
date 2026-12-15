@@ -632,6 +632,7 @@
     "category": "分类",
     "noCategory": "未分类",
     "allCategories": "全部分类",
-    "monthsUnit": "月"
+    "monthsUnit": "月",
+    "perDay": "每天"
   }
 }

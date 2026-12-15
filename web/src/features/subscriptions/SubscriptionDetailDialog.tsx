@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
   ArchiveIcon,
-  ChevronDownIcon,
   ExternalLinkIcon,
   PencilIcon,
   RotateCcwIcon,
@@ -110,7 +109,6 @@ function SubscriptionDetailBody({
   const [recordPayment, setRecordPayment] = useState(true);
   // The payment list starts collapsed: the summary row is enough until the
   // user asks for the individual records.
-  const [showPayments, setShowPayments] = useState(false);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["subscriptions", id, archived],
@@ -558,96 +556,6 @@ function SubscriptionDetailBody({
               </div>
             )}
 
-            {/* Payments actually recorded against this subscription:
-                the header row summarises, clicking it lists them. */}
-            <div className="rounded-md border">
-              <button
-                type="button"
-                className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm"
-                aria-expanded={showPayments}
-                onClick={() => setShowPayments((v) => !v)}
-              >
-                <span className="flex items-center gap-2 font-medium">
-                  {t("subscriptionDetail.payments")}
-                  {paymentsCount > 0 ? (
-                    <ChevronDownIcon
-                      className={
-                        "text-muted-foreground size-4 transition-transform " +
-                        (showPayments ? "rotate-180" : "")
-                      }
-                      aria-hidden
-                    />
-                  ) : null}
-                </span>
-                <span className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
-                  {paymentsLoading ? (
-                    <Skeleton className="h-4 w-24" />
-                  ) : paymentsCount === 0 ? (
-                    t("subscriptionDetail.noPayments")
-                  ) : (
-                    <>
-                      <span>{t("subscriptionDetail.paymentsSummary", { count: paymentsCount })}</span>
-                      <span aria-hidden>·</span>
-                      <span className="flex items-center gap-1">
-                        {t("subscriptionDetail.netSpent")}
-                        <MoneyDisplay amount={netPaid} currency={s.currency} className="tabular-nums" />
-                      </span>
-                      {lastPaidAt ? (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span>
-                            {t("subscriptionDetail.lastPaid")} <DateFormat date={lastPaidAt} />
-                          </span>
-                        </>
-                      ) : null}
-                    </>
-                  )}
-                </span>
-              </button>
-
-              {showPayments && paymentRows.length > 0 ? (
-                <div className="divide-y border-t">
-                  {paymentRows.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Badge variant={p.record_type === "refund" ? "warning" : "success"}>
-                          {t(`payments.${p.record_type}`)}
-                        </Badge>
-                        <DateFormat date={p.paid_at} />
-                        {p.status === "voided" ? (
-                          <span className="text-muted-foreground">
-                            {t("subscriptionDetail.voided")}
-                          </span>
-                        ) : null}
-                      </span>
-                      <MoneyDisplay
-                        amount={p.amount}
-                        currency={p.currency}
-                        className="tabular-nums"
-                      />
-                    </div>
-                  ))}
-                  <div className="px-3 py-2">
-                    <Link
-                      to={`/payments?subscription=${s.id}`}
-                      className="text-primary text-xs underline-offset-4 hover:underline"
-                    >
-                      {t("subscriptionDetail.viewAllPayments")}
-                      {paymentsCount > paymentRows.length
-                        ? `（${t("subscriptionDetail.shownOf", {
-                            shown: paymentRows.length,
-                            total: paymentsCount,
-                          })}）`
-                        : ""}
-                    </Link>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-
             <div className="divide-y divide-border">
               {row(
                 t("subscriptionDetail.category"),
@@ -683,6 +591,85 @@ function SubscriptionDetailBody({
                   )
                 : null}
             </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("subscriptionDetail.payments")}</CardTitle>
+            <CardDescription>
+              {paymentsLoading ? (
+                <Skeleton className="h-4 w-40" />
+              ) : paymentsCount === 0 ? (
+                t("subscriptionDetail.noPayments")
+              ) : (
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>{t("subscriptionDetail.paymentsSummary", { count: paymentsCount })}</span>
+                  <span aria-hidden>·</span>
+                  <span className="flex items-center gap-1">
+                    {t("subscriptionDetail.netSpent")}
+                    <MoneyDisplay amount={netPaid} currency={s.currency} className="tabular-nums" />
+                  </span>
+                  {lastPaidAt ? (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span>
+                        {t("subscriptionDetail.lastPaid")} <DateFormat date={lastPaidAt} />
+                      </span>
+                    </>
+                  ) : null}
+                </span>
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {paymentsLoading ? (
+              <Skeleton className="h-16 w-full" />
+            ) : paymentsCount === 0 ? (
+              <p className="text-muted-foreground text-sm">{t("subscriptionDetail.noPayments")}</p>
+            ) : (
+              <>
+                <div className="divide-y divide-border">
+                  {paymentRows.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Badge variant={p.record_type === "refund" ? "warning" : "success"}>
+                          {t(`payments.${p.record_type}`)}
+                        </Badge>
+                        <DateFormat date={p.paid_at} />
+                        {p.status === "voided" ? (
+                          <span className="text-muted-foreground">
+                            {t("subscriptionDetail.voided")}
+                          </span>
+                        ) : null}
+                      </span>
+                      <MoneyDisplay
+                        amount={p.amount}
+                        currency={p.currency}
+                        className="tabular-nums"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="pt-2">
+                  <Link
+                    to={`/payments?subscription=${s.id}`}
+                    className="text-primary text-xs underline-offset-4 hover:underline"
+                  >
+                    {t("subscriptionDetail.viewAllPayments")}
+                    {paymentsCount > paymentRows.length
+                      ? `（${t("subscriptionDetail.shownOf", {
+                          shown: paymentRows.length,
+                          total: paymentsCount,
+                        })}）`
+                      : ""}
+                  </Link>
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
 

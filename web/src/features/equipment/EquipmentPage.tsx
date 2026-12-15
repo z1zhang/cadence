@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { MoneyDisplay } from "@/components/data-display/money";
 import { StatusBadge } from "@/components/data-display/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
@@ -480,7 +481,7 @@ function EquipmentDetail({
     lifespanDays > 0 ? Math.min(100, Math.round((item.days_held / lifespanDays) * 100)) : 0;
 
   const row = (label: string, value: ReactNode) => (
-    <div className="flex items-center justify-between gap-4 text-sm">
+    <div className="flex justify-between gap-4 py-2.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <span className="text-right">{value}</span>
     </div>
@@ -488,9 +489,9 @@ function EquipmentDetail({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="flex flex-wrap items-center gap-2">
             {item.name}
             <StatusBadge
               tone={statusTones[item.status] ?? "info"}
@@ -504,99 +505,126 @@ function EquipmentDetail({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="rounded-lg border p-4">
-          <div className="grid grid-cols-2 gap-4">
-            <Stat label={t("equipment.dailyCost")}>
-              <MoneyDisplay amount={item.daily_cost} currency={item.currency} />
-            </Stat>
-            <Stat label={t("equipment.monthlyCost")}>
-              <MoneyDisplay amount={item.monthly_cost} currency={item.currency} />
-            </Stat>
-            <Stat label={t("equipment.netCost")}>
-              <MoneyDisplay amount={item.net_cost} currency={item.currency} />
-            </Stat>
-            <Stat label={t("equipment.daysHeld")}>
-              {t("equipment.daysUnit", { count: item.days_held ?? 0 })}
-            </Stat>
-          </div>
-
-          {item.residual_value ? (
-            <div className="mt-3 flex items-center justify-between border-t pt-3 text-sm">
-              <span className="text-muted-foreground">{t("equipment.residual")}</span>
-              <MoneyDisplay amount={item.residual_value} currency={item.currency} />
-            </div>
-          ) : null}
-
-          {lifespanDays > 0 ? (
-            <div className="mt-3 border-t pt-3">
-              <div className="text-muted-foreground mb-1 flex justify-between text-xs">
-                <span>{t("equipment.lifespanProgress")}</span>
-                <span className="tabular-nums">
-                  {item.days_held} / {Math.round(lifespanDays)} · {progress}%
-                </span>
-              </div>
-              <div className="bg-muted h-1.5 overflow-hidden rounded-full">
-                <div
-                  className="bg-primary h-full rounded-full transition-all"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="flex flex-col gap-2">
-          {row(t("equipment.purchaseDate"), item.purchase_date.slice(0, 10))}
-          {row(
-            t("equipment.price"),
-            <MoneyDisplay amount={item.purchase_price} currency={item.currency} />,
+        {/* Actions under the title, like the subscription detail. */}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={onEdit}>
+            <PencilIcon aria-hidden />
+            {t("equipment.edit")}
+          </Button>
+          {terminal ? (
+            <Button variant="outline" size="sm" onClick={onReactivate}>
+              <RotateCcwIcon aria-hidden />
+              {t("equipment.reactivate")}
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" onClick={onRetire}>
+              <ArchiveIcon aria-hidden />
+              {t("equipment.retireAction")}
+            </Button>
           )}
-          {row(t("equipment.category"), item.category_name || t("equipment.noCategory"))}
-          {item.vendor ? row(t("equipment.vendor"), item.vendor) : null}
-          {item.serial_number ? row(t("equipment.serial"), item.serial_number) : null}
-          {item.warranty_end
-            ? row(t("equipment.warrantyEnd"), item.warranty_end.slice(0, 10))
-            : null}
-          {item.retired_at ? row(t("equipment.retireDate"), item.retired_at.slice(0, 10)) : null}
-          {item.resale_amount
-            ? row(
-                t("equipment.resale"),
-                <MoneyDisplay amount={item.resale_amount} currency={item.currency} />,
-              )
-            : null}
-          {/* Notes get their own full-width row: the label/value layout
-              squeezes long text, and newlines must survive. */}
-          {item.notes ? (
-            <div className="flex flex-col gap-1 text-sm">
-              <span className="text-muted-foreground">{t("equipment.notes")}</span>
-              <p className="whitespace-pre-wrap break-words">{item.notes}</p>
-            </div>
-          ) : null}
-        </div>
-
-        <DialogFooter className="flex-wrap justify-between gap-2 sm:justify-between">
           <Button variant="destructive-outline" size="sm" onClick={onDelete}>
-            <Trash2Icon />
+            <Trash2Icon aria-hidden />
             {t("equipment.delete")}
           </Button>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={onEdit}>
-              <PencilIcon />
-              {t("equipment.edit")}
-            </Button>
-            {terminal ? (
-              <Button size="sm" onClick={onReactivate}>
-                <RotateCcwIcon />
-                {t("equipment.reactivate")}
-              </Button>
-            ) : (
-              <Button size="sm" onClick={onRetire}>
-                <ArchiveIcon />
-                {t("equipment.retireAction")}
-              </Button>
-            )}
-          </div>
-        </DialogFooter>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("equipment.costSection")}</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-5">
+              {/* Headline: what it costs per day, with the monthly figure. */}
+              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+                <div className="flex items-baseline gap-2">
+                  <MoneyDisplay
+                    amount={item.daily_cost}
+                    currency={item.currency}
+                    className="text-2xl font-semibold tabular-nums"
+                  />
+                  <span className="text-muted-foreground text-sm">
+                    {t("equipment.perDay")}
+                  </span>
+                </div>
+                <div className="text-muted-foreground flex items-center gap-1 text-xs">
+                  <span>{t("equipment.monthlyCost")}</span>
+                  <MoneyDisplay amount={item.monthly_cost} currency={item.currency} />
+                </div>
+              </div>
+
+              {/* Lifespan progress, mirroring the subscription period bar. */}
+              {lifespanDays > 0 ? (
+                <div className="flex flex-col gap-1.5">
+                  <div className="text-muted-foreground flex items-center justify-between text-xs">
+                    <span>{t("equipment.lifespanProgress")}</span>
+                    <span className="tabular-nums">
+                      {item.days_held} / {Math.round(lifespanDays)} · {progress}%
+                    </span>
+                  </div>
+                  <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full">
+                    <div
+                      className="bg-primary h-full rounded-full transition-[width]"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                <Stat label={t("equipment.netCost")}>
+                  <MoneyDisplay amount={item.net_cost} currency={item.currency} />
+                </Stat>
+                <Stat label={t("equipment.daysHeld")}>
+                  {t("equipment.daysUnit", { count: item.days_held ?? 0 })}
+                </Stat>
+                {item.residual_value ? (
+                  <Stat label={t("equipment.residual")}>
+                    <MoneyDisplay amount={item.residual_value} currency={item.currency} />
+                  </Stat>
+                ) : null}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("equipment.metaSection")}</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3 text-sm">
+              <div className="divide-y divide-border">
+                {row(t("equipment.purchaseDate"), item.purchase_date.slice(0, 10))}
+                {row(
+                  t("equipment.price"),
+                  <MoneyDisplay amount={item.purchase_price} currency={item.currency} />,
+                )}
+                {row(t("equipment.category"), item.category_name || t("equipment.noCategory"))}
+                {item.vendor ? row(t("equipment.vendor"), item.vendor) : null}
+                {item.serial_number ? row(t("equipment.serial"), item.serial_number) : null}
+                {item.warranty_end
+                  ? row(t("equipment.warrantyEnd"), item.warranty_end.slice(0, 10))
+                  : null}
+                {item.retired_at
+                  ? row(t("equipment.retireDate"), item.retired_at.slice(0, 10))
+                  : null}
+                {item.resale_amount
+                  ? row(
+                      t("equipment.resale"),
+                      <MoneyDisplay amount={item.resale_amount} currency={item.currency} />,
+                    )
+                  : null}
+              </div>
+              {/* Notes keep their own full-width line and line breaks. */}
+              {item.notes ? (
+                <div className="flex flex-col gap-1">
+                  <span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+                    {t("equipment.notes")}
+                  </span>
+                  <p className="whitespace-pre-wrap break-words">{item.notes}</p>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -636,6 +636,7 @@
     "category": "Category",
     "noCategory": "Uncategorised",
     "allCategories": "All categories",
-    "monthsUnit": "months"
+    "monthsUnit": "months",
+    "perDay": "per day"
   }
 }
