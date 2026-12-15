@@ -325,25 +325,8 @@ export function EquipmentPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={t("equipment.title")}
-        actionsClassName="w-full flex-wrap justify-end sm:w-auto"
         actions={
           <>
-            <div className="relative min-w-0 flex-1 sm:w-56 sm:flex-none">
-              <SearchIcon
-                className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
-                aria-hidden
-              />
-              <Input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder={t("equipment.search")}
-                className="pl-8"
-                aria-label={t("equipment.search")}
-              />
-            </div>
             <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
             {!archived && (
               <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -355,22 +338,39 @@ export function EquipmentPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <ArchivedToggle
-          archived={archived}
-          onChange={(next) => {
-            setArchived(next);
-            setPage(1);
-          }}
-          activeLabel={t("equipment.filterActive")}
-          archivedLabel={t("equipment.filterArchived")}
-        />
-        <CategoryFilter
-          categories={categories}
-          value={categoryIds}
-          onChange={setCategoryIds}
-          label={t("equipment.category")}
-        />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 max-w-xs flex-1">
+          <SearchIcon
+            className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+            aria-hidden
+          />
+          <Input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder={t("equipment.search")}
+            className="pl-8"
+            aria-label={t("equipment.search")}
+          />
+        </div>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <ArchivedToggle
+            archived={archived}
+            onChange={(next) => {
+              setArchived(next);
+              setPage(1);
+            }}
+            activeLabel={t("equipment.filterActive")}
+            archivedLabel={t("equipment.filterArchived")}
+          />
+          <CategoryFilter
+            categories={categories}
+            value={categoryIds}
+            onChange={setCategoryIds}
+            label={t("equipment.category")}
+          />
           <Select
             value={sort}
             onValueChange={(value) => {
@@ -378,19 +378,20 @@ export function EquipmentPage() {
               setPage(1);
             }}
           >
-          <SelectTrigger className="w-44" aria-label={t("equipment.sortLabel")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={DEFAULT_SORT}>{t("equipment.sort.purchase_desc")}</SelectItem>
-            {SORTS.filter((s) => s !== "purchase_desc").map((s) => (
-              <SelectItem key={s} value={s}>
-                {t(`equipment.sort.${s}`)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <ViewModeToggle value={view} onChange={setView} />
+            <SelectTrigger className="w-44" aria-label={t("equipment.sortLabel")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={DEFAULT_SORT}>{t("equipment.sort.purchase_desc")}</SelectItem>
+              {SORTS.filter((s) => s !== "purchase_desc").map((s) => (
+                <SelectItem key={s} value={s}>
+                  {t(`equipment.sort.${s}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <ViewModeToggle value={view} onChange={setView} />
+        </div>
       </div>
 
       {/* List or cards, depending on the remembered preference. */}

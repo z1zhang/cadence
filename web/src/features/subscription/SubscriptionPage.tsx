@@ -350,26 +350,9 @@ export function SubscriptionPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={t("subscriptions.title")}
-        actionsClassName="w-full flex-wrap justify-end sm:w-auto"
         actions={
           activeTab === "subscriptions" ? (
             <>
-              <div className="relative min-w-0 flex-1 sm:w-56 sm:flex-none">
-                <SearchIcon
-                  className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
-                  aria-hidden
-                />
-                <Input
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder={t("subscriptions.search")}
-                  className="pl-8"
-                  aria-label={t("subscriptions.search")}
-                />
-              </div>
               <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
               {!archived && (
                 <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -418,23 +401,41 @@ export function SubscriptionPage() {
         </>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <ArchivedToggle
-              archived={archived}
-              onChange={(next) => {
-                setArchived(next);
-                setPage(1);
-              }}
-              activeLabel={t("subscriptions.filterActive")}
-              archivedLabel={t("subscriptions.filterArchived")}
-            />
-            <CategoryFilter
-              categories={categories}
-              value={categoryIds}
-              onChange={setCategoryIds}
-              label={t("subscriptions.categoryFilter")}
-            />
-            <ViewModeToggle value={view} onChange={setView} />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-0 max-w-xs flex-1">
+              <SearchIcon
+                className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+                aria-hidden
+              />
+              <Input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder={t("subscriptions.search")}
+                className="pl-8"
+                aria-label={t("subscriptions.search")}
+              />
+            </div>
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              <ArchivedToggle
+                archived={archived}
+                onChange={(next) => {
+                  setArchived(next);
+                  setPage(1);
+                }}
+                activeLabel={t("subscriptions.filterActive")}
+                archivedLabel={t("subscriptions.filterArchived")}
+              />
+              <CategoryFilter
+                categories={categories}
+                value={categoryIds}
+                onChange={setCategoryIds}
+                label={t("subscriptions.categoryFilter")}
+              />
+              <ViewModeToggle value={view} onChange={setView} />
+            </div>
           </div>
 
       {/* List or cards, depending on the remembered preference. */}

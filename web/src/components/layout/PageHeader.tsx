@@ -8,14 +8,11 @@ export function PageHeader({
   description,
   actions,
   className,
-  actionsClassName,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   className?: string;
-  /** Extra classes for the actions row (e.g. full-width on small screens). */
-  actionsClassName?: string;
 }) {
   return (
     <div className={cn("border-b pb-4", className)}>
@@ -26,9 +23,7 @@ export function PageHeader({
             <p className="text-muted-foreground mt-0.5 text-sm">{description}</p>
           )}
         </div>
-        {actions && (
-          <div className={cn("flex items-center gap-2", actionsClassName)}>{actions}</div>
-        )}
+        {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
     </div>
   );
