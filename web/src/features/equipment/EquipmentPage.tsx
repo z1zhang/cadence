@@ -25,6 +25,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { MoneyDisplay } from "@/components/data-display/money";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { CategoryFilter } from "@/components/data-display/CategoryFilter";
+import { ArchivedToggle } from "@/components/data-display/ArchivedToggle";
 import { StatusBadge } from "@/components/data-display/StatusBadge";
 import { Pagination } from "@/components/data-display/Pagination";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,7 @@ export function EquipmentPage() {
     setPage(1);
   };
   const [sort, setSort] = useState<string>(DEFAULT_SORT);
+  const [archived, setArchived] = useState(false);
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search.trim());
 
@@ -107,13 +109,14 @@ export function EquipmentPage() {
   const [view, setView] = useViewMode("equipment");
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["equipment", page, pageSize, categoryIds, sort, q],
+    queryKey: ["equipment", page, pageSize, archived, categoryIds, sort, q],
     queryFn: async () => {
       const { data, error } = await api.GET("/equipment", {
         params: {
           query: {
             page,
             page_size: pageSize,
+            archived,
             ...(categoryIds.length ? { category_id: categoryIds } : {}),
             ...(sort !== DEFAULT_SORT ? { sort: sort as Sort } : {}),
             ...(q ? { q } : {}),
@@ -265,28 +268,45 @@ export function EquipmentPage() {
   // Shared by the table rows and the card view.
   const actionsFor = (e: Equipment) => (
 <div className="flex justify-end gap-1">
-  <Button
-    variant="ghost"
-    size="icon-sm"
-    aria-label={t("equipment.edit")}
-    onClick={(ev) => {
-      ev.stopPropagation();
-      setEditTarget(e);
-    }}
-  >
-    <PencilIcon />
-  </Button>
-  <Button
-    variant="ghost"
-    size="icon-sm"
-    aria-label={t("equipment.retireAction")}
-    onClick={(ev) => {
-      ev.stopPropagation();
-      setRetireTarget(e);
-    }}
-  >
-    <ArchiveIcon />
-  </Button>
+  {archived ? (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={t("equipment.reactivate")}
+      disabled={reactivate.isPending}
+      onClick={(ev) => {
+        ev.stopPropagation();
+        reactivate.mutate(e.id);
+      }}
+    >
+      <RotateCcwIcon />
+    </Button>
+  ) : (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("equipment.edit")}
+        onClick={(ev) => {
+          ev.stopPropagation();
+          setEditTarget(e);
+        }}
+      >
+        <PencilIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("equipment.retireAction")}
+        onClick={(ev) => {
+          ev.stopPropagation();
+          setRetireTarget(e);
+        }}
+      >
+        <ArchiveIcon />
+      </Button>
+    </>
+  )}
   <Button
     variant="destructive-ghost"
     size="icon-sm"
@@ -325,16 +345,27 @@ export function EquipmentPage() {
               />
             </div>
             <RefreshButton onClick={() => void refetch()} fetching={isFetching} />
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <PlusIcon />
-              {t("equipment.new")}
-            </Button>
+            {!archived && (
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <PlusIcon />
+                {t("equipment.new")}
+              </Button>
+            )}
           </>
         }
       />
 
       <div className="flex flex-wrap items-center justify-end gap-2">
-      <CategoryFilter
+        <ArchivedToggle
+          archived={archived}
+          onChange={(next) => {
+            setArchived(next);
+            setPage(1);
+          }}
+          activeLabel={t("equipment.filterActive")}
+          archivedLabel={t("equipment.filterArchived")}
+        />
+        <CategoryFilter
           categories={categories}
           value={categoryIds}
           onChange={setCategoryIds}
@@ -386,11 +417,19 @@ export function EquipmentPage() {
         <div className="overflow-hidden rounded-lg border">
           <EmptyState
             icon={<SmartphoneIcon />}
-            title={q || categoryIds.length > 0 ? t("equipment.noMatches") : t("equipment.empty")}
-            description={q || categoryIds.length > 0 ? undefined : t("equipment.emptyHint")}
+            title={
+              q || categoryIds.length > 0
+                ? t("equipment.noMatches")
+                : archived
+                  ? t("equipment.emptyArchived")
+                  : t("equipment.empty")
+            }
+            description={
+              q || categoryIds.length > 0 || archived ? undefined : t("equipment.emptyHint")
+            }
             bordered={false}
             action={
-              q || categoryIds.length > 0 ? undefined : (
+              q || categoryIds.length > 0 || archived ? undefined : (
                 <Button variant="outline" size="sm" onClick={() => setCreateOpen(true)}>
                   {t("equipment.new")}
                 </Button>

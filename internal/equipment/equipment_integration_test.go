@@ -198,3 +198,44 @@ func TestEquipmentPagination(t *testing.T) {
 	require.Equal(t, 200, status, "big page size: %v", resp)
 	require.Equal(t, 100, int(resp["page_size"].(float64)))
 }
+
+// TestEquipmentArchivedFilter: archived=true lists terminal items, false lists
+// active ones, and omitting it keeps every status (the dashboard summary).
+func TestEquipmentArchivedFilter(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+
+	makeItem := func(name string) string {
+		status, resp := c.Do("POST", s.URL+"/api/v1/equipment", map[string]any{
+			"name": name, "purchase_date": "2026-01-01", "purchase_price": "100", "currency": "USD",
+		}, nil)
+		require.Equal(t, 201, status, "create %s: %v", name, resp)
+		return resp["equipment"].(map[string]any)["id"].(string)
+	}
+	activeID := makeItem("Active")
+	retiredID := makeItem("Retired")
+
+	status, resp := c.Do("PATCH", s.URL+"/api/v1/equipment/"+retiredID, map[string]any{
+		"status": "retired",
+	}, nil)
+	require.Equal(t, 200, status, "retire: %v", resp)
+
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment?archived=false", nil, nil)
+	require.Equal(t, 200, status, "active: %v", resp)
+	require.Len(t, resp["equipment"].([]any), 1)
+	require.Equal(t, "Active", resp["equipment"].([]any)[0].(map[string]any)["name"])
+	require.Equal(t, 1, int(resp["total"].(float64)))
+	require.Equal(t, 1, int(resp["summary"].(map[string]any)["active"].(float64)))
+
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment?archived=true", nil, nil)
+	require.Equal(t, 200, status, "archived: %v", resp)
+	require.Len(t, resp["equipment"].([]any), 1)
+	require.Equal(t, "Retired", resp["equipment"].([]any)[0].(map[string]any)["name"])
+	require.Equal(t, 1, int(resp["summary"].(map[string]any)["retired"].(float64)))
+
+	status, resp = c.Do("GET", s.URL+"/api/v1/equipment", nil, nil)
+	require.Equal(t, 200, status, "all: %v", resp)
+	require.Len(t, resp["equipment"].([]any), 2)
+	require.Equal(t, 2, int(resp["total"].(float64)))
+	_ = activeID
+}

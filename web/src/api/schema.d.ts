@@ -3062,6 +3062,8 @@ export interface paths {
                     category_id?: string[];
                     /** @description Match category_id exactly */
                     exact?: boolean;
+                    /** @description true = retired/sold/lost, false = in_use/idle, omit for all statuses */
+                    archived?: boolean;
                     q?: string;
                     sort?: "purchase_desc" | "daily_asc" | "daily_desc" | "price_desc" | "name";
                     page?: number;

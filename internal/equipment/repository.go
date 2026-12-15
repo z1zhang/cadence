@@ -22,6 +22,10 @@ type Filter struct {
 	ExactCategory bool
 	// Q is a case-insensitive substring match on name/brand/model.
 	Q string
+	// Archived selects terminal items (retired/sold/lost) when true and
+	// active ones (in_use/idle) when false. nil includes every status, which
+	// aggregate consumers like the dashboard rely on.
+	Archived *bool
 	// Sort is one of purchase_desc, daily_asc, daily_desc, price_desc, name.
 	// Daily sorts happen in the service (they depend on today's date).
 	Sort string
@@ -75,6 +79,13 @@ func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, f Filt
 		Where("workspace_id = ?", workspaceID)
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
+	}
+	if f.Archived != nil {
+		if *f.Archived {
+			q = q.Where("status IN ?", []string{"retired", "sold", "lost"})
+		} else {
+			q = q.Where("status IN ?", []string{"in_use", "idle"})
+		}
 	}
 	if len(f.CategoryIDs) > 0 {
 		ids := make([]uuid.UUID, 0, len(f.CategoryIDs))

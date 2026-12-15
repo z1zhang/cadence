@@ -30,6 +30,7 @@ import { ViewModeToggle } from "@/components/data-display/ViewModeToggle";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { CategoryFilter } from "@/components/data-display/CategoryFilter";
+import { ArchivedToggle } from "@/components/data-display/ArchivedToggle";
 import { useViewMode } from "@/hooks/use-view-mode";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
@@ -408,30 +409,6 @@ export function SubscriptionPage() {
             </TabsTrigger>
           </TabsList>
         </Tabs>
-        {activeTab === "subscriptions" ? (
-          <div className="ml-auto flex items-center gap-1">
-            <Button
-              size="sm"
-              variant={archived ? "ghost" : "secondary"}
-              onClick={() => {
-                setArchived(false);
-                setPage(1);
-              }}
-            >
-              {t("subscriptions.filterActive")}
-            </Button>
-            <Button
-              size="sm"
-              variant={archived ? "secondary" : "ghost"}
-              onClick={() => {
-                setArchived(true);
-                setPage(1);
-              }}
-            >
-              {t("subscriptions.filterArchived")}
-            </Button>
-          </div>
-        ) : null}
       </div>
 
       {activeTab === "payments" ? (
@@ -442,6 +419,15 @@ export function SubscriptionPage() {
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-end gap-2">
+            <ArchivedToggle
+              archived={archived}
+              onChange={(next) => {
+                setArchived(next);
+                setPage(1);
+              }}
+              activeLabel={t("subscriptions.filterActive")}
+              archivedLabel={t("subscriptions.filterArchived")}
+            />
             <CategoryFilter
               categories={categories}
               value={categoryIds}

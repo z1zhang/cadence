@@ -150,11 +150,17 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	var archived *bool
+	if raw := q.Get("archived"); raw != "" {
+		v := raw == "true"
+		archived = &v
+	}
 	filter := Filter{
 		Status:        q.Get("status"),
 		CategoryIDs:   q["category_id"],
 		ExactCategory: q.Get("exact") == "true",
 		Q:             q.Get("q"),
+		Archived:      archived,
 		Sort:          q.Get("sort"),
 		Page:          webutil.QueryInt(r, "page", 1),
 		PageSize:      webutil.QueryInt(r, "page_size", 50),

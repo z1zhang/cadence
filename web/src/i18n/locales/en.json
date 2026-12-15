@@ -14,7 +14,8 @@
     "confirm": "Confirm",
     "retry": "Retry",
     "refresh": "Refresh",
-    "collapse": "Collapse"
+    "collapse": "Collapse",
+    "statusFilter": "Status filter"
   },
   "errors": {
     "required": "This field is required",
@@ -635,7 +636,10 @@
     "noCategory": "Uncategorised",
     "allCategories": "All categories",
     "monthsUnit": "months",
-    "perDay": "per day"
+    "perDay": "per day",
+    "filterActive": "In use",
+    "filterArchived": "Archived",
+    "emptyArchived": "No archived equipment"
   },
   "view": {
     "list": "List",

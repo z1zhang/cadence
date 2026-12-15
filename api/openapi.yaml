@@ -1503,6 +1503,7 @@ paths:
           schema: { type: array, items: { type: string } }
           description: Filter by one or more categories (repeat the parameter); each includes its sub-categories unless exact=true
         - { name: exact, in: query, schema: { type: boolean }, description: Match category_id exactly, ignoring sub-categories }
+        - { name: archived, in: query, schema: { type: boolean }, description: "true = retired/sold/lost, false = in_use/idle, omit for all statuses" }
         - { name: q, in: query, schema: { type: string } }
         - name: sort
           in: query

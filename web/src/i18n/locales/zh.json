@@ -14,7 +14,8 @@
     "confirm": "确认",
     "retry": "重试",
     "refresh": "刷新",
-    "collapse": "折叠"
+    "collapse": "折叠",
+    "statusFilter": "状态筛选"
   },
   "errors": {
     "required": "此项为必填项",
@@ -631,7 +632,10 @@
     "noCategory": "未分类",
     "allCategories": "全部分类",
     "monthsUnit": "月",
-    "perDay": "每天"
+    "perDay": "每天",
+    "filterActive": "在用",
+    "filterArchived": "已归档",
+    "emptyArchived": "没有已归档的装备"
   },
   "view": {
     "list": "列表",
