@@ -79,6 +79,8 @@ export function CategoryFilter({
       } else {
         next.delete(childId);
       }
+    } else if (next.has(childId)) {
+      next.delete(childId);
     } else {
       next.add(childId);
     }
