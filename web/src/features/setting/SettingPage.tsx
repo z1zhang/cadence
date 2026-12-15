@@ -43,7 +43,7 @@ export function SettingPage() {
       >
         <TabsList className="w-full">
           {TABS.map(({ key, icon: Icon }) => (
-            <TabsTrigger key={key} value={key} className="flex-1">
+            <TabsTrigger key={key} value={key}>
               <Icon className="size-4 shrink-0" aria-hidden />
               {t(`settings.tabs.${key}`)}
             </TabsTrigger>

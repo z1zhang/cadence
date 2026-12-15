@@ -376,23 +376,21 @@ export function SubscriptionPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Tabs
-          value={activeTab}
-          onValueChange={(value) => selectTab(value as "subscriptions" | "payments")}
-        >
-          <TabsList>
-            <TabsTrigger value="subscriptions">
-              <CreditCardIcon className="size-4 shrink-0" aria-hidden />
-              {t("nav.subscriptions")}
-            </TabsTrigger>
-            <TabsTrigger value="payments">
-              <ReceiptTextIcon className="size-4 shrink-0" aria-hidden />
-              {t("nav.payments")}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => selectTab(value as "subscriptions" | "payments")}
+      >
+        <TabsList>
+          <TabsTrigger value="subscriptions">
+            <CreditCardIcon className="size-4 shrink-0" aria-hidden />
+            {t("nav.subscriptions")}
+          </TabsTrigger>
+          <TabsTrigger value="payments">
+            <ReceiptTextIcon className="size-4 shrink-0" aria-hidden />
+            {t("nav.payments")}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {activeTab === "payments" ? (
         <>
