@@ -112,3 +112,39 @@ func TestDictionaryKindsAndTags(t *testing.T) {
 	status, _ = c.Do("GET", s.URL+"/api/v1/dictionary?kind=unknown", nil, nil)
 	require.Equal(t, 400, status)
 }
+
+// TestEquipmentDeleteRemovesTagLinks verifies the polymorphic tag link cleanup
+// now that target_id has no foreign key on equipment.
+func TestEquipmentDeleteRemovesTagLinks(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+
+	status, body := c.Do("POST", s.URL+"/api/v1/equipment", map[string]any{
+		"name": "Delete Me", "purchase_date": "2025-01-01",
+		"purchase_price": "10", "currency": "USD",
+		"tags": []string{"cleanup-tag"},
+	}, nil)
+	require.Equal(t, 201, status, "equipment: %v", body)
+	equipmentID := body["equipment"].(map[string]any)["id"].(string)
+
+	status, body = c.Do("GET", s.URL+"/api/v1/dictionary?kind=tag", nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, float64(1), tagItemCount(body, "cleanup-tag"))
+
+	status, _ = c.Do("DELETE", s.URL+"/api/v1/equipment/"+equipmentID, nil, nil)
+	require.Equal(t, 204, status)
+
+	status, body = c.Do("GET", s.URL+"/api/v1/dictionary?kind=tag", nil, nil)
+	require.Equal(t, 200, status)
+	require.Equal(t, float64(0), tagItemCount(body, "cleanup-tag"))
+}
+
+func tagItemCount(body map[string]any, name string) float64 {
+	for _, raw := range body["items"].([]any) {
+		item := raw.(map[string]any)
+		if item["name"] == name {
+			return item["item_count"].(float64)
+		}
+	}
+	return -1
+}

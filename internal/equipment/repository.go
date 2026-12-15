@@ -200,14 +200,21 @@ func (r *GORMRepository) Update(ctx context.Context, e Equipment) (Equipment, er
 
 // Delete implements Repository.
 func (r *GORMRepository) Delete(ctx context.Context, workspaceID, id uuid.UUID) error {
-	res := r.db.WithContext(ctx).
-		Where("id = ? AND workspace_id = ?", id, workspaceID).
-		Delete(&Equipment{})
-	if res.Error != nil {
-		return webutil.MapDBError(res.Error)
-	}
-	if res.RowsAffected == 0 {
-		return webutil.MapDBError(gorm.ErrRecordNotFound)
-	}
-	return nil
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(
+			`DELETE FROM cadence_tag WHERE workspace_id = ? AND target_type = 'equipment' AND target_id = ?`,
+			workspaceID, id,
+		).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
+		res := tx.Where("id = ? AND workspace_id = ?", id, workspaceID).
+			Delete(&Equipment{})
+		if res.Error != nil {
+			return webutil.MapDBError(res.Error)
+		}
+		if res.RowsAffected == 0 {
+			return webutil.MapDBError(gorm.ErrRecordNotFound)
+		}
+		return nil
+	})
 }

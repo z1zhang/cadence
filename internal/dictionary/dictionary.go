@@ -147,12 +147,13 @@ const itemCountExpr = `CASE di.kind
     WHEN 'tag' THEN (
         (SELECT COUNT(*) FROM cadence_tag ct
          JOIN cadence_subscription s
-           ON s.id = ct.subscription_id AND s.workspace_id = ct.workspace_id
+           ON s.id = ct.target_id AND s.workspace_id = ct.workspace_id
          WHERE ct.tag_id = di.id AND ct.workspace_id = di.workspace_id
+           AND ct.target_type = 'subscription'
            AND s.deleted_at IS NULL)
         + (SELECT COUNT(*) FROM cadence_tag ct
            WHERE ct.tag_id = di.id AND ct.workspace_id = di.workspace_id
-             AND ct.equipment_id IS NOT NULL))
+             AND ct.target_type = 'equipment'))
     ELSE 0
 END`
 
@@ -471,15 +472,15 @@ func (s *Service) SetSubscriptionTags(ctx context.Context, workspaceID, subscrip
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec(
-			`DELETE FROM cadence_tag WHERE subscription_id = ? AND workspace_id = ?`,
-			subscriptionID, workspaceID,
+			`DELETE FROM cadence_tag WHERE workspace_id = ? AND target_type = 'subscription' AND target_id = ?`,
+			workspaceID, subscriptionID,
 		).Error; err != nil {
 			return webutil.MapDBError(err)
 		}
 		for _, tagID := range ids {
 			if err := tx.Exec(
-				`INSERT INTO cadence_tag (subscription_id, tag_id, workspace_id) VALUES (?, ?, ?)`,
-				subscriptionID, tagID, workspaceID,
+				`INSERT INTO cadence_tag (workspace_id, tag_id, target_type, target_id) VALUES (?, ?, 'subscription', ?)`,
+				workspaceID, tagID, subscriptionID,
 			).Error; err != nil {
 				return webutil.MapDBError(err)
 			}
@@ -500,15 +501,15 @@ func (s *Service) SetEquipmentTags(ctx context.Context, workspaceID, equipmentID
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec(
-			`DELETE FROM cadence_tag WHERE equipment_id = ? AND workspace_id = ?`,
-			equipmentID, workspaceID,
+			`DELETE FROM cadence_tag WHERE workspace_id = ? AND target_type = 'equipment' AND target_id = ?`,
+			workspaceID, equipmentID,
 		).Error; err != nil {
 			return webutil.MapDBError(err)
 		}
 		for _, tagID := range ids {
 			if err := tx.Exec(
-				`INSERT INTO cadence_tag (equipment_id, tag_id, workspace_id) VALUES (?, ?, ?)`,
-				equipmentID, tagID, workspaceID,
+				`INSERT INTO cadence_tag (workspace_id, tag_id, target_type, target_id) VALUES (?, ?, 'equipment', ?)`,
+				workspaceID, tagID, equipmentID,
 			).Error; err != nil {
 				return webutil.MapDBError(err)
 			}
@@ -528,12 +529,12 @@ func (s *Service) SubscriptionTags(ctx context.Context, workspaceID uuid.UUID, i
 		Name string    `gorm:"column:name"`
 	}
 	err := s.db.WithContext(ctx).Raw(`
-		SELECT ct.subscription_id AS id, di.name
+		SELECT ct.target_id AS id, di.name
 		FROM cadence_tag ct
 		JOIN cadence_dictionary_item di
 		  ON di.id = ct.tag_id AND di.workspace_id = ct.workspace_id AND di.kind = 'tag'
-		WHERE ct.workspace_id = ? AND ct.subscription_id IN ?
-		  AND ct.subscription_id IS NOT NULL
+		WHERE ct.workspace_id = ? AND ct.target_type = 'subscription'
+		  AND ct.target_id IN ?
 		ORDER BY di.sort_order, di.name`, workspaceID, ids).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("load subscription tags: %w", err)
@@ -555,12 +556,12 @@ func (s *Service) EquipmentTags(ctx context.Context, workspaceID uuid.UUID, ids 
 		Name string    `gorm:"column:name"`
 	}
 	err := s.db.WithContext(ctx).Raw(`
-		SELECT ct.equipment_id AS id, di.name
+		SELECT ct.target_id AS id, di.name
 		FROM cadence_tag ct
 		JOIN cadence_dictionary_item di
 		  ON di.id = ct.tag_id AND di.workspace_id = ct.workspace_id AND di.kind = 'tag'
-		WHERE ct.workspace_id = ? AND ct.equipment_id IN ?
-		  AND ct.equipment_id IS NOT NULL
+		WHERE ct.workspace_id = ? AND ct.target_type = 'equipment'
+		  AND ct.target_id IN ?
 		ORDER BY di.sort_order, di.name`, workspaceID, ids).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("load equipment tags: %w", err)
