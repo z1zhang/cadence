@@ -676,8 +676,6 @@
     "filterArchivedHint": "已退役、已出售、已丢失",
     "bundle": "套装组",
     "bundlePlaceholder": "输入或选择套装组名称",
-    "bundleHint": "同一套装组的装备会归为一组；留空表示不加入",
-    "priceGiftHint": "赠品或套装里的配件价格可以填 0",
     "bundleMembers": "同套装组"
   },
   "view": {

@@ -680,8 +680,6 @@
     "filterArchivedHint": "Retired, sold and lost",
     "bundle": "Bundle",
     "bundlePlaceholder": "Type or pick a bundle name",
-    "bundleHint": "Items in the same bundle are grouped; leave empty for no bundle",
-    "priceGiftHint": "Gifts or bundled accessories can be priced 0",
     "bundleMembers": "Also in this bundle"
   },
   "view": {

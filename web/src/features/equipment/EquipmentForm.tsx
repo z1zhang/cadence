@@ -176,23 +176,6 @@ export function EquipmentForm({
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="eq-bundle">{t("equipment.bundle")}</Label>
-        <Input
-          id="eq-bundle"
-          list="equipment-bundle-options"
-          maxLength={120}
-          placeholder={t("equipment.bundlePlaceholder")}
-          {...register("bundle_name")}
-        />
-        <datalist id="equipment-bundle-options">
-          {bundles.map((bundle) => (
-            <option key={bundle.id} value={bundle.name} />
-          ))}
-        </datalist>
-        <p className="text-muted-foreground text-xs">{t("equipment.bundleHint")}</p>
-      </div>
-
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">
           <Label htmlFor="eq-brand">{t("equipment.brand")}</Label>
@@ -264,8 +247,6 @@ export function EquipmentForm({
           </div>
         </div>
       </div>
-      <p className="text-muted-foreground -mt-2 text-xs">{t("equipment.priceGiftHint")}</p>
-
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">
           <Label>{t("equipment.warrantyEnd")}</Label>
@@ -291,6 +272,22 @@ export function EquipmentForm({
       <div className="flex flex-col gap-2">
         <Label htmlFor="eq-serial">{t("equipment.serial")}</Label>
         <Input id="eq-serial" {...register("serial_number")} />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="eq-bundle">{t("equipment.bundle")}</Label>
+        <Input
+          id="eq-bundle"
+          list="equipment-bundle-options"
+          maxLength={120}
+          placeholder={t("equipment.bundlePlaceholder")}
+          {...register("bundle_name")}
+        />
+        <datalist id="equipment-bundle-options">
+          {bundles.map((bundle) => (
+            <option key={bundle.id} value={bundle.name} />
+          ))}
+        </datalist>
       </div>
 
       <div className="flex flex-col gap-2">
