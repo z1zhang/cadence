@@ -679,8 +679,10 @@
     "filterActiveHint": "Active and idle",
     "filterArchivedHint": "Retired, sold and lost",
     "bundle": "Bundle",
-    "bundlePlaceholder": "Type or pick a bundle name",
-    "bundleMembers": "Also in this bundle"
+    "bundlePlaceholder": "Name the new bundle",
+    "bundleMembers": "Also in this bundle",
+    "noBundle": "No bundle",
+    "bundleNew": "New bundle…"
   },
   "view": {
     "list": "List",

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -26,6 +26,8 @@ import { format } from "date-fns";
 
 // Radix forbids an empty item value; "no category" travels as this key.
 const NO_CATEGORY = "__none__";
+const NO_BUNDLE = "__no_bundle__";
+const NEW_BUNDLE = "__new_bundle__";
 
 function buildSchema(t: (k: string, o?: Record<string, unknown>) => string) {
   return z.object({
@@ -89,6 +91,8 @@ export function EquipmentForm({
     handleSubmit,
     control,
     setValue,
+    setError,
+    clearErrors,
     watch,
     formState: { errors },
   } = useForm<EquipmentFormValues>({
@@ -120,12 +124,24 @@ export function EquipmentForm({
         },
   });
 
+  const [creatingBundle, setCreatingBundle] = useState(false);
   const err = (msg?: string) => (msg ? <p className="text-destructive text-sm">{msg}</p> : null);
 
   const imageUrl = watch("image_url");
 
   return (
-    <form className="flex flex-col gap-5" onSubmit={(e) => void handleSubmit(onSubmit)(e)}>
+    <form
+      className="flex flex-col gap-5"
+      onSubmit={(e) =>
+        void handleSubmit((values) => {
+          if (creatingBundle && !values.bundle_name?.trim()) {
+            setError("bundle_name", { type: "required", message: t("errors.required") });
+            return;
+          }
+          onSubmit(values);
+        })(e)
+      }
+    >
       {/* Icon owns a full row: preview, icon search and a local upload. */}
       <LogoPicker
         value={imageUrl || undefined}
@@ -275,19 +291,65 @@ export function EquipmentForm({
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor="eq-bundle">{t("equipment.bundle")}</Label>
-        <Input
-          id="eq-bundle"
-          list="equipment-bundle-options"
-          maxLength={120}
-          placeholder={t("equipment.bundlePlaceholder")}
-          {...register("bundle_name")}
+        <Label>{t("equipment.bundle")}</Label>
+        <Controller
+          control={control}
+          name="bundle_name"
+          render={({ field }) => {
+            const current = field.value ?? "";
+            const names = bundles.map((bundle) => bundle.name);
+            if (!creatingBundle && current && !names.includes(current)) {
+              names.push(current);
+            }
+            return (
+              <>
+                <Select
+                  value={creatingBundle ? NEW_BUNDLE : current || NO_BUNDLE}
+                  onValueChange={(value) => {
+                    clearErrors("bundle_name");
+                    if (value === NEW_BUNDLE) {
+                      setCreatingBundle(true);
+                      field.onChange("");
+                      return;
+                    }
+                    setCreatingBundle(false);
+                    field.onChange(value === NO_BUNDLE ? "" : value);
+                  }}
+                >
+                  <SelectTrigger aria-label={t("equipment.bundle")}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_BUNDLE}>{t("equipment.noBundle")}</SelectItem>
+                    {names.map((name) => (
+                      <SelectItem key={name} value={name}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value={NEW_BUNDLE}>{t("equipment.bundleNew")}</SelectItem>
+                  </SelectContent>
+                </Select>
+                {creatingBundle ? (
+                  <>
+                    <Input
+                      id="eq-bundle-name"
+                      autoFocus
+                      maxLength={120}
+                      placeholder={t("equipment.bundlePlaceholder")}
+                      aria-label={t("equipment.bundlePlaceholder")}
+                      value={current}
+                      onChange={(event) => {
+                        clearErrors("bundle_name");
+                        field.onChange(event.target.value);
+                      }}
+                    />
+                    {err(errors.bundle_name?.message)}
+                  </>
+                ) : null}
+              </>
+            );
+          }}
         />
-        <datalist id="equipment-bundle-options">
-          {bundles.map((bundle) => (
-            <option key={bundle.id} value={bundle.name} />
-          ))}
-        </datalist>
       </div>
 
       <div className="flex flex-col gap-2">

@@ -675,8 +675,10 @@
     "filterActiveHint": "活跃中、闲置",
     "filterArchivedHint": "已退役、已出售、已丢失",
     "bundle": "套装组",
-    "bundlePlaceholder": "输入或选择套装组名称",
-    "bundleMembers": "同套装组"
+    "bundlePlaceholder": "输入新套装组名称",
+    "bundleMembers": "同套装组",
+    "noBundle": "无套装组",
+    "bundleNew": "新建套装组…"
   },
   "view": {
     "list": "列表",
