@@ -49,14 +49,6 @@ additionalProperties:
         default: ""
         envKey: PANEL_DB_HOST
         required: true
-    - default: 5432
-      edit: true
-      envKey: PANEL_DB_PORT
-      labelEn: Database Port
-      labelZh: 数据库端口
-      required: true
-      rule: paramPort
-      type: number
     - default: cadence
       edit: false
       envKey: PANEL_DB_NAME
