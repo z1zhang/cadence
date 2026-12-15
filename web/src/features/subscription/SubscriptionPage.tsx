@@ -588,7 +588,7 @@ export function SubscriptionPage() {
                       )}
                     </span>
                   </TableStickyCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell>
                     <div className="flex flex-col items-start gap-1">
                       <span>
                         {s.category_id
@@ -604,7 +604,7 @@ export function SubscriptionPage() {
                   <TableCell className="text-right tabular-nums">
                     <MoneyDisplay amount={s.amount} currency={s.currency} />
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell>
                     {/* Manual renewals have no next_billing_date; the
                         period end is the date to act on. */}
                     {s.next_billing_date ?? s.current_period_end ? (
