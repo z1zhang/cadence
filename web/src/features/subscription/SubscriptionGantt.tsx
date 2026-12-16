@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   addDays,
@@ -24,7 +33,6 @@ import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { MoneyDisplay } from "@/components/data-display/money";
 import { SubscriptionStatusBadge } from "@/components/data-display/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/util";
 
 const LABEL_WIDTH = 280;
@@ -46,6 +54,16 @@ type GanttBar = {
   permanent: boolean;
   billed: boolean;
   current: boolean;
+  billCount?: number;
+  notes?: string[];
+};
+
+type BarTooltip = {
+  subscriptionName: string;
+  kindLabel: string;
+  permanent: boolean;
+  start: Date;
+  end: Date;
   billCount?: number;
   notes?: string[];
 };
@@ -345,6 +363,41 @@ export function SubscriptionGantt({
   const todayInRange = chart.today >= chart.start && chart.today < chart.end;
   const scrollRef = useRef<HTMLDivElement>(null);
   const pendingCenterRef = useRef<number | null>(null);
+  const [barTooltip, setBarTooltip] = useState<BarTooltip | null>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const pointerRef = useRef({ x: 0, y: 0 });
+
+  const positionTooltip = useCallback(() => {
+    const element = tooltipRef.current;
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    const margin = 8;
+    const gap = 12;
+    const { x, y } = pointerRef.current;
+    let left = x + gap;
+    let top = y + gap;
+    if (left + rect.width > window.innerWidth - margin) {
+      left = x - rect.width - gap;
+    }
+    if (top + rect.height > window.innerHeight - margin) {
+      top = y - rect.height - gap;
+    }
+    left = Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - rect.width - margin));
+    top = Math.min(Math.max(margin, top), Math.max(margin, window.innerHeight - rect.height - margin));
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+    element.style.visibility = "visible";
+  }, []);
+
+  useLayoutEffect(() => {
+    if (barTooltip) positionTooltip();
+  }, [barTooltip, positionTooltip]);
+
+  const showBarTooltip = (event: PointerEvent<HTMLButtonElement>, data: BarTooltip) => {
+    if (event.pointerType === "touch") return;
+    pointerRef.current = { x: event.clientX, y: event.clientY };
+    setBarTooltip(data);
+  };
 
   // Historical bills can push the range years back; keep today centered on
   // first render and whenever the range changes. Zooming preserves the
@@ -446,7 +499,11 @@ export function SubscriptionGantt({
         </div>
       </div>
 
-      <div ref={scrollRef} className="overflow-x-auto rounded-lg border">
+      <div
+        ref={scrollRef}
+        className="overflow-x-auto rounded-lg border"
+        onScroll={() => setBarTooltip(null)}
+      >
         <div className="min-w-max">
           <div className="bg-muted flex border-b">
             {!compact ? (
@@ -659,70 +716,63 @@ export function SubscriptionGantt({
                               ? "border-muted-foreground/30 bg-muted text-muted-foreground"
                               : "border-primary/60 bg-primary/20 text-foreground";
 
+                    const tooltipData: BarTooltip = {
+                      subscriptionName: subscription.name,
+                      kindLabel,
+                      permanent: bar.permanent,
+                      start: bar.start,
+                      end: bar.end,
+                      billCount: bar.billCount,
+                      notes: bar.notes,
+                    };
+
                     return (
-                      <Tooltip
+                      <button
                         key={`${bar.start.toISOString()}-${bar.end.toISOString()}-${index}`}
+                        type="button"
+                        onClick={() => onSelect?.(subscription.id)}
+                        aria-label={`${subscription.name} · ${periodLabel}`}
+                        onPointerEnter={(event) => showBarTooltip(event, tooltipData)}
+                        onPointerMove={(event) => {
+                          if (event.pointerType === "touch") return;
+                          pointerRef.current = { x: event.clientX, y: event.clientY };
+                          positionTooltip();
+                        }}
+                        onPointerLeave={() => setBarTooltip(null)}
+                        onFocus={(event) => {
+                          if (!event.currentTarget.matches(":focus-visible")) return;
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          const visibleLeft = Math.max(rect.left, 0);
+                          const visibleRight = Math.min(rect.right, window.innerWidth);
+                          pointerRef.current = {
+                            x:
+                              visibleRight > visibleLeft
+                                ? (visibleLeft + visibleRight) / 2
+                                : Math.min(Math.max(rect.left, 8), window.innerWidth - 8),
+                            y: Math.max(rect.top, 8),
+                          };
+                          setBarTooltip(tooltipData);
+                        }}
+                        onBlur={() => setBarTooltip(null)}
+                        className={cn(
+                          "absolute z-20 flex h-7 items-center overflow-hidden border px-2 text-left text-[11px] font-medium transition-[filter] hover:z-[25] hover:scale-y-125 hover:brightness-110 hover:shadow-md",
+                          !connectedPrev && "rounded-l-full",
+                          !connectedNext && "rounded-r-full",
+                          connectedPrev && "border-l-0",
+                          connectedNext && "border-r-0",
+                          barClass,
+                        )}
+                        style={{
+                          top: lanesTop + lane * (BAR_HEIGHT + BAR_GAP),
+                          left: `calc(${left}% + ${insetLeft}px)`,
+                          width: `calc(${width}% - ${insetLeft + insetRight - overlapNext}px)`,
+                          minWidth: 4,
+                        }}
                       >
-                        <TooltipTrigger asChild>
-                          <button
-                            type="button"
-                            onClick={() => onSelect?.(subscription.id)}
-                            aria-label={`${subscription.name} · ${periodLabel}`}
-                            className={cn(
-                              "absolute z-20 flex h-7 items-center overflow-hidden border px-2 text-left text-[11px] font-medium transition-[filter] hover:z-[25] hover:scale-y-125 hover:brightness-110 hover:shadow-md",
-                              !connectedPrev && "rounded-l-full",
-                              !connectedNext && "rounded-r-full",
-                              connectedPrev && "border-l-0",
-                              connectedNext && "border-r-0",
-                              barClass,
-                            )}
-                          style={{
-                            top: lanesTop + lane * (BAR_HEIGHT + BAR_GAP),
-                            left: `calc(${left}% + ${insetLeft}px)`,
-                            width: `calc(${width}% - ${insetLeft + insetRight - overlapNext}px)`,
-                            minWidth: 4,
-                            }}
-                          >
-                            <span className="truncate">
-                              {bar.permanent ? t("subscriptions.gantt.permanent") : ""}
-                            </span>
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent className="max-w-xs">
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-medium">{subscription.name}</span>
-                            <span>{kindLabel}</span>
-                            {!bar.permanent ? (
-                              <span className="text-muted-foreground">
-                                {format(bar.start, "yyyy-MM-dd")} –{" "}
-                                {format(bar.end, "yyyy-MM-dd")}
-                              </span>
-                            ) : null}
-                            {bar.billCount ? (
-                              <span className="text-muted-foreground">
-                                {t("subscriptionDetail.paymentsSummary", {
-                                  count: bar.billCount,
-                                })}
-                              </span>
-                            ) : null}
-                            {bar.notes && bar.notes.length > 0 ? (
-                              <span className="flex flex-col gap-0.5 border-t pt-1">
-                                <span className="text-muted-foreground">
-                                  {t("payments.notes")}
-                                </span>
-                                {bar.notes.map((note, noteIndex) => (
-                                  <span
-                                    key={`${noteIndex}-${note}`}
-                                    className="text-muted-foreground whitespace-pre-wrap"
-                                  >
-                                    {note}
-                                  </span>
-                                ))}
-                              </span>
-                            ) : null}
-                          </div>
-                        </TooltipContent>
-                      </Tooltip>
+                        <span className="truncate">
+                          {bar.permanent ? t("subscriptions.gantt.permanent") : ""}
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
@@ -731,6 +781,48 @@ export function SubscriptionGantt({
           })}
         </div>
       </div>
+      {barTooltip
+        ? createPortal(
+            <div
+              ref={tooltipRef}
+              role="tooltip"
+              style={{ left: 0, top: 0, visibility: "hidden" }}
+              className="bg-popover text-popover-foreground pointer-events-none fixed z-[100] max-w-xs overflow-hidden rounded-md border px-2 py-1 text-xs shadow-md"
+            >
+              <div className="flex flex-col gap-0.5">
+                <span className="font-medium">{barTooltip.subscriptionName}</span>
+                <span>{barTooltip.kindLabel}</span>
+                {!barTooltip.permanent ? (
+                  <span className="text-muted-foreground">
+                    {format(barTooltip.start, "yyyy-MM-dd")} –{" "}
+                    {format(barTooltip.end, "yyyy-MM-dd")}
+                  </span>
+                ) : null}
+                {barTooltip.billCount ? (
+                  <span className="text-muted-foreground">
+                    {t("subscriptionDetail.paymentsSummary", {
+                      count: barTooltip.billCount,
+                    })}
+                  </span>
+                ) : null}
+                {barTooltip.notes && barTooltip.notes.length > 0 ? (
+                  <span className="flex flex-col gap-0.5 border-t pt-1">
+                    <span className="text-muted-foreground">{t("payments.notes")}</span>
+                    {barTooltip.notes.map((note, noteIndex) => (
+                      <span
+                        key={`${noteIndex}-${note}`}
+                        className="text-muted-foreground whitespace-pre-wrap"
+                      >
+                        {note}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
