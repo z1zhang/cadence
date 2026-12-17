@@ -31,6 +31,7 @@ import { CategoryFilter } from "@/components/data-display/CategoryFilter";
 import { TagBadges } from "@/components/data-display/TagBadges";
 import { ArchivedToggle, type ArchiveScope } from "@/components/data-display/ArchivedToggle";
 import { useViewMode } from "@/hooks/use-view-mode";
+import { useSortPreference } from "@/hooks/use-sort-preference";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -69,9 +70,9 @@ import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
 import { SubscriptionGantt } from "./SubscriptionGantt";
 
-const SORTS = ["created_at_desc", "next_billing_date", "amount_desc", "amount", "name"] as const;
+const SORTS = ["next_billing_date", "created_at_desc", "amount_desc", "amount", "name"] as const;
 type Sort = (typeof SORTS)[number];
-const DEFAULT_SORT: Sort = "created_at_desc";
+const DEFAULT_SORT: Sort = "next_billing_date";
 
 export function SubscriptionPage() {
   const { t } = useTranslation();
@@ -110,7 +111,7 @@ export function SubscriptionPage() {
   const { page, pageSize, setPage, setPageSize } = usePagination();
   // List vs cards; the choice is remembered per page.
   const [view, setView] = useViewMode("subscriptions");
-  const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
+  const [sort, setSort] = useSortPreference<Sort>("subscriptions", DEFAULT_SORT, SORTS);
   const { data: dictionary = [] } = useDictionary();
   const categories = dictionary.filter((item) => item.kind === "subscription_category");
   const categoryIconById = new Map(categories.map((c) => [c.id, c.icon]));

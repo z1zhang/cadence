@@ -67,13 +67,14 @@ import {
 import { TableSkeleton } from "@/components/data-display/TableSkeleton";
 import { ViewModeToggle } from "@/components/data-display/ViewModeToggle";
 import { useViewMode } from "@/hooks/use-view-mode";
+import { useSortPreference } from "@/hooks/use-sort-preference";
 
 import { EquipmentForm, type EquipmentFormValues } from "./EquipmentForm";
 
 const SORTS = ["purchase_desc", "daily_desc", "daily_asc", "price_desc", "name"] as const;
 type Sort = (typeof SORTS)[number];
 
-const DEFAULT_SORT = "__default__";
+const DEFAULT_SORT: Sort = "purchase_desc";
 
 function bundleBadge(name?: string) {
   return name ? (
@@ -108,7 +109,7 @@ export function EquipmentPage() {
     setSearchParams(next, { replace: true });
     setPage(1);
   };
-  const [sort, setSort] = useState<string>(DEFAULT_SORT);
+  const [sort, setSort] = useSortPreference<Sort>("equipment", DEFAULT_SORT, SORTS);
   const [statusScope, setStatusScope] = useState<ArchiveScope>("active");
   const archivedOnly = statusScope === "archived";
   const [search, setSearch] = useState("");
@@ -137,7 +138,7 @@ export function EquipmentPage() {
                 ? { archived: false }
                 : {}),
             ...(categoryIds.length ? { category_id: categoryIds } : {}),
-            ...(sort !== DEFAULT_SORT ? { sort: sort as Sort } : {}),
+            ...(sort !== DEFAULT_SORT ? { sort } : {}),
             ...(q ? { q } : {}),
           },
         },
@@ -397,7 +398,7 @@ export function EquipmentPage() {
           <Select
             value={sort}
             onValueChange={(value) => {
-              setSort(value);
+              setSort(value as Sort);
               setPage(1);
             }}
           >
@@ -405,10 +406,9 @@ export function EquipmentPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={DEFAULT_SORT}>{t("equipment.sort.purchase_desc")}</SelectItem>
-              {SORTS.filter((s) => s !== "purchase_desc").map((s) => (
-                <SelectItem key={s} value={s}>
-                  {t(`equipment.sort.${s}`)}
+              {SORTS.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {t(`equipment.sort.${option}`)}
                 </SelectItem>
               ))}
             </SelectContent>

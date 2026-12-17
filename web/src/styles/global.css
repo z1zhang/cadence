@@ -121,22 +121,22 @@
     background: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
   }
 
-  /* Tactile press for clickables that are not the Button component
-     (the sidebar uses <a>): instant on press, eased back over 200ms so even
-     a quick click is visible. Dropdown/popover triggers are deliberately
-     excluded — Radix measures the trigger while it is scaled, which makes
-     the open panel jump. */
-  button:not(:disabled):not([aria-haspopup]):not([role="combobox"]),
-  [role="button"]:not([aria-disabled="true"]):not([aria-haspopup]),
+  /* Unified subtle press for all clickables, including dropdown triggers.
+     Brightness is used instead of scale because Radix measures a trigger
+     while it is active to position dropdown/popover panels. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="combobox"]:not([aria-disabled="true"]),
   nav a {
-    transition-property: color, background-color, border-color, box-shadow, scale !important;
+    transition-property: color, background-color, border-color, box-shadow, filter !important;
     transition-duration: 200ms !important;
     transition-timing-function: ease-out !important;
   }
-  button:not(:disabled):not([aria-haspopup]):not([role="combobox"]):active,
-  [role="button"]:not([aria-disabled="true"]):not([aria-haspopup]):active,
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active,
+  [role="combobox"]:not([aria-disabled="true"]):active,
   nav a:active {
-    scale: 0.96;
+    filter: brightness(0.95) !important;
     transition-duration: 0ms !important;
   }
 
