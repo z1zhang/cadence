@@ -3,7 +3,9 @@
 // Migration integration test: runs against a REAL PostgreSQL instance.
 // Configure with:
 //
-//	CADENCE_DATABASE_URL=postgres://cadence:<pw>@192.168.1.202:5432/cadence?sslmode=disable
+//	CADENCE_DATABASE_HOST=192.168.1.202 CADENCE_DATABASE_PORT=5432 \
+//	CADENCE_DATABASE_USER=cadence CADENCE_DATABASE_PASSWORD=<pw> \
+//	CADENCE_DATABASE_NAME=cadence CADENCE_DATABASE_SSLMODE=disable
 //	go test -tags=integration ./internal/platform/database/
 //
 // The test creates an ephemeral scratch database, applies all
@@ -35,9 +37,10 @@ import (
 const migrationRelPath = "../../../db/migrations"
 
 func TestMigrationsUpAndDown(t *testing.T) {
-	baseURL := config.Env("DATABASE_URL")
+	baseURL, err := config.DatabaseURLFromEnv()
+	require.NoError(t, err)
 	if baseURL == "" {
-		t.Skip("CADENCE_DATABASE_URL not set; skipping integration test")
+		t.Skip("CADENCE_DATABASE_HOST not set; skipping integration test")
 	}
 
 	ctx := context.Background()
@@ -116,9 +119,10 @@ func TestMigrationsUpAndDown(t *testing.T) {
 // SQL can be executed directly (e.g. by 1Panel/psql), then the application's
 // startup migration applies the remaining versioned migrations.
 func TestBootstrapSQLCanBeImportedThenMigrated(t *testing.T) {
-	baseURL := config.Env("DATABASE_URL")
+	baseURL, err := config.DatabaseURLFromEnv()
+	require.NoError(t, err)
 	if baseURL == "" {
-		t.Skip("CADENCE_DATABASE_URL not set; skipping integration test")
+		t.Skip("CADENCE_DATABASE_HOST not set; skipping integration test")
 	}
 	ctx := context.Background()
 

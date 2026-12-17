@@ -13,7 +13,7 @@ func TestDotEnvLoadingAndPrecedence(t *testing.T) {
 		"# comment\n"+
 			"CADENCE_HTTP_ADDR=:9999\n"+
 			"CADENCE_LOG_LEVEL=debug\n"+
-			"CADENCE_DATABASE_URL=postgres://from-dotenv:pw@host:5432/db\n"+
+			"CADENCE_PROBE=from-dotenv\n"+
 			"QUOTED='value with spaces'\n"+
 			"INLINE=value # trailing comment\n"+
 			"NO_EQUALS_LINE\n"), 0o600); err != nil {
@@ -26,7 +26,7 @@ func TestDotEnvLoadingAndPrecedence(t *testing.T) {
 	t.Cleanup(func() {
 		for _, k := range []string{
 			"CADENCE_HTTP_ADDR", "CADENCE_LOG_LEVEL",
-			"CADENCE_DATABASE_URL", "QUOTED", "INLINE",
+			"CADENCE_PROBE", "QUOTED", "INLINE",
 		} {
 			_ = os.Unsetenv(k)
 		}
@@ -49,12 +49,12 @@ func TestDotEnvLoadingAndPrecedence(t *testing.T) {
 	})
 
 	t.Run("real env beats .env", func(t *testing.T) {
-		t.Setenv("CADENCE_DATABASE_URL", "postgres://from-env@h/db")
+		t.Setenv("CADENCE_PROBE", "from-env")
 
 		applyDotEnvFile(path)
 
-		if got := os.Getenv("CADENCE_DATABASE_URL"); got != "postgres://from-env@h/db" {
-			t.Errorf("CADENCE_DATABASE_URL = %q, want the env value", got)
+		if got := os.Getenv("CADENCE_PROBE"); got != "from-env" {
+			t.Errorf("CADENCE_PROBE = %q, want the env value", got)
 		}
 	})
 

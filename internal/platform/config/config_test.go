@@ -11,8 +11,8 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(): %v", err)
 	}
-	if cfg.HTTP.Addr != ":8080" {
-		t.Errorf("default http.addr = %q, want :8080", cfg.HTTP.Addr)
+	if cfg.HTTP.Addr != ":9004" {
+		t.Errorf("default http.addr = %q, want :9004", cfg.HTTP.Addr)
 	}
 	if cfg.Session.TTL != 720*time.Hour {
 		t.Errorf("default session.ttl = %v, want 720h", cfg.Session.TTL)
@@ -24,7 +24,6 @@ func TestLoadDefaults(t *testing.T) {
 
 func TestLoadEnvOverrides(t *testing.T) {
 	t.Setenv("CADENCE_HTTP_ADDR", ":9090")
-	t.Setenv("CADENCE_DATABASE_URL", "postgres://u:p@h:5432/db")
 	t.Setenv("CADENCE_LOG_LEVEL", "debug")
 
 	cfg, err := Load()
@@ -34,11 +33,20 @@ func TestLoadEnvOverrides(t *testing.T) {
 	if cfg.HTTP.Addr != ":9090" {
 		t.Errorf("http.addr = %q, want :9090", cfg.HTTP.Addr)
 	}
-	if cfg.Database.URL != "postgres://u:p@h:5432/db" {
-		t.Errorf("database.url = %q, want overridden value", cfg.Database.URL)
-	}
 	if cfg.Log.Level != "debug" {
 		t.Errorf("log.level = %q, want debug", cfg.Log.Level)
+	}
+}
+
+func TestLoadIgnoresLegacyPrefix(t *testing.T) {
+	t.Setenv("SUBTRACK_HTTP_ADDR", ":9999")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load(): %v", err)
+	}
+	if cfg.HTTP.Addr != ":9004" {
+		t.Errorf("http.addr = %q, want built-in default :9004", cfg.HTTP.Addr)
 	}
 }
 
@@ -50,7 +58,9 @@ func TestLoadRejectsBadValues(t *testing.T) {
 }
 
 func TestLoadDatabaseFromParts(t *testing.T) {
-	t.Setenv("CADENCE_DATABASE_URL", "")
+	// The old connection-string variable is no longer supported; the
+	// discrete fields must be used even when it is present.
+	t.Setenv("CADENCE_DATABASE_URL", "postgres://legacy:legacy@ignored:5432/ignored?sslmode=disable")
 	t.Setenv("CADENCE_DATABASE_HOST", "db.example")
 	t.Setenv("CADENCE_DATABASE_PORT", "5433")
 	t.Setenv("CADENCE_DATABASE_USER", "cadence_user")
@@ -80,7 +90,6 @@ func TestLoadDatabaseFromParts(t *testing.T) {
 
 func TestSessionTTLOverride(t *testing.T) {
 	t.Setenv("CADENCE_SESSION_TTL", "48h")
-	t.Setenv("CADENCE_DATABASE_URL", "postgres://u:p@h:5432/db")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load(): %v", err)
@@ -93,7 +102,6 @@ func TestSessionTTLOverride(t *testing.T) {
 // TestLoginRateLimitOverride: the documented CADENCE_LOGIN_RATE_LIMIT used
 // to be ignored (the limiter was hard-coded in main).
 func TestLoginRateLimitOverride(t *testing.T) {
-	t.Setenv("CADENCE_DATABASE_URL", "postgres://u:p@h:5432/db")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load(): %v", err)

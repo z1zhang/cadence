@@ -12,25 +12,25 @@ import (
 
 func TestWorkspacesCurrent(t *testing.T) {
 	s := testsupport.NewServer(t)
-	c, _ := testsupport.RegisterUser(t, s)
+	c, _ := testsupport.RegisterUserWithDefaultCurrency(t, s)
 
 	status, body := c.Do("GET", s.URL+"/api/v1/workspaces/current", nil, nil)
 	require.Equal(t, 200, status, "body: %v", body)
 	ws := body["workspace"].(map[string]any)
 	require.Equal(t, "personal", ws["type"])
 	require.Equal(t, "Personal", ws["name"])
-	require.Equal(t, "USD", ws["base_currency"])
+	require.Equal(t, "CNY", ws["base_currency"])
 	require.Equal(t, "UTC", ws["timezone"])
 	require.Equal(t, "owner", body["role"])
 	wsID := ws["id"].(string)
 
 	// PATCH settings.
 	status, body = c.Do("PATCH", s.URL+"/api/v1/workspaces/current", map[string]string{
-		"name": "My Money", "base_currency": "CNY", "timezone": "Asia/Shanghai",
+		"name": "My Money", "base_currency": "USD", "timezone": "Asia/Shanghai",
 	}, nil)
 	require.Equal(t, 200, status, "body: %v", body)
 	ws = body["workspace"].(map[string]any)
-	require.Equal(t, "CNY", ws["base_currency"])
+	require.Equal(t, "USD", ws["base_currency"])
 	require.Equal(t, "Asia/Shanghai", ws["timezone"])
 
 	// Invalid settings are rejected with field errors.

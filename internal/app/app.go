@@ -44,8 +44,8 @@ type Syncer interface {
 }
 
 // RegisterJobs adds the periodic background jobs. cmd/api embeds them in
-// the API process; cmd/worker runs them standalone. Both go through the
-// scheduler's advisory lock, so only one process actually ticks.
+// the API process; the scheduler's advisory lock still keeps exactly one
+// runner active if multiple API processes are started.
 func RegisterJobs(s *scheduler.Scheduler, db *gorm.DB, syncer Syncer) {
 	s.Register(
 		"reminders",
@@ -95,8 +95,6 @@ type Config struct {
 	SessionTTL time.Duration
 	// LoginRate is the shared login rate limiter; nil disables limiting.
 	LoginRate *security.RateLimiter
-	// ExchangeSyncAt is the daily exchange sync time (HH:MM UTC).
-	ExchangeSyncAt string
 	// IconSearchLimit tunes icon search; zero uses the default.
 	IconSearchLimit int
 }
@@ -129,7 +127,7 @@ func Mount(r chi.Router, pool *pgxpool.Pool, db *gorm.DB, cfg Config, log *slog.
 	dataSourceSvc := datasource.NewService(
 		datasource.NewRepository(db), builtin.Registry(),
 		datasource.Options{IconSearchLimit: cfg.IconSearchLimit})
-	exchangeSvc := exchange.NewService(dataSourceSvc, currencySvc, wsRepo, log, cfg.ExchangeSyncAt)
+	exchangeSvc := exchange.NewService(dataSourceSvc, currencySvc, wsRepo, log)
 	dataSourceHandler := datasource.NewHandler(dataSourceSvc, exchangeSvc, log)
 	subscriptionSvc := subscription.NewService(subscription.NewRepository(db))
 	subscriptionHandler := subscription.NewHandler(subscriptionSvc, dictionarySvc, log)

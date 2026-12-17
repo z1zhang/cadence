@@ -6,8 +6,8 @@
 //	migrate -url postgres://... down N    # roll back N versions
 //	migrate -url postgres://... version   # show current version
 //
-// The database URL defaults to CADENCE_DATABASE_URL (SUBTRACK_ still works),
-// or is assembled from CADENCE_DATABASE_HOST/PORT/USER/PASSWORD/NAME/SSLMODE.
+// The database connection is assembled from
+// CADENCE_DATABASE_HOST/PORT/USER/PASSWORD/NAME/SSLMODE.
 package main
 
 import (

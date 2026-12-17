@@ -14,7 +14,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       // Dev only: API calls go to the local Go server.
-      "/api": "http://localhost:8080",
+      "/api": "http://localhost:9004",
     },
   },
   build: {

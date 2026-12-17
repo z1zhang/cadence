@@ -47,12 +47,12 @@ COPY --from=frontend /web/dist /app/web/dist
 COPY db/migrations /app/db/migrations
 
 USER cadence
-ENV CADENCE_HTTP_ADDR=:8080 \
+ENV CADENCE_HTTP_ADDR=:9004 \
     CADENCE_WEB_DIST=/app/web/dist
-EXPOSE 8080
+EXPOSE 9004
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD curl -fsS http://localhost:8080/healthz || exit 1
+  CMD curl -fsS http://localhost:9004/healthz || exit 1
 
 # Run migrations then start the API.
 ENTRYPOINT ["/bin/sh", "-c", "/app/migrate up && exec /app/api"]

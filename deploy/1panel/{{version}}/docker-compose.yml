@@ -6,7 +6,7 @@ services:
     networks:
       - 1panel-network
     ports:
-      - "${PANEL_APP_PORT_HTTP}:8080"
+      - "${PANEL_APP_PORT_HTTP}:9004"
     environment:
       - "CADENCE_DATABASE_HOST=${PANEL_DB_HOST}"
       - "CADENCE_DATABASE_PORT=${PANEL_DB_PORT}"
@@ -17,9 +17,8 @@ services:
       - "CADENCE_SESSION_COOKIE_NAME=cadence_session"
       - "CADENCE_LOG_FORMAT=prod"
       - "CADENCE_LOG_LEVEL=info"
-      - "CADENCE_WORKER_EMBEDDED=true"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:9004/healthz"]
       interval: 10s
       timeout: 5s
       retries: 3

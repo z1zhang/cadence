@@ -58,15 +58,12 @@ type Service struct {
 	rates      RateWriter
 	workspaces WorkspaceReader
 	log        *slog.Logger
-	syncAt     string // HH:MM UTC
 }
 
-// NewService builds the sync service. syncAt defaults to 00:00.
-func NewService(sources SourceReader, rates RateWriter, workspaces WorkspaceReader, log *slog.Logger, syncAt string) *Service {
-	if syncAt == "" {
-		syncAt = "00:00"
-	}
-	return &Service{sources: sources, rates: rates, workspaces: workspaces, log: log, syncAt: syncAt}
+// NewService builds the sync service. The daily sync time is stored in the
+// exchange-sync job configuration and defaults to 00:00 UTC.
+func NewService(sources SourceReader, rates RateWriter, workspaces WorkspaceReader, log *slog.Logger) *Service {
+	return &Service{sources: sources, rates: rates, workspaces: workspaces, log: log}
 }
 
 // SyncSource runs one sync for a specific source. Manual and scheduled
@@ -221,14 +218,14 @@ func (s *Service) SyncAllExchange(ctx context.Context, workspaceID *uuid.UUID) i
 	return synced
 }
 
-// SyncDueAt is SyncDue with an explicit "HH:MM" UTC schedule (empty means
-// use the configured value). The scheduler passes the value stored in
-// job_config, so the daily time is editable at runtime.
+// SyncDueAt runs due sources with an explicit "HH:MM" UTC schedule. The
+// scheduler passes the value stored in job_config; an empty value falls
+// back to 00:00 UTC.
 func (s *Service) SyncDueAt(ctx context.Context, dailyAt string) {
 	now := time.Now().UTC()
-	at := s.syncAt
-	if dailyAt != "" {
-		at = dailyAt
+	at := dailyAt
+	if at == "" {
+		at = "00:00"
 	}
 	scheduled := scheduledToday(now, at)
 	due, err := s.sources.ListDueExchange(ctx, scheduled, now.Add(-retryAfter), maxFailuresPerDay)

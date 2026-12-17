@@ -67,7 +67,7 @@ func (r *GORMRepository) CreateUser(ctx context.Context, user User) (User, uuid.
 			ID:           uuid.New(),
 			Name:         "Personal",
 			Type:         "personal",
-			BaseCurrency: "USD",
+			BaseCurrency: "CNY",
 			Timezone:     "UTC",
 		}
 		if err := tx.Create(&ws).Error; err != nil {

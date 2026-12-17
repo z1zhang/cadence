@@ -2,7 +2,9 @@
 
 // Auth integration tests run against a REAL PostgreSQL instance.
 //
-//	CADENCE_DATABASE_URL=postgres://cadence:<pw>@192.168.1.202:5432/cadence?sslmode=disable
+//	CADENCE_DATABASE_HOST=192.168.1.202 CADENCE_DATABASE_PORT=5432 \
+//	CADENCE_DATABASE_USER=cadence CADENCE_DATABASE_PASSWORD=<pw> \
+//	CADENCE_DATABASE_NAME=cadence CADENCE_DATABASE_SSLMODE=disable
 //	go test -tags=integration ./internal/identity/
 //
 // They cover service-side user creation, username login, session lifecycle,
@@ -44,9 +46,10 @@ func setupServer(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 func setupServerWithRate(t *testing.T, limiter *security.RateLimiter) (*httptest.Server, *pgxpool.Pool) {
 	t.Helper()
 
-	dbURL := config.Env("DATABASE_URL")
+	dbURL, err := config.DatabaseURLFromEnv()
+	require.NoError(t, err)
 	if dbURL == "" {
-		t.Skip("CADENCE_DATABASE_URL not set; skipping integration test")
+		t.Skip("CADENCE_DATABASE_HOST not set; skipping integration test")
 	}
 	pool, err := pgxpool.New(t.Context(), dbURL)
 	require.NoError(t, err)

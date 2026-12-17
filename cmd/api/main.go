@@ -58,7 +58,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := database.New(ctx, database.Config{URL: cfg.Database.URL, MaxConns: cfg.Database.MaxConns})
+	pool, err := database.New(ctx, database.Config{URL: cfg.Database.URL})
 	if err != nil {
 		return err
 	}
@@ -83,7 +83,6 @@ func run() error {
 			CookieName:      cfg.Session.CookieName,
 			SessionTTL:      cfg.Session.TTL,
 			LoginRate:       loginRate,
-			ExchangeSyncAt:  cfg.Exchange.SyncAt,
 			IconSearchLimit: cfg.Icon.SearchLimit,
 		}, log)
 
@@ -99,12 +98,12 @@ func run() error {
 		}
 	})
 
-	// Periodic jobs (billing reminders, exchange sync). The advisory lock
-	// elects one runner, so running this next to cmd/worker is safe.
+	// Periodic jobs always run inside the API process. The advisory lock
+	// elects one runner if multiple API processes are started.
 	if jobs != nil {
-		jobs.Start(ctx, pool, cfg.Worker.Embedded)
+		jobs.Start(ctx, pool, true)
 		defer jobs.Stop(context.Background())
-		log.Info("background jobs", "embedded", cfg.Worker.Embedded, "state", jobs.State())
+		log.Info("background jobs", "state", jobs.State())
 	}
 
 	errCh := make(chan error, 1)

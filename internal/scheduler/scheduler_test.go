@@ -36,7 +36,10 @@ func TestElectionUnderAdvisoryLock(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	pool, err := database.New(ctx, database.Config{URL: config.Env("DATABASE_URL"), MaxConns: 4})
+	dbURL, err := config.DatabaseURLFromEnv()
+	require.NoError(t, err)
+	require.NotEmpty(t, dbURL, "CADENCE_DATABASE_HOST is not set")
+	pool, err := database.New(ctx, database.Config{URL: dbURL, MaxConns: 4})
 	require.NoError(t, err)
 	defer pool.Close()
 

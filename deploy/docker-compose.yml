@@ -13,7 +13,7 @@ services:
       context: ..
       dockerfile: Dockerfile
     ports:
-      - "${CADENCE_HTTP_PORT:-9004}:8080"
+      - "${CADENCE_HTTP_PORT:-9004}:9004"
     environment:
       CADENCE_DATABASE_HOST: postgres
       CADENCE_DATABASE_PORT: 5432
@@ -24,7 +24,6 @@ services:
       CADENCE_SESSION_COOKIE_NAME: cadence_session
       CADENCE_LOG_FORMAT: prod
       CADENCE_LOG_LEVEL: info
-      CADENCE_WORKER_EMBEDDED: "true"
     depends_on:
       postgres:
         condition: service_healthy

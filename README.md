@@ -1,76 +1,482 @@
 # Cadence · 月律
 
-Personal lifecycle ledger: track digital subscriptions and physical
-equipment — what you pay, what renews next, and what a phone or laptop
-really costs you per day.
+> 自托管的个人订阅与装备生命周期账本
 
-- **Stack**: Go 1.26 (Chi, pgx, GORM, golang-migrate) · PostgreSQL · React 19 + TypeScript
-- **Architecture**: modular monolith, workspace-first, API-first
-- **Name**: Cadence (English) · 月律 (Chinese); identifiers use lowercase `cadence`
+Cadence（中文名「月律」）是一个面向个人的订阅、账单和装备管理工具。它不只记录“买了什么”，更关注三个问题：
 
-## Quick start (dev)
+- **我到底在为什么付钱**：把订阅条款、真实账单和退款放在同一条时间线上。
+- **下一次什么时候付钱**：管理自动续费、手动续费、提前续费和未来周期预测。
+- **我手里的东西每天到底花多少钱**：追踪装备购入、残值、持有时间和日均/月均成本。
 
-Prerequisites: Go 1.26+, Node 22+, a PostgreSQL 13+ server.
+项目按工作区隔离数据，支持多币种、中文/英文界面和浅色/深色主题，既可以本地开发运行，也可以通过 Docker 部署到自己服务器。
+
+---
+
+## 功能总览
+
+| 模块 | 主要能力 |
+| --- | --- |
+| **总览** | 历史支出、实际/预计支出、订阅月均成本、即将扣费、分类支出、装备成本与收纳统计 |
+| **订阅** | 订阅生命周期、自动/手动续费、暂停/取消、提前续费队列、列表/卡片/甘特图 |
+| **账单** | 每笔订阅下的真实付款、退款、作废、账单周期、备注和汇率快照 |
+| **甘特图** | 账单周期、当前周期、未来预测、重叠周期分层、时间缩放、悬浮详情 |
+| **装备** | 购入价、持有成本、日均/月均成本、残值预估、使用寿命和退役管理 |
+| **自动化** | 站内续费提醒、周期推进、过期处理、汇率同步、任务手动执行 |
+| **多币种** | 基础货币、展示换算、手动汇率、数据源同步、历史汇率补查和汇率快照 |
+| **字典管理** | 订阅/装备分类、品牌、购买渠道、套装组和标签 |
+| **数据** | 工作区 JSON 快照导出、导入预览和事务式恢复 |
+
+---
+
+## 核心功能
+
+### 1. 订阅管理
+
+订阅是 Cadence 的核心对象，支持完整的生命周期管理：
+
+- 记录名称、Logo、分类、标签、官网、管理地址和备注。
+- 支持按天、周、月、年计费，也可以配置为永久有效。
+- 支持试用期、开始日期和下次扣费日期。
+- 自动续费和手动续费明确区分，并使用不同状态徽章展示。
+- 支持暂停、恢复、取消、撤回取消、归档、恢复和删除。
+- 续费时可以选择是否同时记录一笔真实付款。
+- 提前续费不会立即覆盖当前周期：新的周期会进入待续费队列，当前周期、进度和提醒仍然保留；后台任务在当前周期结束后消费队列。
+- 自动续费订阅续费后保持自动，手动续费订阅续费后仍然保持手动。
+- 当前周期、下次扣费日期和续费锚点使用统一的周期算法，支持月末日期和闰年等边界情况。
+
+订阅列表支持：
+
+- 搜索、分类筛选、状态筛选和归档切换。
+- 表格、卡片和甘特图三种视图。
+- 卡片和列表的操作入口。
+- 视图模式、排序方式按页面分别记忆。
+- 订阅页默认按“下次扣费”排序，装备页默认按“最新购入”排序，用户的排序选择会被记住。
+
+订阅详情以抽屉形式打开，包含当前周期、成本、账单摘要、统计、甘特图、完整账单列表和备注。抽屉左边缘可以拖动调整宽度。
+
+### 2. 账单与退款
+
+账单是真实发生的资金流水，而不是订阅合同金额。
+
+- 支持从订阅详情中记录该订阅的付款和退款。
+- 记录金额、币种、付款日期、账单周期和备注。
+- 账单周期可以自定义；留空时可以自动关联订阅当前周期。
+- 支持作废，作废后不再计入统计。
+- 退款关联到原付款，继承原付款的订阅和币种，并在统计中冲减支出。
+- 账单和支持的退款会出现在订阅详情的账单卡片及甘特图中。
+
+汇率处理：
+
+- 优先使用手工指定的汇率。
+- 否则按付款日期查找当天或之前最近的一条历史汇率。
+- 缺少历史汇率时，可以利用已配置且支持历史查询的数据源自动补查并保存。
+- 付款时的汇率会以快照形式保留，后续汇率变化不会改写历史账单。
+- 基础货币、已配置币种和“全局换算显示”可以在设置中控制。
+
+### 3. 甘特图
+
+甘特图用于查看订阅周期的真实历史和未来安排：
+
+- 已经记账的周期显示为已记账条。
+- 当前周期单独标识。
+- 未来周期用虚线显示。
+- 活跃和试用中的订阅都会推算未来周期，包括手动续费订阅。
+- 永久订阅、已计划本期结束后取消的订阅不参与未来周期推算。
+- 相互重叠的周期会自动分层显示，不会互相遮挡。
+- 甘特条悬浮时显示订阅名称、周期类型、起止日期和账单数量，提示框跟随指针并保持在视口内。
+- 账单周期条悬浮时还会显示该周期内账单的备注。
+- 支持“今天”参考线。
+- 支持时间轴缩放，缩放范围约为 55%–191%，缩放时保持当前视口中心日期不变。
+- 支持水平滚动、点击周期条打开订阅详情。
+- 订阅详情中的紧凑甘特图会隐藏重复的订阅信息列，并支持同样的缩放。
+
+### 4. 总览与分析
+
+总览分为“经济视角”和“收纳视角”两个部分。
+
+#### 经济视角
+
+- **历史总支出**：基于已确认账单计算，不包含作废记录。
+- **月均成本**：按当前订阅周期归一化后的月度成本。
+- **有效订阅**：当前处于活跃或试用状态的订阅数量。
+- **即将到期**：展示未来 30 天内即将结束的订阅。
+- **实际支出**：按月份展示已确认付款和退款后的实际金额。
+- **预计支出**：根据活跃订阅的条款推算未来 12 个月的月度金额。
+  - 自动续费和手动续费都会计入。
+  - 仅活跃和试用状态参与。
+  - 已计划本期结束后取消的订阅不计入未来预测。
+  - 永久订阅不算作周期性支出。
+- **分类支出**：按分类展示实际支出。分类较多时，前 5 个分类之外会汇总为“其他”，并明确列出“其他”包含的分类和金额。
+- **付款币种**：按原始币种统计付款金额。
+- **即将扣费**：列出即将到期的订阅和日期。
+
+#### 收纳视角
+
+- 总投入、当前日均成本、日均最高的装备。
+- 装备状态分布：活跃、闲置、已退役、已出售、已丢失。
+- 装备分类分布：分类较多时展示“其他”及其包含的具体分类和数量。
+- 持有时间分布和活跃装备的使用寿命进度。
+- 活跃/已退役数量和装备总数。
+
+### 5. 装备管理
+
+装备模块把一次性购买转化为可持续观察的使用成本。
+
+记录字段：
+
+- 名称、品牌、型号、序列号、分类、图片。
+- 购入日期、购入价、币种、购买渠道。
+- 预计使用月数、保修到期日。
+- 回收金额、备注、标签和套装组。
+
+成本计算：
+
+- **净成本** = 购入价 − 回收金额。
+- **日均成本** = 净成本 ÷ 已持有天数。
+- **月均成本** = 日均成本 × 30.4375。
+- 根据预计使用月数估算残值，并展示使用寿命进度。
+- 退役、出售或丢失后，成本累计停止在退役日期。
+- 跨币种装备会按购入日期汇率快照折算；缺少可用汇率时，汇总会标记为不完整。
+- 卡片展示月均成本，并带有“每月”徽章；装备详情展示完整成本拆分。
+
+装备列表支持：
+
+- 表格和卡片视图。
+- 搜索、状态筛选、分类筛选。
+- 排序：最新购入、日均成本升降序、购入价从高到低、名称。
+- 排序偏好会持久保存。
+- 详情抽屉展示成本、购入信息、保修、使用进度和关联其他成员。
+
+### 6. 自动化与提醒
+
+自动化页面集中管理后台任务：
+
+- **续费提醒**：按设定的提前天数生成站内通知，例如提前 30 天、7 天或到期当天。
+- **周期推进**：自动推进已到期的订阅周期，并把已经结束且不再续费的订阅标记为过期。
+- **汇率同步**：默认每天 UTC 00:00 从汇率数据源拉取当日汇率，可在自动化页调整时间。
+- 任务支持配置检测频率、每日执行时间和触发规则。
+- 每张任务卡片显示上次执行时间、耗时、结果摘要和“立即执行”。
+- 右上角通知铃铛显示未读站内通知。
+- 定时任务始终内嵌在 API 进程中；多个 API 进程同时运行时，通过 PostgreSQL advisory lock 选出唯一执行者，避免重复推进周期或重复生成提醒。
+
+### 7. 多币种与数据源
+
+- 设置基础货币。总览中的支出、成本和分类等汇总按基础货币展示；涉及原币种的账单和预测图表会保留原始币种维度。
+- 新工作区默认基础货币为 **CNY**，可以在工作区设置中修改。
+- 添加工作区使用的币种，并维护币种汇率。
+- 支持“全局换算显示”：打开后，金额按汇率换算为基础货币显示，并保留原币种提示。
+- 汇率数据源支持 **open.er-api（erapi）** 和 **Frankfurter**。
+- Frankfurter 支持历史汇率查询；账单补录时可按需拉取历史汇率。
+- 图标数据源支持 **Iconify** 和 **Simple Icons**。
+- 数据源可以测试连接、启用、停用和编辑配置；同一种数据源同时只启用一个。
+- 图标搜索和分类图标可为订阅/装备提供统一的视觉标识。
+
+### 8. 字典管理
+
+在“字典管理”中维护以下共享数据：
+
+- 订阅分类（两级结构）。
+- 装备分类（两级结构）。
+- 品牌。
+- 购买渠道。
+- 套装组。
+- 标签。
+
+分类支持父级和子级，并用于订阅/装备的分类筛选及总览统计。标签可以在订阅和装备之间共享。删除字典项时，界面会提示其对关联数据的影响。
+
+### 9. 导入与备份
+
+设置页的“导入与备份”支持：
+
+- 下载当前工作区的 JSON 快照。
+- 选择 JSON 文件后先预览，再确认导入。
+- 导入在单个事务中执行，失败会整体回滚。
+- 分类和付款方式按名称匹配，重复导入不会产生重复项。
+- 当前快照主要覆盖订阅、账单、分类、付款方式和订阅标签；装备数据暂不在当前快照范围内。
+
+### 10. 界面与使用体验
+
+- 中文和英文界面。
+- 浅色、深色和跟随系统主题。
+- 桌面端和窄屏布局。
+- 列表/卡片/甘特图视图。
+- 详情抽屉支持拖动左边缘调整宽度。
+- 筛选和排序条件自动记忆。
+- 自适应减少动态效果：如果操作系统开启“减少动态效果”，界面动画会自动关闭。
+- 统一的按钮点击反馈：轻按变暗并轻微向下按压，兼顾视觉反馈和下拉面板的稳定定位。
+- 空状态、错误状态、确认弹窗和操作提示使用统一组件。
+
+---
+
+## 技术架构
+
+### 技术栈
+
+- **后端**：Go 1.26、Chi、pgx、GORM、PostgreSQL、golang-migrate。
+- **前端**：React 19、TypeScript、Vite、TanStack Query、Radix UI、Tailwind CSS、Recharts、react-hook-form、zod、i18next。
+- **金额与周期**：`pkg/money` 使用 decimal 处理金额；`pkg/recurrence` 统一处理日/周/月/年周期和月末日期。
+- **API 约定**：`api/openapi.yaml` 是接口契约，前端通过 `npm run generate` 生成类型安全客户端。
+- **架构形态**：模块化单体（modular monolith）、工作区优先、API-first。
+
+### 数据流
+
+```text
+React SPA
+   │  openapi-fetch + TanStack Query
+   ▼
+/api/v1  (Chi)
+   │
+   ├── 订阅 / 账单 / 装备 / 分类 / 货币 / 统计
+   ├── 身份认证与工作区隔离
+   └── 定时任务调度、通知
+          │
+          ▼
+      PostgreSQL
+```
+
+后台任务：
+
+```text
+reminders      → 推进到期周期、过期处理、生成提醒
+exchange-sync  → 按计划拉取汇率
+```
+
+主要域模块位于 `internal/`：
+
+- `subscription`：订阅、周期、续费队列、状态流转。
+- `payment`：付款、退款、汇率解析和账单快照。
+- `analytics`：总览中的实际/预计支出、分类和装备统计。
+- `equipment`：装备成本、寿命、状态和汇总。
+- `currency` / `exchange` / `datasource` / `provider`：货币、汇率同步、数据源和第三方驱动。
+- `dictionary`：分类、品牌、渠道、套装组和标签。
+- `reminder` / `scheduler` / `notification`：提醒、定时任务和站内通知。
+- `importexport`：工作区快照导入导出。
+- `identity` / `workspace`：用户、会话和工作区。
+- `asset`：图片上传和资源存储。
+
+数据库的 schema 真源是 `db/migrations/*.sql`，不使用 GORM AutoMigrate。
+
+---
+
+## 快速开始
+
+### 环境要求
+
+- Go 1.26+
+- Node.js 22+
+- PostgreSQL 13+
+- 可选：Docker（用于部署或本地临时数据库）
+
+以下开发命令以 bash 为例；Windows 可以在 Git Bash 中执行，或把环境变量赋值改成 PowerShell 的 `$env:NAME = "value"` 形式。
+
+### 本地开发
+
+1. 创建数据库角色和数据库（一次性，需要管理员连接）：
 
 ```sh
-# 1. One-time: create the dedicated role + database (needs admin creds)
-ADMIN_DATABASE_URL=postgres://postgres:<pw>@<host>:5432/postgres \
-CADENCE_DB_PASSWORD=<random-hex> \
+ADMIN_DATABASE_URL=postgres://postgres:<admin-password>@localhost:5432/postgres \
+CADENCE_DB_PASSWORD=<random-password> \
   go run ./scripts/bootstrap
+```
 
-# 2. Configure (gitignored; the legacy SUBTRACK_* prefix still works)
-echo "CADENCE_DATABASE_URL=postgres://cadence:<pw>@<host>:5432/cadence?sslmode=disable" > .env
+记下这里使用的密码：第 2 步 `.env` 中的 `CADENCE_DATABASE_PASSWORD` 需要使用同一个密码。
+`ADMIN_DATABASE_URL` 仅用于这个一次性的管理员初始化脚本；应用运行配置不使用连接串。
 
-# 3. Migrate
+2. 配置环境变量：
+
+```sh
+cp .env.example .env
+# 编辑 .env：配置 CADENCE_DATABASE_HOST/PORT/USER/PASSWORD/NAME/SSLMODE
+```
+
+3. 执行迁移：
+
+```sh
 go run ./cmd/migrate up
+```
 
-# 4. Create a login user (public registration is disabled)
+4. 创建登录用户（公开注册默认关闭）：
+
+```sh
 go run ./cmd/createuser -username admin -password 'change-me-1'
-
-# 5. Run
-go run ./cmd/api          # listens on :8080, GET /healthz
 ```
 
-The frontend lives in `web/` (Vite dev server proxies `/api` to `:8080`):
+5. 启动后端：
 
 ```sh
-cd web && npm install && npm run dev
+go run ./cmd/api
+# 默认监听 :9004
+# 健康检查：GET http://localhost:9004/healthz
 ```
 
-## Commands
+API 进程会始终运行后台定时任务。
+
+6. 启动前端：
 
 ```sh
-make test              # unit tests
-make test-integration  # needs CADENCE_DATABASE_URL (real PostgreSQL)
+cd web
+npm install
+npm run dev
+# Vite 开发服务器会把 /api 代理到 :9004
+```
+
+打开终端提示的本地地址即可使用。
+
+---
+
+## 配置
+
+主要环境变量见 [`.env.example`](.env.example)：
+
+| 变量 | 说明 |
+| --- | --- |
+| `CADENCE_DATABASE_HOST` | PostgreSQL 主机，默认 `localhost` |
+| `CADENCE_DATABASE_PORT` | PostgreSQL 端口，默认 `5432` |
+| `CADENCE_DATABASE_USER` | PostgreSQL 用户，默认 `cadence` |
+| `CADENCE_DATABASE_PASSWORD` | PostgreSQL 密码 |
+| `CADENCE_DATABASE_NAME` | 数据库名，默认 `cadence` |
+| `CADENCE_DATABASE_SSLMODE` | SSL 模式，默认 `disable` |
+| `CADENCE_HTTP_ADDR` | API 监听地址，默认 `:9004` |
+| `CADENCE_SESSION_TTL` | 会话有效期 |
+| `CADENCE_SESSION_COOKIE_NAME` | 会话 Cookie 名称 |
+| `CADENCE_LOG_LEVEL` | 日志级别：`debug` / `info` / `warn` / `error` |
+| `CADENCE_LOG_FORMAT` | 日志格式：`dev` / `prod` |
+| `CADENCE_LOGIN_RATE_LIMIT` | 登录限流，例如 `10/5m` |
+| `CADENCE_ICON_SEARCH_LIMIT` | 图标搜索结果数量上限 |
+
+数据库连接只支持以上分项配置，不再支持连接串。新工作区默认基础货币为 CNY；汇率同步时间通过自动化页配置，默认 UTC 00:00；后台定时任务始终内嵌在 API 进程中。
+
+---
+
+## 开发与测试
+
+```sh
+make test              # Go 单元测试
+make test-integration  # 需要可用的 PostgreSQL 数据库
 make lint              # golangci-lint
-make build             # binaries into bin/
-make generate          # regenerate frontend types from api/openapi.yaml
+make vet               # go vet
+make build             # 生成 cmd/ 下的所有二进制到 bin/
+make generate          # 根据 api/openapi.yaml 重新生成前端类型
+make fmt               # go fmt
 ```
 
-## Layout
+完整后端验证：
 
-```
-cmd/api          HTTP server (mounts every domain module)
-cmd/worker       background loops only (reminders, billing, rate sync)
-cmd/migrate      migration runner
-cmd/createuser   create an account + personal workspace from the CLI
-internal/<domain>  one package per domain (domain/repository/service/handler
-                   for write-heavy domains, single file for reference data)
-db/migrations    baseline schema plus versioned follow-up migrations
-api/openapi.yaml API contract; `npm run generate` builds the TS client types
-web/             React app
-pkg/             money + recurrence primitives
-deploy/          Docker Compose, image build script, 1Panel app package
+```sh
+go build ./...
+go vet ./...
+go test ./...
+go test -tags=integration -p 1 -count=1 ./...
+cd web && npx tsc --noEmit && npm run build
 ```
 
-## Deployment
+说明：
 
-The single image (`Dockerfile`) applies all pending migrations on boot, then
-serves the API and the built SPA. `db/migrations/0001_init.up.sql` is the base
-schema; later changes such as `0002_user_login_username` are applied by the
-same startup migration step.
+- 集成测试需要一个已经迁移的 PostgreSQL 数据库，并通过 `CADENCE_DATABASE_HOST/PORT/USER/PASSWORD/NAME/SSLMODE` 指定。
+- `-p 1` 是必须的：不同包共享同一个测试数据库，提醒任务的全局 tick 可能影响其他包的测试数据，并行运行会不稳定。
+- 前端改动建议至少运行 `npm run generate`（涉及 API 接口变化时）、`tsc --noEmit` 和 `npm run build`。
 
-- Full stack (app + PostgreSQL): `cd deploy && cp .env.example .env`, fill in
-  the values, then `docker compose up -d --build`.
-- 1Panel: import `deploy/1panel` as a local app and follow its README.
-- Build and push the image: `bash deploy/build.sh v1.0.0`.
+---
+
+## 部署
+
+### 预构建 Docker 镜像
+
+镜像地址：
+
+```text
+zhangz1o/cadence:latest
+```
+
+```sh
+docker pull zhangz1o/cadence:latest
+```
+
+### 从源码构建镜像
+
+项目根目录的 `Dockerfile` 会构建一个包含 API 和前端构建产物的镜像。容器启动时会自动应用未执行的数据库迁移，然后启动服务。
+
+### Docker Compose 全栈
+
+```sh
+cd deploy
+cp .env.example .env
+# 按需修改数据库密码、端口等配置
+docker compose up -d --build
+```
+
+### 1Panel
+
+可以把 `deploy/1panel` 导入为本地应用，按照其中的 README 配置数据库和应用参数。
+
+### 构建并推送镜像
+
+```sh
+bash deploy/build.sh v1.0.0
+```
+
+---
+
+## 项目结构
+
+```text
+cmd/api          API 服务，挂载全部领域模块并运行内嵌定时任务
+cmd/migrate      数据库迁移执行器
+cmd/createuser   从命令行创建用户和工作区
+internal/        按领域划分的 Go 模块
+db/migrations    PostgreSQL schema 迁移
+api/openapi.yaml  API 契约；生成前端类型客户端
+web/             React 前端
+pkg/             money / recurrence 等共享基础能力
+scripts/         开发和初始化脚本
+deploy/          Docker Compose、镜像脚本、1Panel 应用包
+```
+
+---
+
+## 常见问题
+
+### 为什么预计支出和实际支出不同？
+
+实际支出来自真实账单和退款；预计支出来自活跃订阅的周期条款。二者不同是正常现象，例如提前续费、退款、尚未记录付款或订阅计划本期结束后取消都会造成差异。
+
+### 为什么某些订阅没有显示未来周期？
+
+只有活跃或试用状态、且未计划本期结束后取消的订阅才会推算未来周期；永久订阅不属于周期订阅。自动续费和手动续费的活跃订阅都会参与推算。
+
+### 为什么某个订阅不在预计支出中？
+
+永久订阅、已计划本期结束后取消的订阅不会进入未来预测。只有活跃或试用中的订阅参与预计支出计算。
+
+### 为什么装备的日均成本会变化？
+
+日均成本会随持有天数增加而下降；装备退役、出售或丢失后，停止继续累计成本。装备的残值、预计使用寿命和回收金额也会影响净成本。
+
+### 为什么界面动画没有显示？
+
+界面会遵循操作系统的“减少动态效果”设置。Windows 可以检查：
+
+```text
+设置 → 辅助功能 → 视觉效果 → 动画效果
+```
+
+关闭系统动画时，抽屉过渡、按钮反馈和其他动态效果会自动减弱或关闭。
+
+### 为什么导入导出里没有装备？
+
+当前 JSON 快照主要覆盖订阅、账单、分类、付款方式和订阅标签，装备数据尚未纳入该快照。需要备份装备时，请同时保留数据库备份。
+
+---
+
+## 术语
+
+| 术语 | 含义 |
+| --- | --- |
+| **当前周期** | 订阅当前正在生效的计费周期 |
+| **续费队列** | 提前续费后，等待当前周期结束后生效的未来周期 |
+| **预计支出** | 根据活跃订阅推算的未来费用，不是实际账单 |
+| **实际支出** | 来自已确认账单和退款的真实资金流 |
+| **净成本** | 装备购入价减去回收金额 |
+| **日均 / 月均成本** | 净成本按持有天数折算后的成本 |
+| **残值预估** | 根据购入价、预计使用月数和已持有时间估算的剩余价值 |
+| **工作区** | 一组订阅、装备、账单、分类和设置的数据边界 |

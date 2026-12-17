@@ -54,10 +54,7 @@ func run(args []string) error {
 	}
 
 	ctx := context.Background()
-	pool, err := database.New(ctx, database.Config{
-		URL:      cfg.Database.URL,
-		MaxConns: cfg.Database.MaxConns,
-	})
+	pool, err := database.New(ctx, database.Config{URL: cfg.Database.URL})
 	if err != nil {
 		return fmt.Errorf("connect database: %w", err)
 	}

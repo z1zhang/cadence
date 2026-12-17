@@ -32,6 +32,7 @@ func TestJobsEndpoint(t *testing.T) {
 	}
 	require.Contains(t, byName, "reminders")
 	require.Contains(t, byName, "exchange-sync")
+	require.Equal(t, "00:00", byName["exchange-sync"]["daily_at"], "exchange sync defaults to UTC midnight")
 	require.Nil(t, byName["reminders"]["last_run_at"], "nothing ran yet")
 
 	// Manual run updates the last-run bookkeeping.

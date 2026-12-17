@@ -2,9 +2,8 @@
 // their status over HTTP.
 //
 // Only one process actually runs the jobs: Start takes a PostgreSQL
-// advisory lock, so an embedded scheduler in cmd/api and a separately
-// started cmd/worker never tick twice. The loser stays "standby" and
-// simply reports status.
+// advisory lock, so multiple API processes never tick twice. The loser
+// stays "standby" and simply reports status.
 //
 // Each job's interval (and optional time-of-day gate) lives in the
 // job_config table and is re-read before every tick, so changing the

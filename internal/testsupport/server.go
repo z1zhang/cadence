@@ -43,13 +43,15 @@ type Server struct {
 	Cleanup func()
 }
 
-// NewServer builds the application against CADENCE_DATABASE_URL.
+// NewServer builds the application against the configured CADENCE_DATABASE_*
+// settings.
 func NewServer(t *testing.T) *Server {
 	t.Helper()
 
-	dbURL := config.Env("DATABASE_URL")
+	dbURL, err := config.DatabaseURLFromEnv()
+	require.NoError(t, err)
 	if dbURL == "" {
-		t.Skip("CADENCE_DATABASE_URL not set; skipping integration test")
+		t.Skip("CADENCE_DATABASE_HOST not set; skipping integration test")
 	}
 	pool, err := pgxpool.New(context.Background(), dbURL)
 	require.NoError(t, err)
@@ -66,8 +68,7 @@ func NewServer(t *testing.T) *Server {
 			CookieName: "test_session",
 			SessionTTL: identity.SessionTTL,
 			// Generous: tests register/login many users rapidly.
-			LoginRate:      security.NewRateLimiter(1000, time.Minute),
-			ExchangeSyncAt: "00:00",
+			LoginRate: security.NewRateLimiter(1000, time.Minute),
 		}, log)
 	}))
 	// Jobs stay disabled: a running tick would expire fixtures owned by
@@ -198,14 +199,33 @@ func (c *Client) DoMultipart(method, url, field, filename string, data []byte) (
 }
 
 // RegisterUser creates a unique user through the identity service and
-// returns a logged-in client plus the username. Public registration is
-// intentionally unavailable.
+// returns a logged-in client plus the username. The workspace is switched
+// to USD for tests that use USD fixtures; use RegisterUserWithDefaultCurrency
+// when asserting the product default.
 func RegisterUser(t *testing.T, s *Server) (*Client, string) {
+	t.Helper()
+	return registerUser(t, s, "USD")
+}
+
+// RegisterUserWithDefaultCurrency creates a unique user without changing
+// the workspace's default base currency.
+func RegisterUserWithDefaultCurrency(t *testing.T, s *Server) (*Client, string) {
+	t.Helper()
+	return registerUser(t, s, "")
+}
+
+func registerUser(t *testing.T, s *Server, baseCurrency string) (*Client, string) {
 	t.Helper()
 	userName := fmt.Sprintf("it-%s", uuid.NewString()[:12])
 	svc := identity.NewService(identity.NewRepository(s.DB), identity.SessionTTL)
-	_, err := svc.CreateUser(context.Background(), userName, "", "password1")
+	result, err := svc.CreateUser(context.Background(), userName, "", "password1")
 	require.NoError(t, err, "create test user")
+	if baseCurrency != "" {
+		require.NoError(t, s.DB.Exec(
+			"UPDATE cadence_workspace SET base_currency = ? WHERE id = ?",
+			baseCurrency, result.WorkspaceID,
+		).Error)
+	}
 
 	c := NewClient(t)
 	status, body := c.Do("POST", s.URL+"/api/v1/auth/login", map[string]string{

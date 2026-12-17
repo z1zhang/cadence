@@ -1,8 +1,6 @@
 // Package config loads Cadence configuration from an optional .env
 // file plus environment variables with the CADENCE_ prefix, falling
-// back to built-in defaults. Environment variables override .env. The
-// pre-rename SUBTRACK_ prefix still works, so old .env files keep
-// loading.
+// back to built-in defaults. Environment variables override .env.
 package config
 
 import (
@@ -26,18 +24,8 @@ type Config struct {
 	Database Database `koanf:"database"`
 	Log      Log      `koanf:"log"`
 	Session  Session  `koanf:"session"`
-	Exchange Exchange `koanf:"exchange"`
 	Icon     Icon     `koanf:"icon"`
 	Login    Login    `koanf:"login"`
-	Worker   Worker   `koanf:"worker"`
-}
-
-// Worker controls whether the API process also runs the periodic jobs.
-type Worker struct {
-	// Embedded runs the scheduler inside cmd/api (default). Set false when
-	// cmd/worker is deployed as a separate process; the PostgreSQL
-	// advisory lock keeps exactly one of them active either way.
-	Embedded bool `koanf:"embedded"`
 }
 
 type HTTP struct {
@@ -45,25 +33,21 @@ type HTTP struct {
 }
 
 type Database struct {
-	URL      string `koanf:"url"`
 	Host     string `koanf:"host"`
 	Port     int    `koanf:"port"`
 	User     string `koanf:"user"`
 	Password string `koanf:"password"`
 	Name     string `koanf:"name"`
 	SSLMode  string `koanf:"sslmode"`
-	MaxConns int32  `koanf:"max_conns"`
+
+	// URL is derived from the discrete fields above. It is intentionally
+	// excluded from env binding; CADENCE_DATABASE_URL is not supported.
+	URL string `koanf:"-"`
 }
 
 type Log struct {
 	Level  string `koanf:"level"`
 	Format string `koanf:"format"`
-}
-
-// Exchange controls the daily rate-sync schedule.
-type Exchange struct {
-	// SyncAt is "HH:MM" in UTC. Defaults to midnight.
-	SyncAt string `koanf:"sync_at"`
 }
 
 // Icon controls icon search behaviour.
@@ -101,15 +85,26 @@ func (l Login) Parse() (int, time.Duration, error) {
 
 var dotEnvOnce sync.Once
 
-// Env reads one prefixed variable, accepting the pre-rename SUBTRACK_
-// prefix as a fallback so existing .env files keep working. The .env file
-// is applied first (once), so standalone commands like cmd/migrate see it.
+// Env reads one CADENCE_-prefixed variable. The .env file is applied
+// first (once), so standalone commands like cmd/migrate see it.
 func Env(name string) string {
 	dotEnvOnce.Do(loadDotEnv)
-	if v := os.Getenv("CADENCE_" + name); v != "" {
-		return v
+	return os.Getenv("CADENCE_" + name)
+}
+
+// DatabaseURLFromEnv returns the connection URL assembled from the discrete
+// CADENCE_DATABASE_* settings. An empty string means CADENCE_DATABASE_HOST
+// was not set; integration tests use that to skip cleanly.
+func DatabaseURLFromEnv() (string, error) {
+	dotEnvOnce.Do(loadDotEnv)
+	if strings.TrimSpace(os.Getenv("CADENCE_DATABASE_HOST")) == "" {
+		return "", nil
 	}
-	return os.Getenv("SUBTRACK_" + name)
+	cfg, err := Load()
+	if err != nil {
+		return "", err
+	}
+	return cfg.Database.URL, nil
 }
 
 // Load reads configuration with precedence (highest first):
@@ -127,18 +122,14 @@ func Load() (Config, error) {
 	// Env mapping: CADENCE_SECTION_KEY_WITH_UNDERSCORES maps to
 	// section.key_with_underscores — only the FIRST underscore becomes
 	// the key-path separator, later ones are part of the field name.
-	// Legacy SUBTRACK_* is loaded first, CADENCE_* second, so the new
-	// prefix wins when both are set.
-	for _, prefix := range []string{"SUBTRACK_", "CADENCE_"} {
-		if err := k.Load(env.Provider(prefix, ".", func(s string) string {
-			key := strings.ToLower(strings.TrimPrefix(s, prefix))
-			if before, after, ok := strings.Cut(key, "_"); ok {
-				return before + "." + after
-			}
-			return key
-		}), nil); err != nil {
-			return Config{}, fmt.Errorf("loading env: %w", err)
+	if err := k.Load(env.Provider("CADENCE_", ".", func(s string) string {
+		key := strings.ToLower(strings.TrimPrefix(s, "CADENCE_"))
+		if before, after, ok := strings.Cut(key, "_"); ok {
+			return before + "." + after
 		}
+		return key
+	}), nil); err != nil {
+		return Config{}, fmt.Errorf("loading env: %w", err)
 	}
 
 	var cfg Config
@@ -156,15 +147,14 @@ func Load() (Config, error) {
 func defaults() Config {
 	return Config{
 		HTTP: HTTP{
-			Addr: ":8080",
+			Addr: ":9004",
 		},
 		Database: Database{
-			URL:      "postgres://dev:dev@localhost:5432/cadence?sslmode=disable",
-			Port:     5432,
-			User:     "cadence",
-			Name:     "cadence",
-			SSLMode:  "disable",
-			MaxConns: 10,
+			Host:    "localhost",
+			Port:    5432,
+			User:    "cadence",
+			Name:    "cadence",
+			SSLMode: "disable",
 		},
 		Log: Log{
 			Level:  "info",
@@ -174,19 +164,17 @@ func defaults() Config {
 			TTL:        720 * time.Hour,
 			CookieName: "cadence_session",
 		},
-		Exchange: Exchange{SyncAt: "00:00"},
 		Icon: Icon{
 			SearchLimit: 12,
 		},
-		Login:  Login{RateLimit: "10/5m"},
-		Worker: Worker{Embedded: true},
+		Login: Login{RateLimit: "10/5m"},
 	}
 }
 
 // resolveURL builds the connection URL from the discrete CADENCE_DATABASE_*
-// fields used by 1Panel-style deployments. When HOST is set it takes
-// precedence over DATABASE_URL, and the password is escaped safely.
+// fields. The password is escaped safely.
 func (d *Database) resolveURL() {
+	d.URL = ""
 	host := strings.TrimSpace(d.Host)
 	if host == "" {
 		return
@@ -219,8 +207,8 @@ func (d *Database) resolveURL() {
 }
 
 func (c Config) validate() error {
-	if c.Database.URL == "" {
-		return fmt.Errorf("database.url is required")
+	if strings.TrimSpace(c.Database.Host) == "" {
+		return fmt.Errorf("database.host is required")
 	}
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":
@@ -234,9 +222,6 @@ func (c Config) validate() error {
 	}
 	if c.Session.TTL <= 0 {
 		return fmt.Errorf("session.ttl must be positive")
-	}
-	if _, err := time.Parse("15:04", c.Exchange.SyncAt); err != nil {
-		return fmt.Errorf("exchange.sync_at must be HH:MM, got %q", c.Exchange.SyncAt)
 	}
 	if c.Icon.SearchLimit < 1 || c.Icon.SearchLimit > 30 {
 		return fmt.Errorf("icon.search_limit must be 1-30, got %d", c.Icon.SearchLimit)
