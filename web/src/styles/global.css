@@ -136,7 +136,7 @@
   [role="button"]:not([aria-disabled="true"]):active,
   [role="combobox"]:not([aria-disabled="true"]):active,
   nav a:active {
-    filter: brightness(0.95) !important;
+    filter: brightness(0.85) !important;
     transition-duration: 0ms !important;
   }
 
