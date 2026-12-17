@@ -408,6 +408,7 @@ docker compose up -d --build
 ### 1Panel
 
 可以把 `deploy/1panel` 导入为本地应用，按照其中的 README 配置数据库和应用参数。
+1Panel 的 HTTP 端口由 `PANEL_APP_PORT_HTTP` 控制（默认 `9004`），会同时用于容器监听和外部端口映射。
 
 ### 构建并推送镜像
 
