@@ -87,11 +87,13 @@ function Calendar({
         day: "relative size-9 p-0 text-sm aria-selected:opacity-100",
         day_button:
           "flex size-9 items-center justify-center rounded-md transition-colors hover:bg-accent",
-        selected: "bg-primary text-primary-foreground rounded-md hover:bg-primary",
+        selected: "calendar-day-selected",
+        range_start: "calendar-day-range-start",
+        range_end: "calendar-day-range-end",
+        range_middle: "calendar-day-range-middle",
         today: "bg-accent text-accent-foreground rounded-md font-semibold",
         outside: "day-outside text-muted-foreground opacity-50",
         disabled: "opacity-50",
-        range_middle: "rounded-none",
         ...classNames,
       }}
       components={{

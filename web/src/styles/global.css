@@ -169,3 +169,30 @@
     animation: detail-drawer-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) 40ms backwards;
   }
 }
+
+/* Calendar range selection: a soft continuous band with solid pill ends.
+   These rules are intentionally unlayered so they win over day-button/today
+   Tailwind utilities and stay deterministic across light/dark themes. */
+.calendar-day-selected {
+  border-radius: calc(var(--radius) - 2px);
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.calendar-day-selected.calendar-day-range-start {
+  border-radius: 9999px 0 0 9999px;
+}
+
+.calendar-day-selected.calendar-day-range-end {
+  border-radius: 0 9999px 9999px 0;
+}
+
+.calendar-day-selected.calendar-day-range-middle {
+  border-radius: 0;
+  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--foreground);
+}
+
+.calendar-day-selected button:hover {
+  background-color: transparent;
+}
