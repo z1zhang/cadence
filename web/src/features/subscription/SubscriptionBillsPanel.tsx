@@ -229,7 +229,7 @@ export function SubscriptionBillsPanel({
                           </span>
                         ) : null}
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="ml-auto flex shrink-0 items-center gap-1">
                         <MoneyDisplay
                           amount={refund ? `-${payment.amount}` : payment.amount}
                           currency={payment.currency}
