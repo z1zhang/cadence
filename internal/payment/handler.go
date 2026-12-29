@@ -62,8 +62,11 @@ type PaymentDTO struct {
 	Status             string  `json:"status"`
 	VoidedAt           *string `json:"voided_at,omitempty"`
 	TransactionID      *string `json:"transaction_id"`
+	BillingKind        string  `json:"billing_kind"`
 	BillingPeriodStart *string `json:"billing_period_start"`
 	BillingPeriodEnd   *string `json:"billing_period_end"`
+	ServicePeriodStart *string `json:"service_period_start"`
+	ServicePeriodEnd   *string `json:"service_period_end"`
 	BaseAmount         *string `json:"base_amount"`
 	BaseCurrency       *string `json:"base_currency"`
 	ExchangeRate       *string `json:"exchange_rate"`
@@ -81,6 +84,7 @@ func toDTO(p Payment) PaymentDTO {
 		Currency:      p.Currency,
 		PaidAt:        p.PaidAt.UTC().Format(time.RFC3339),
 		TransactionID: p.TransactionID,
+		BillingKind:   p.BillingKind,
 		Status:        p.Status,
 		Notes:         p.Notes,
 		CreatedAt:     p.CreatedAt.UTC().Format(time.RFC3339),
@@ -97,6 +101,12 @@ func toDTO(p Payment) PaymentDTO {
 	}
 	if p.BillingPeriodEnd != nil {
 		dto.BillingPeriodEnd = new(p.BillingPeriodEnd.UTC().Format(time.RFC3339))
+	}
+	if p.ServicePeriodStart != nil {
+		dto.ServicePeriodStart = new(p.ServicePeriodStart.UTC().Format(time.RFC3339))
+	}
+	if p.ServicePeriodEnd != nil {
+		dto.ServicePeriodEnd = new(p.ServicePeriodEnd.UTC().Format(time.RFC3339))
 	}
 	if p.BaseAmount != nil {
 		dto.BaseAmount = new(p.BaseAmount.String())

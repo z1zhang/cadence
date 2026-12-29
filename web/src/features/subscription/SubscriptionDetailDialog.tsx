@@ -166,7 +166,8 @@ function SubscriptionDetailBody({
   });
 
   // Renewing queues the next period while the current period is still
-  // running, and optionally books the payment against that renewal period.
+  // running, and optionally books a payment dated today against that
+  // renewal period.
   const renew = useMutation({
     mutationFn: async (withPayment: boolean) => {
       const { data, error } = await api.POST("/subscriptions/{id}/renew", {
@@ -188,7 +189,7 @@ function SubscriptionDetailBody({
           subscription_id: id,
           amount: renewed.amount,
           currency: renewed.currency,
-          paid_at: paidPeriodStart.slice(0, 10),
+          paid_at: format(new Date(), "yyyy-MM-dd"),
           billing_period_start: paidPeriodStart.slice(0, 10),
           ...(paidPeriodEnd ? { billing_period_end: paidPeriodEnd.slice(0, 10) } : {}),
         },
@@ -705,11 +706,29 @@ function SubscriptionDetailBody({
                         <Badge variant={p.record_type === "refund" ? "warning" : "success"}>
                           {t(`payments.${p.record_type}`)}
                         </Badge>
+                        {p.billing_kind !== "cycle" ? (
+                          <Badge
+                            variant={
+                              p.billing_kind === "adjustment" ? "secondary" : "muted"
+                            }
+                          >
+                            {t(`payments.billingKinds.${p.billing_kind}`)}
+                          </Badge>
+                        ) : null}
                         <DateFormat date={p.paid_at} />
                         {p.billing_period_start && p.billing_period_end ? (
                           <span className="text-muted-foreground">
                             {p.billing_period_start.slice(0, 10)} –{" "}
                             {p.billing_period_end.slice(0, 10)}
+                          </span>
+                        ) : null}
+                        {p.billing_kind === "adjustment" &&
+                        p.service_period_start &&
+                        p.service_period_end ? (
+                          <span className="text-muted-foreground">
+                            {t("payments.servicePeriod")}:{" "}
+                            {p.service_period_start.slice(0, 10)} –{" "}
+                            {p.service_period_end.slice(0, 10)}
                           </span>
                         ) : null}
                         {p.status === "voided" ? (
@@ -861,11 +880,7 @@ function SubscriptionDetailBody({
                 {t("subscriptionDetail.renewRecordPayment")}
               </span>
               <span className="text-muted-foreground text-xs">
-                {t("subscriptionDetail.renewRecordPaymentHint", {
-                  date: s.current_period_end
-                    ? format(parseISO(s.current_period_end), "yyyy-MM-dd")
-                    : "—",
-                })}
+                {t("subscriptionDetail.renewRecordPaymentHint")}
               </span>
               <span className="text-sm tabular-nums">
                 <MoneyDisplay amount={s.amount} currency={s.currency} />
@@ -893,6 +908,7 @@ function SubscriptionDetailBody({
         <ChargeDialog
           open={quickPaymentOpen}
           onOpenChange={setQuickPaymentOpen}
+          payments={payments?.payments ?? []}
           initialSubscription={{
             id: s.id,
             name: s.name,

@@ -382,7 +382,7 @@ components:
 
     Payment:
       type: object
-      required: [id, workspace_id, record_type, amount, currency, paid_at, status]
+      required: [id, workspace_id, record_type, amount, currency, paid_at, status, billing_kind]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
@@ -393,8 +393,11 @@ components:
         currency: { type: string }
         paid_at: { type: string, format: date-time }
         transaction_id: { type: [string, "null"] }
+        billing_kind: { type: string, enum: [cycle, adjustment, one_time] }
         billing_period_start: { type: [string, "null"], format: date-time }
         billing_period_end: { type: [string, "null"], format: date-time }
+        service_period_start: { type: [string, "null"], format: date-time }
+        service_period_end: { type: [string, "null"], format: date-time }
         status: { type: string, enum: [confirmed, voided] }
         notes: { type: string }
         base_amount: { type: [string, "null"] }
@@ -1259,12 +1262,26 @@ paths:
                 currency: { type: string, description: Must match the linked subscription currency when subscription_id is supplied. }
                 paid_at: { type: string }
                 transaction_id: { type: string }
+                billing_kind:
+                  type: string
+                  enum: [cycle, adjustment, one_time]
+                  description: |
+                    Type of charge. cycle is a normal subscription billing period;
+                    adjustment is a plan-change charge attached to an existing cycle;
+                    one_time has no billing period. When omitted, a charge with a
+                    billing period is cycle, and one without a period is one_time.
                 billing_period_start:
                   type: string
-                  description: Optional period start. Provide together with billing_period_end; if both are omitted for a linked recurring subscription, its current period is used. Permanent subscriptions have no period.
+                  description: Optional cycle start. Provide together with billing_period_end; for cycle charges on a linked recurring subscription, omitting both uses the current period. one_time charges must not set a period.
                 billing_period_end:
                   type: string
                   description: Optional period end; must be after billing_period_start.
+                service_period_start:
+                  type: string
+                  description: Actual service/change segment start. Required for adjustment charges and must stay within the billing period.
+                service_period_end:
+                  type: string
+                  description: Actual service/change segment end; must be after service_period_start and within the billing period.
                 notes: { type: string }
                 exchange_rate:
                   type: string
@@ -1272,13 +1289,13 @@ paths:
       responses:
         "201": { description: Created, content: { application/json: { schema: { type: object, properties: { payment: { $ref: "#/components/schemas/Payment" } } } } } }
         "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: Billing cycle overlaps an existing cycle or the plan-change base cycle is invalid, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /payments/refunds:
     post:
       tags: [payments]
       summary: Record a refund against a confirmed charge
-      description: The refund inherits the charge's currency and
-        exchange snapshot; total refunds cannot exceed the charge.
+      description: The refund inherits the charge's currency, exchange snapshot, billing kind and service period; total refunds cannot exceed the charge.
       requestBody:
         required: true
         content:
@@ -1327,6 +1344,16 @@ paths:
                 billing_period_end:
                   type: string
                   description: Period end; must be after billing_period_start. Pass an empty string together with billing_period_start to clear both.
+                billing_kind:
+                  type: string
+                  enum: [cycle, adjustment, one_time]
+                  description: Charge billing kind. Refunds always inherit their parent's kind.
+                service_period_start:
+                  type: string
+                  description: Actual service/change segment start; required for adjustment charges. Pass an empty string to clear.
+                service_period_end:
+                  type: string
+                  description: Actual service/change segment end; must be after service_period_start. Pass an empty string to clear.
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { payment: { $ref: "#/components/schemas/Payment" } } } } } }
         "400": { description: Validation or refund-constraint error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

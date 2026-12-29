@@ -33,7 +33,12 @@
     "pageNotFoundDesc": "这个地址没有对应的页面，可能是链接过期或输入有误",
     "unexpectedDesc": "页面加载失败，请重试",
     "goHome": "回到总览",
-    "maxLength": "最多 {{max}} 个字符"
+    "maxLength": "最多 {{max}} 个字符",
+    "billingPeriodRequired": "请选择账单周期",
+    "billingPeriodOrder": "账单周期结束日期必须晚于开始日期",
+    "servicePeriodPair": "请同时填写实际服务期的开始和结束日期",
+    "servicePeriodOrder": "实际服务期结束日期必须晚于开始日期",
+    "servicePeriodRange": "实际服务期必须位于所属账单周期内"
   },
   "nav": {
     "groupManage": "管理",
@@ -106,7 +111,8 @@
       "today": "今天",
       "zoom": "时间缩放",
       "zoomIn": "放大时间轴",
-      "zoomOut": "缩小时间轴"
+      "zoomOut": "缩小时间轴",
+      "planChange": "套餐变更"
     }
   },
   "subscriptionForm": {
@@ -156,6 +162,17 @@
     "refund": "退款",
     "allTypes": "全部类型",
     "type": "类型",
+    "billingKind": "账单类型",
+    "billingKinds": {
+      "cycle": "正常周期",
+      "adjustment": "套餐变更",
+      "one_time": "一次性费用"
+    },
+    "billingKindHints": {
+      "cycle": "正常续费或补记账单周期；同一订阅的周期不能部分重叠",
+      "adjustment": "套餐变更补差；所属周期不变，只记录实际生效的服务期",
+      "one_time": "不关联账单周期的一次性费用"
+    },
     "subscription": "关联订阅",
     "noSubscription": "不关联订阅",
     "amount": "金额",
@@ -166,10 +183,16 @@
     "paidAt": "付款日期",
     "periodStart": "周期开始",
     "periodEnd": "周期结束",
-    "periodHint": "留空时自动关联当前订阅的周期；永久订阅不关联周期",
+    "periodHint": "同一订阅的普通周期可以首尾衔接或留空，但不能部分重叠",
     "periodPermanentHint": "永久订阅不关联账单周期",
     "periodPair": "请同时填写周期开始和结束日期",
     "periodOrder": "周期结束日期必须晚于开始日期",
+    "billingCycle": "所属周期",
+    "billingCyclePlaceholder": "选择已有周期",
+    "servicePeriod": "实际服务期",
+    "servicePeriodStart": "实际服务期开始",
+    "servicePeriodEnd": "实际服务期结束",
+    "refundBillingKindHint": "退款继承原账单的类型和服务期，不能单独修改",
     "notes": "备注",
     "saving": "保存中…",
     "save": "保存",
@@ -309,7 +332,7 @@
     "renewTitle": "续费",
     "renewDesc": "续费一期；当前周期尚未结束时，新周期会在当前周期结束后生效",
     "renewRecordPayment": "同时记录一笔付款",
-    "renewRecordPaymentHint": "金额按订阅价，日期为本次续费周期的开始日",
+    "renewRecordPaymentHint": "金额按订阅价，付款日期为当天，账单周期为新续费周期",
     "renewDone": "已续费",
     "renewDoneWithPayment": "已续费并记录付款",
     "renewPaidFailed": "周期已续期，但付款记录失败：{{message}}",

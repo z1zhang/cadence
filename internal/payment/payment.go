@@ -33,6 +33,25 @@ const (
 	TypeRefund RecordType = "refund"
 )
 
+// BillingKind distinguishes normal billing cycles from plan-change
+// adjustments and charges that have no billing period at all.
+type BillingKind string
+
+const (
+	BillingKindCycle      BillingKind = "cycle"
+	BillingKindAdjustment BillingKind = "adjustment"
+	BillingKindOneTime    BillingKind = "one_time"
+)
+
+func validBillingKind(k BillingKind) bool {
+	switch k {
+	case BillingKindCycle, BillingKindAdjustment, BillingKindOneTime:
+		return true
+	default:
+		return false
+	}
+}
+
 // Payment is one real-world money movement. GORM tags map it to the
 // singular "subscription_bill" table. Updates go through Service.Update,
 // which keeps subscription_id and record_type immutable and validates
@@ -49,8 +68,11 @@ type Payment struct {
 	Status             string           `gorm:"column:status"`
 	VoidedAt           *time.Time       `gorm:"column:voided_at;type:timestamptz"`
 	TransactionID      *string          `gorm:"column:transaction_id"`
+	BillingKind        string           `gorm:"column:billing_kind"`
 	BillingPeriodStart *time.Time       `gorm:"column:billing_period_start;type:timestamptz"`
 	BillingPeriodEnd   *time.Time       `gorm:"column:billing_period_end;type:timestamptz"`
+	ServicePeriodStart *time.Time       `gorm:"column:service_period_start;type:timestamptz"`
+	ServicePeriodEnd   *time.Time       `gorm:"column:service_period_end;type:timestamptz"`
 	BaseAmount         *decimal.Decimal `gorm:"column:base_amount;type:numeric"`
 	BaseCurrency       *string          `gorm:"column:base_currency"`
 	ExchangeRate       *decimal.Decimal `gorm:"column:exchange_rate;type:numeric"`
@@ -69,8 +91,11 @@ type ChargeInput struct {
 	Currency           string  `json:"currency"`
 	PaidAt             string  `json:"paid_at"`
 	TransactionID      *string `json:"transaction_id"`
+	BillingKind        *string `json:"billing_kind"`
 	BillingPeriodStart *string `json:"billing_period_start"`
 	BillingPeriodEnd   *string `json:"billing_period_end"`
+	ServicePeriodStart *string `json:"service_period_start"`
+	ServicePeriodEnd   *string `json:"service_period_end"`
 	Notes              *string `json:"notes"`
 	// ExchangeRate is the price of one unit of Currency in the
 	// workspace base currency. Required when Currency differs from the
@@ -96,8 +121,11 @@ type UpdateInput struct {
 	PaidAt             *string `json:"paid_at"`
 	Notes              *string `json:"notes"`
 	TransactionID      *string `json:"transaction_id"`
+	BillingKind        *string `json:"billing_kind"`
 	BillingPeriodStart *string `json:"billing_period_start"`
 	BillingPeriodEnd   *string `json:"billing_period_end"`
+	ServicePeriodStart *string `json:"service_period_start"`
+	ServicePeriodEnd   *string `json:"service_period_end"`
 }
 
 // ListQuery filters the list endpoint.
@@ -177,6 +205,152 @@ func field(name, msg string) error {
 	return pkgerrors.ErrValidation.WithDetails(pkgerrors.Field(name, msg))
 }
 
+func normalizeBillingKind(kind string, hasPeriod bool) BillingKind {
+	if k := BillingKind(kind); validBillingKind(k) {
+		return k
+	}
+	if hasPeriod {
+		return BillingKindCycle
+	}
+	return BillingKindOneTime
+}
+
+func validateBillingKindShape(
+	kind BillingKind,
+	hasSubscription bool,
+	periodStart, periodEnd, serviceStart, serviceEnd *time.Time,
+) error {
+	switch kind {
+	case BillingKindCycle:
+		if periodStart == nil || periodEnd == nil {
+			return field("billing_period_start", "is required for cycle charges")
+		}
+		if serviceStart != nil || serviceEnd != nil {
+			return field("service_period_start", "is only valid for plan-change adjustments")
+		}
+	case BillingKindAdjustment:
+		if !hasSubscription {
+			return field("subscription_id", "is required for plan-change adjustments")
+		}
+		if periodStart == nil || periodEnd == nil {
+			return field("billing_period_start", "is required for plan-change adjustments")
+		}
+		if serviceStart == nil || serviceEnd == nil {
+			return field("service_period_start", "is required for plan-change adjustments")
+		}
+		if serviceStart.Before(*periodStart) || serviceEnd.After(*periodEnd) {
+			return field("service_period_start", "must stay within the billing period")
+		}
+	case BillingKindOneTime:
+		if periodStart != nil || periodEnd != nil {
+			return field("billing_period_start", "must be empty for one-time charges")
+		}
+		if serviceStart != nil || serviceEnd != nil {
+			return field("service_period_start", "must be empty for one-time charges")
+		}
+	default:
+		return field("billing_kind", "must be cycle, adjustment, or one_time")
+	}
+	return nil
+}
+
+func lockSubscriptionForBilling(
+	tx *gorm.DB,
+	wsID uuid.UUID,
+	subscriptionID *uuid.UUID,
+) error {
+	if subscriptionID == nil {
+		return nil
+	}
+	var id string
+	if err := tx.Raw(
+		"SELECT id FROM cadence_subscription WHERE id = ? AND workspace_id = ? FOR UPDATE",
+		*subscriptionID, wsID,
+	).Scan(&id).Error; err != nil {
+		return webutil.MapDBError(err)
+	}
+	if id == "" {
+		return field("subscription_id", "references an unknown subscription in this workspace")
+	}
+	return nil
+}
+
+func validateChargeCycleRules(
+	tx *gorm.DB,
+	wsID uuid.UUID,
+	subscriptionID *uuid.UUID,
+	kind BillingKind,
+	periodStart, periodEnd *time.Time,
+	excludeID uuid.UUID,
+) error {
+	if subscriptionID == nil {
+		return nil
+	}
+	switch kind {
+	case BillingKindCycle:
+		if periodStart == nil || periodEnd == nil {
+			return nil
+		}
+		query := tx.Table("cadence_subscription_bill").
+			Where(`workspace_id = ? AND subscription_id = ? AND record_type = 'charge'
+				AND status = 'confirmed' AND billing_kind = 'cycle'`,
+				wsID, *subscriptionID).
+			Where("billing_period_start < ? AND billing_period_end > ?", *periodEnd, *periodStart).
+			Where("NOT (billing_period_start = ? AND billing_period_end = ?)", *periodStart, *periodEnd)
+		if excludeID != uuid.Nil {
+			query = query.Where("id <> ?", excludeID)
+		}
+		var count int64
+		if err := query.Count(&count).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
+		if count > 0 {
+			return pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
+				"billing_period_start",
+				"overlaps an existing billing cycle; mark a plan change as an adjustment or leave a gap",
+			))
+		}
+	case BillingKindAdjustment:
+		if periodStart == nil || periodEnd == nil {
+			return nil
+		}
+		baseQuery := tx.Table("cadence_subscription_bill").
+			Where(`workspace_id = ? AND subscription_id = ? AND record_type = 'charge'
+				AND status = 'confirmed' AND billing_kind = 'cycle'
+				AND billing_period_start = ? AND billing_period_end = ?`,
+				wsID, *subscriptionID, *periodStart, *periodEnd)
+		if excludeID != uuid.Nil {
+			baseQuery = baseQuery.Where("id <> ?", excludeID)
+		}
+		var count int64
+		if err := baseQuery.Count(&count).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
+		if count > 0 {
+			return nil
+		}
+		// The subscription's current period is also a valid base cycle
+		// before its first bill has been recorded.
+		var current struct {
+			Start *time.Time `gorm:"column:current_period_start"`
+			End   *time.Time `gorm:"column:current_period_end"`
+		}
+		if err := tx.Table("cadence_subscription").
+			Select("current_period_start, current_period_end").
+			Where("id = ? AND workspace_id = ?", *subscriptionID, wsID).
+			Scan(&current).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
+		if current.Start != nil && current.End != nil &&
+			current.Start.Equal(*periodStart) && current.End.Equal(*periodEnd) {
+			return nil
+		}
+		return field("billing_period_start",
+			"must match an existing billing cycle or the subscription's current period")
+	}
+	return nil
+}
+
 // chargeDraft is the validated charge in domain terms — it is turned
 // into a Payment row in CreateCharge.
 type chargeDraft struct {
@@ -187,6 +361,9 @@ type chargeDraft struct {
 	transactionID  *string
 	periodStart    *time.Time
 	periodEnd      *time.Time
+	billingKind    BillingKind
+	serviceStart   *time.Time
+	serviceEnd     *time.Time
 	notes          string
 	baseAmount     decimal.Decimal
 	baseCurrency   string
@@ -226,6 +403,14 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 		return chargeDraft{}, field("currency", "must match the linked subscription")
 	}
 
+	kind := BillingKind("")
+	if in.BillingKind != nil && strings.TrimSpace(*in.BillingKind) != "" {
+		kind = BillingKind(strings.ToLower(strings.TrimSpace(*in.BillingKind)))
+		if !validBillingKind(kind) {
+			return chargeDraft{}, field("billing_kind", "must be cycle, adjustment, or one_time")
+		}
+	}
+
 	var periodStart, periodEnd *time.Time
 	if in.BillingPeriodStart != nil && *in.BillingPeriodStart != "" {
 		t, err := webutil.ParseDate(*in.BillingPeriodStart)
@@ -245,6 +430,7 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 	// caller did not choose one explicitly. Permanent subscriptions have no
 	// period to inherit.
 	if periodStart == nil && periodEnd == nil &&
+		(kind == "" || kind == BillingKindCycle) &&
 		linkedSubscription != nil && !linkedSubscription.Permanent &&
 		linkedSubscription.CurrentPeriodEnd != nil {
 		start := linkedSubscription.CurrentPeriodStart
@@ -258,6 +444,41 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 	}
 	if periodStart != nil && !periodEnd.After(*periodStart) {
 		return chargeDraft{}, field("billing_period_end", "must be after billing_period_start")
+	}
+	if kind == "" {
+		if periodStart != nil && periodEnd != nil {
+			kind = BillingKindCycle
+		} else {
+			kind = BillingKindOneTime
+		}
+	}
+
+	var serviceStart, serviceEnd *time.Time
+	if in.ServicePeriodStart != nil && strings.TrimSpace(*in.ServicePeriodStart) != "" {
+		t, err := webutil.ParseDate(*in.ServicePeriodStart)
+		if err != nil {
+			return chargeDraft{}, field("service_period_start", "must be an ISO 8601 date")
+		}
+		serviceStart = &t
+	}
+	if in.ServicePeriodEnd != nil && strings.TrimSpace(*in.ServicePeriodEnd) != "" {
+		t, err := webutil.ParseDate(*in.ServicePeriodEnd)
+		if err != nil {
+			return chargeDraft{}, field("service_period_end", "must be an ISO 8601 date")
+		}
+		serviceEnd = &t
+	}
+	if (serviceStart == nil) != (serviceEnd == nil) {
+		return chargeDraft{}, field("service_period_end",
+			"service_period_start and service_period_end must be provided together")
+	}
+	if serviceStart != nil && !serviceEnd.After(*serviceStart) {
+		return chargeDraft{}, field("service_period_end", "must be after service_period_start")
+	}
+
+	if err := validateBillingKindShape(kind, subscriptionID != nil,
+		periodStart, periodEnd, serviceStart, serviceEnd); err != nil {
+		return chargeDraft{}, err
 	}
 
 	// Exchange snapshot (v1.1): same currency -> rate 1; different
@@ -292,6 +513,9 @@ func (s *Service) parseCharge(ctx context.Context, wsID uuid.UUID, in ChargeInpu
 		transactionID:  in.TransactionID,
 		periodStart:    periodStart,
 		periodEnd:      periodEnd,
+		billingKind:    kind,
+		serviceStart:   serviceStart,
+		serviceEnd:     serviceEnd,
 		notes:          notes,
 		baseAmount:     baseAmount,
 		baseCurrency:   baseCurrency,
@@ -346,25 +570,44 @@ func (s *Service) CreateCharge(ctx context.Context, wsID uuid.UUID, in ChargeInp
 	if err != nil {
 		return Payment{}, err
 	}
-	p := Payment{
-		ID:                 uuid.New(),
-		WorkspaceID:        wsID,
-		SubscriptionID:     d.subscriptionID,
-		RecordType:         string(TypeCharge),
-		Amount:             d.amount,
-		Currency:           d.currency,
-		PaidAt:             d.paidAt,
-		TransactionID:      d.transactionID,
-		BillingPeriodStart: d.periodStart,
-		BillingPeriodEnd:   d.periodEnd,
-		Status:             "confirmed",
-		Notes:              d.notes,
-		BaseAmount:         &d.baseAmount,
-		BaseCurrency:       &d.baseCurrency,
-		ExchangeRate:       &d.exchangeRate,
-	}
-	if err := s.db.WithContext(ctx).Create(&p).Error; err != nil {
-		return Payment{}, webutil.MapDBError(err)
+	var p Payment
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockSubscriptionForBilling(tx, wsID, d.subscriptionID); err != nil {
+			return err
+		}
+		if err := validateChargeCycleRules(
+			tx, wsID, d.subscriptionID, d.billingKind,
+			d.periodStart, d.periodEnd, uuid.Nil,
+		); err != nil {
+			return err
+		}
+		p = Payment{
+			ID:                 uuid.New(),
+			WorkspaceID:        wsID,
+			SubscriptionID:     d.subscriptionID,
+			RecordType:         string(TypeCharge),
+			Amount:             d.amount,
+			Currency:           d.currency,
+			PaidAt:             d.paidAt,
+			TransactionID:      d.transactionID,
+			BillingKind:        string(d.billingKind),
+			BillingPeriodStart: d.periodStart,
+			BillingPeriodEnd:   d.periodEnd,
+			ServicePeriodStart: d.serviceStart,
+			ServicePeriodEnd:   d.serviceEnd,
+			Status:             "confirmed",
+			Notes:              d.notes,
+			BaseAmount:         &d.baseAmount,
+			BaseCurrency:       &d.baseCurrency,
+			ExchangeRate:       &d.exchangeRate,
+		}
+		if err := tx.Create(&p).Error; err != nil {
+			return webutil.MapDBError(err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Payment{}, err
 	}
 	// Backfilling history: when the user typed the rate for a backdated
 	// charge, remember it for that date so later lookups (and other charges
@@ -458,11 +701,14 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 			Amount:             m.Amount,
 			Currency:           parent.Currency,
 			PaidAt:             paidAt,
+			BillingKind:        string(normalizeBillingKind(parent.BillingKind, parent.BillingPeriodStart != nil && parent.BillingPeriodEnd != nil)),
 			Status:             "confirmed",
 			TransactionID:      in.TransactionID,
 			Notes:              notes,
 			BillingPeriodStart: parent.BillingPeriodStart,
 			BillingPeriodEnd:   parent.BillingPeriodEnd,
+			ServicePeriodStart: parent.ServicePeriodStart,
+			ServicePeriodEnd:   parent.ServicePeriodEnd,
 		}
 		if parent.BaseAmount != nil {
 			rate := decimal.NewFromInt(1)
@@ -609,6 +855,76 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in UpdateInput
 			return field("billing_period_end", "must be after billing_period_start")
 		}
 
+		billingKind := normalizeBillingKind(
+			existing.BillingKind,
+			existing.BillingPeriodStart != nil && existing.BillingPeriodEnd != nil,
+		)
+		if existing.RecordType == string(TypeCharge) &&
+			in.BillingKind != nil && strings.TrimSpace(*in.BillingKind) != "" {
+			billingKind = BillingKind(strings.ToLower(strings.TrimSpace(*in.BillingKind)))
+			if !validBillingKind(billingKind) {
+				return field("billing_kind", "must be cycle, adjustment, or one_time")
+			}
+		}
+		serviceStart, serviceEnd := existing.ServicePeriodStart, existing.ServicePeriodEnd
+		if existing.RecordType == string(TypeCharge) {
+			if in.ServicePeriodStart != nil {
+				if strings.TrimSpace(*in.ServicePeriodStart) == "" {
+					serviceStart = nil
+				} else {
+					t, err := webutil.ParseDate(*in.ServicePeriodStart)
+					if err != nil {
+						return field("service_period_start", "must be an ISO 8601 date")
+					}
+					serviceStart = &t
+				}
+			}
+			if in.ServicePeriodEnd != nil {
+				if strings.TrimSpace(*in.ServicePeriodEnd) == "" {
+					serviceEnd = nil
+				} else {
+					t, err := webutil.ParseDate(*in.ServicePeriodEnd)
+					if err != nil {
+						return field("service_period_end", "must be an ISO 8601 date")
+					}
+					serviceEnd = &t
+				}
+			}
+		}
+		if (serviceStart == nil) != (serviceEnd == nil) {
+			return field("service_period_end",
+				"service_period_start and service_period_end must be provided together")
+		}
+		if serviceStart != nil && !serviceEnd.After(*serviceStart) {
+			return field("service_period_end", "must be after service_period_start")
+		}
+		if err := validateBillingKindShape(
+			billingKind,
+			existing.SubscriptionID != nil,
+			periodStart,
+			periodEnd,
+			serviceStart,
+			serviceEnd,
+		); err != nil {
+			return err
+		}
+		if existing.RecordType == string(TypeCharge) {
+			if err := lockSubscriptionForBilling(tx, wsID, existing.SubscriptionID); err != nil {
+				return err
+			}
+			if err := validateChargeCycleRules(
+				tx,
+				wsID,
+				existing.SubscriptionID,
+				billingKind,
+				periodStart,
+				periodEnd,
+				existing.ID,
+			); err != nil {
+				return err
+			}
+		}
+
 		amount := existing.Amount
 		currency := existing.Currency
 		baseAmount := existing.BaseAmount
@@ -728,8 +1044,11 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in UpdateInput
 				"base_currency":        baseCurrency,
 				"paid_at":              paidAt,
 				"transaction_id":       transactionID,
+				"billing_kind":         string(billingKind),
 				"billing_period_start": periodStart,
 				"billing_period_end":   periodEnd,
+				"service_period_start": serviceStart,
+				"service_period_end":   serviceEnd,
 				"notes":                notes,
 				"updated_at":           time.Now().UTC(),
 			}).Error; err != nil {

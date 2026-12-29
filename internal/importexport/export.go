@@ -197,11 +197,26 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		if p.ExchangeRate != nil {
 			row["exchange_rate"] = p.ExchangeRate.String()
 		}
+		kind := p.BillingKind
+		if kind == "" {
+			if p.BillingPeriodStart != nil && p.BillingPeriodEnd != nil {
+				kind = string(payment.BillingKindCycle)
+			} else {
+				kind = string(payment.BillingKindOneTime)
+			}
+		}
+		row["billing_kind"] = kind
 		if p.BillingPeriodStart != nil {
 			row["billing_period_start"] = p.BillingPeriodStart.UTC().Format(time.RFC3339)
 		}
 		if p.BillingPeriodEnd != nil {
 			row["billing_period_end"] = p.BillingPeriodEnd.UTC().Format(time.RFC3339)
+		}
+		if p.ServicePeriodStart != nil {
+			row["service_period_start"] = p.ServicePeriodStart.UTC().Format(time.RFC3339)
+		}
+		if p.ServicePeriodEnd != nil {
+			row["service_period_end"] = p.ServicePeriodEnd.UTC().Format(time.RFC3339)
 		}
 		data.Payments = append(data.Payments, row)
 	}

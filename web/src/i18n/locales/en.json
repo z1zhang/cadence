@@ -33,7 +33,12 @@
     "pageNotFoundDesc": "There is no page at this address. The link may be stale or mistyped",
     "unexpectedDesc": "This page failed to load. Please try again",
     "goHome": "Back to overview",
-    "maxLength": "At most {{max}} characters"
+    "maxLength": "At most {{max}} characters",
+    "billingPeriodRequired": "Choose a billing period",
+    "billingPeriodOrder": "The billing period end must be after its start",
+    "servicePeriodPair": "Provide both service period dates",
+    "servicePeriodOrder": "The service period end must be after its start",
+    "servicePeriodRange": "The service period must stay within the billing cycle"
   },
   "nav": {
     "groupManage": "Manage",
@@ -106,7 +111,8 @@
       "today": "Today",
       "zoom": "Timeline zoom",
       "zoomIn": "Zoom in timeline",
-      "zoomOut": "Zoom out timeline"
+      "zoomOut": "Zoom out timeline",
+      "planChange": "Plan change"
     }
   },
   "subscriptionForm": {
@@ -156,6 +162,17 @@
     "refund": "refund",
     "allTypes": "All types",
     "type": "Type",
+    "billingKind": "Billing type",
+    "billingKinds": {
+      "cycle": "Normal cycle",
+      "adjustment": "Plan change",
+      "one_time": "One-time"
+    },
+    "billingKindHints": {
+      "cycle": "Normal renewal or backfilled billing cycle; cycles for the same subscription cannot partially overlap",
+      "adjustment": "Plan-change top-up; the billing cycle stays unchanged and only the actual service period is recorded",
+      "one_time": "A one-time charge that does not belong to a billing cycle"
+    },
     "subscription": "Subscription",
     "noSubscription": "No subscription",
     "amount": "Amount",
@@ -166,10 +183,16 @@
     "paidAt": "Paid on",
     "periodStart": "Period start",
     "periodEnd": "Period end",
-    "periodHint": "Leave empty to use the current subscription's period; permanent subscriptions have no period",
+    "periodHint": "Normal cycles for the same subscription may touch or leave gaps, but cannot partially overlap",
     "periodPermanentHint": "Permanent subscriptions do not have a billing period",
     "periodPair": "Enter both period dates",
     "periodOrder": "Period end must be after the start",
+    "billingCycle": "Billing cycle",
+    "billingCyclePlaceholder": "Choose an existing cycle",
+    "servicePeriod": "Service period",
+    "servicePeriodStart": "Service period start",
+    "servicePeriodEnd": "Service period end",
+    "refundBillingKindHint": "Refunds inherit the original charge's type and service period",
     "notes": "Notes",
     "saving": "Saving…",
     "save": "Save",
@@ -309,7 +332,7 @@
     "renewTitle": "Renew",
     "renewDesc": "Buy one cycle; if the current period is still running, it takes effect after that period ends",
     "renewRecordPayment": "Also record a payment",
-    "renewRecordPaymentHint": "Amount as charged, dated the start of the renewed period",
+    "renewRecordPaymentHint": "Amount as charged, dated today, with the renewed billing period",
     "renewDone": "Renewed",
     "renewDoneWithPayment": "Renewed and payment recorded",
     "renewPaidFailed": "The period was renewed, but recording the payment failed: {{message}}",

@@ -96,6 +96,8 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_billing_unit_check")
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_status_check")
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_pending_renewals_check")
+	assertConstraintExists(t, conn, "cadence_subscription_bill", "payment_records_billing_kind_check")
+	assertConstraintExists(t, conn, "cadence_subscription_bill", "payment_records_billing_kind_period_check")
 	assertIndexExists(t, conn, "users_email_unique")
 	assertIndexExists(t, conn, "users_user_name_unique")
 	assertIndexExists(t, conn, "dictionary_workspace_kind_name_unique")
@@ -162,7 +164,7 @@ func TestBootstrapSQLCanBeImportedThenMigrated(t *testing.T) {
 
 	version, dirty, err := m.Version()
 	require.NoError(t, err)
-	require.Equal(t, uint(4), version)
+	require.Equal(t, uint(5), version)
 	require.False(t, dirty)
 	assertTablesExist(t, conn, []string{
 		"cadence_dictionary_item", "cadence_equipment", "cadence_subscription_bill",

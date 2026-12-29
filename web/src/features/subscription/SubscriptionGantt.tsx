@@ -56,6 +56,15 @@ type GanttBar = {
   current: boolean;
   billCount?: number;
   notes?: string[];
+  adjustments?: BillingAdjustment[];
+};
+
+type BillingAdjustment = {
+  serviceStart: Date;
+  serviceEnd: Date;
+  amount: string;
+  currency: string;
+  recordType: string;
 };
 
 type BarTooltip = {
@@ -66,6 +75,7 @@ type BarTooltip = {
   end: Date;
   billCount?: number;
   notes?: string[];
+  adjustments?: BillingAdjustment[];
 };
 
 type VisibleBar = {
@@ -87,6 +97,7 @@ type BilledPeriod = {
   end: Date;
   count: number;
   notes: string[];
+  adjustments: BillingAdjustment[];
 };
 
 function periodKey(start: Date, end: Date): string {
@@ -175,6 +186,7 @@ function barsForSubscription(
       current: false,
       billCount: period.count,
       notes: period.notes,
+      adjustments: period.adjustments,
     });
   }
   if (subscription.permanent) return sortedBars(bars);
@@ -284,11 +296,29 @@ export function SubscriptionGantt({
       }
       const key = periodKey(start, end);
       const note = payment.notes?.trim();
+      const serviceStart = localDate(payment.service_period_start);
+      const serviceEnd = localDate(payment.service_period_end);
+      const adjustment =
+        payment.billing_kind === "adjustment" &&
+        serviceStart &&
+        serviceEnd &&
+        serviceEnd > serviceStart
+          ? {
+              serviceStart,
+              serviceEnd,
+              amount: payment.amount,
+              currency: payment.currency,
+              recordType: payment.record_type,
+            }
+          : null;
       const existing = periods.get(key);
       if (existing) {
         existing.count += 1;
         if (note && !existing.notes.includes(note)) {
           existing.notes.push(note);
+        }
+        if (adjustment) {
+          existing.adjustments.push(adjustment);
         }
       } else {
         periods.set(key, {
@@ -296,6 +326,7 @@ export function SubscriptionGantt({
           end,
           count: 1,
           notes: note ? [note] : [],
+          adjustments: adjustment ? [adjustment] : [],
         });
       }
     }
@@ -724,6 +755,7 @@ export function SubscriptionGantt({
                       end: bar.end,
                       billCount: bar.billCount,
                       notes: bar.notes,
+                      adjustments: bar.adjustments,
                     };
 
                     return (
@@ -803,6 +835,29 @@ export function SubscriptionGantt({
                     {t("subscriptionDetail.paymentsSummary", {
                       count: barTooltip.billCount,
                     })}
+                  </span>
+                ) : null}
+                {barTooltip.adjustments && barTooltip.adjustments.length > 0 ? (
+                  <span className="flex flex-col gap-0.5 border-t pt-1">
+                    <span className="text-muted-foreground">
+                      {t("subscriptions.gantt.planChange")}
+                    </span>
+                    {barTooltip.adjustments.map((adjustment, adjustmentIndex) => (
+                      <span
+                        key={`${adjustmentIndex}-${adjustment.serviceStart.getTime()}-${adjustment.serviceEnd.getTime()}`}
+                        className="flex flex-col gap-0.5"
+                      >
+                        <span className="text-muted-foreground">
+                          {t("payments.servicePeriod")}:{" "}
+                          {format(adjustment.serviceStart, "yyyy-MM-dd")} –{" "}
+                          {format(adjustment.serviceEnd, "yyyy-MM-dd")}
+                        </span>
+                        <span>
+                          {adjustment.recordType === "refund" ? "-" : ""}
+                          {adjustment.currency} {adjustment.amount}
+                        </span>
+                      </span>
+                    ))}
                   </span>
                 ) : null}
                 {barTooltip.notes && barTooltip.notes.length > 0 ? (

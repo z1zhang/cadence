@@ -92,8 +92,11 @@ type importPayment struct {
 	BaseAmount         *string `json:"base_amount"`
 	BaseCurrency       *string `json:"base_currency"`
 	ExchangeRate       *string `json:"exchange_rate"`
+	BillingKind        *string `json:"billing_kind"`
 	BillingPeriodStart *string `json:"billing_period_start"`
 	BillingPeriodEnd   *string `json:"billing_period_end"`
+	ServicePeriodStart *string `json:"service_period_start"`
+	ServicePeriodEnd   *string `json:"service_period_end"`
 }
 
 // importCounts reports what an import did (or, in preview, would do).
@@ -199,6 +202,7 @@ func parseImport(raw []byte) (importPayload, error) {
 			return importPayload{}, webutil.Field("payments",
 				fmt.Sprintf("payments[%d].billing_period_start and billing_period_end must be provided together", i))
 		}
+		var billingStart, billingEnd *time.Time
 		if pm.BillingPeriodStart != nil && pm.BillingPeriodEnd != nil {
 			start, err := parseExportDate(*pm.BillingPeriodStart)
 			if err != nil {
@@ -214,7 +218,73 @@ func parseImport(raw []byte) (importPayload, error) {
 				return importPayload{}, webutil.Field("payments",
 					fmt.Sprintf("payments[%d].billing_period_end must be after billing_period_start", i))
 			}
+			billingStart, billingEnd = &start, &end
 		}
+		kind := ""
+		if pm.BillingKind != nil {
+			kind = strings.ToLower(strings.TrimSpace(*pm.BillingKind))
+		}
+		if kind == "" {
+			if billingStart != nil {
+				kind = string(payment.BillingKindCycle)
+			} else {
+				kind = string(payment.BillingKindOneTime)
+			}
+		}
+		switch payment.BillingKind(kind) {
+		case payment.BillingKindCycle, payment.BillingKindAdjustment, payment.BillingKindOneTime:
+		default:
+			return importPayload{}, webutil.Field("payments",
+				fmt.Sprintf("payments[%d].billing_kind must be cycle, adjustment, or one_time", i))
+		}
+		if (pm.ServicePeriodStart == nil) != (pm.ServicePeriodEnd == nil) {
+			return importPayload{}, webutil.Field("payments",
+				fmt.Sprintf("payments[%d].service_period_start and service_period_end must be provided together", i))
+		}
+		var serviceStart, serviceEnd *time.Time
+		if pm.ServicePeriodStart != nil && pm.ServicePeriodEnd != nil {
+			start, err := parseExportDate(*pm.ServicePeriodStart)
+			if err != nil {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].service_period_start must be an ISO 8601 date", i))
+			}
+			end, err := parseExportDate(*pm.ServicePeriodEnd)
+			if err != nil {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].service_period_end must be an ISO 8601 date", i))
+			}
+			if !end.After(start) {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].service_period_end must be after service_period_start", i))
+			}
+			serviceStart, serviceEnd = &start, &end
+		}
+		switch payment.BillingKind(kind) {
+		case payment.BillingKindCycle:
+			if billingStart == nil {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].billing_period_start is required for cycle charges", i))
+			}
+			if serviceStart != nil {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].service periods are only valid for plan-change adjustments", i))
+			}
+		case payment.BillingKindAdjustment:
+			if billingStart == nil || serviceStart == nil {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].adjustment charges need billing and service periods", i))
+			}
+			if serviceStart.Before(*billingStart) || serviceEnd.After(*billingEnd) {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].service period must stay within the billing period", i))
+			}
+		case payment.BillingKindOneTime:
+			if billingStart != nil || serviceStart != nil {
+				return importPayload{}, webutil.Field("payments",
+					fmt.Sprintf("payments[%d].one-time charges cannot have billing or service periods", i))
+			}
+		}
+		pm.BillingKind = &kind
 	}
 	return p, nil
 }
@@ -500,6 +570,13 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 					}
 				}
 
+				kind := string(payment.BillingKindOneTime)
+				if pm.BillingPeriodStart != nil {
+					kind = string(payment.BillingKindCycle)
+				}
+				if pm.BillingKind != nil {
+					kind = *pm.BillingKind
+				}
 				row := payment.Payment{
 					ID:                 uuid.New(),
 					WorkspaceID:        wsID,
@@ -509,10 +586,13 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 					Amount:             m.Amount,
 					Currency:           m.Currency,
 					PaidAt:             paidAt,
+					BillingKind:        kind,
 					Status:             pm.Status,
 					Notes:              pm.Notes,
 					BillingPeriodStart: parseOptDate(pm.BillingPeriodStart),
 					BillingPeriodEnd:   parseOptDate(pm.BillingPeriodEnd),
+					ServicePeriodStart: parseOptDate(pm.ServicePeriodStart),
+					ServicePeriodEnd:   parseOptDate(pm.ServicePeriodEnd),
 				}
 				if pm.BaseAmount != nil {
 					if d, err := decimal.NewFromString(*pm.BaseAmount); err == nil {

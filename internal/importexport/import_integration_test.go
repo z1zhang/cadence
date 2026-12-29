@@ -150,6 +150,67 @@ func TestImportPermanentAndPeriod(t *testing.T) {
 	require.Contains(t, importedPayment["billing_period_end"], "2026-02-01")
 }
 
+// Billing kinds and plan-change service periods survive export/import.
+func TestImportPreservesBillingKinds(t *testing.T) {
+	s := testsupport.NewServer(t)
+	src, _ := testsupport.RegisterUser(t, s)
+	dst, _ := testsupport.RegisterUser(t, s)
+
+	status, body := src.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Plan Change Import", "amount": "20.00", "currency": "USD",
+		"billing_interval": 1, "billing_unit": "month", "start_date": "2026-01-01",
+	}, nil)
+	require.Equal(t, 201, status, "create subscription: %v", body)
+	subID := body["subscription"].(map[string]any)["id"].(string)
+
+	status, body = src.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "20.00", "currency": "USD",
+		"paid_at": "2026-01-01", "billing_kind": "cycle",
+		"billing_period_start": "2026-01-01", "billing_period_end": "2026-02-01",
+		"notes": "cycle",
+	}, nil)
+	require.Equal(t, 201, status, "cycle charge: %v", body)
+
+	status, body = src.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "4.00", "currency": "USD",
+		"paid_at": "2026-01-15", "billing_kind": "adjustment",
+		"billing_period_start": "2026-01-01", "billing_period_end": "2026-02-01",
+		"service_period_start": "2026-01-15", "service_period_end": "2026-02-01",
+		"notes": "adjustment",
+	}, nil)
+	require.Equal(t, 201, status, "adjustment charge: %v", body)
+
+	status, body = src.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "3.00", "currency": "USD",
+		"paid_at": "2026-01-20", "billing_kind": "one_time", "notes": "one-time",
+	}, nil)
+	require.Equal(t, 201, status, "one-time charge: %v", body)
+
+	status, exported := src.Do("GET", s.URL+"/api/v1/import-export/export", nil, nil)
+	require.Equal(t, 200, status, "export: %v", exported)
+	payload, err := json.Marshal(exported)
+	require.NoError(t, err)
+
+	status, body = dst.Do("POST", s.URL+"/api/v1/import-export/import", json.RawMessage(payload), nil)
+	require.Equal(t, 200, status, "import: %v", body)
+
+	status, body = dst.Do("GET", s.URL+"/api/v1/payments", nil, nil)
+	require.Equal(t, 200, status, "list payments: %v", body)
+	pays := body["payments"].([]any)
+	require.Len(t, pays, 3)
+	byNote := map[string]map[string]any{}
+	for _, raw := range pays {
+		payment := raw.(map[string]any)
+		byNote[payment["notes"].(string)] = payment
+	}
+	require.Equal(t, "cycle", byNote["cycle"]["billing_kind"])
+	require.Equal(t, "adjustment", byNote["adjustment"]["billing_kind"])
+	require.Contains(t, byNote["adjustment"]["service_period_start"], "2026-01-15")
+	require.Contains(t, byNote["adjustment"]["service_period_end"], "2026-02-01")
+	require.Equal(t, "one_time", byNote["one-time"]["billing_kind"])
+	require.Nil(t, byNote["one-time"]["billing_period_start"])
+}
+
 // TestImportInvalidPayloadRejected: parse-level failures (unknown
 // currency, non-positive amount) are 400s before anything is written.
 func TestImportInvalidPayloadRejected(t *testing.T) {

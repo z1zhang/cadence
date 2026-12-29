@@ -204,7 +204,25 @@ export function SubscriptionBillsPanel({
                         <Badge variant={refund ? "warning" : "success"}>
                           {t(`payments.${payment.record_type}`)}
                         </Badge>
+                        {payment.billing_kind !== "cycle" ? (
+                          <Badge
+                            variant={
+                              payment.billing_kind === "adjustment" ? "secondary" : "muted"
+                            }
+                          >
+                            {t(`payments.billingKinds.${payment.billing_kind}`)}
+                          </Badge>
+                        ) : null}
                         <DateFormat date={payment.paid_at} />
+                        {payment.billing_kind === "adjustment" &&
+                        payment.service_period_start &&
+                        payment.service_period_end ? (
+                          <span className="text-muted-foreground">
+                            {t("payments.servicePeriod")}:{" "}
+                            {payment.service_period_start.slice(0, 10)} –{" "}
+                            {payment.service_period_end.slice(0, 10)}
+                          </span>
+                        ) : null}
                         {payment.notes ? (
                           <span className="text-muted-foreground max-w-56 truncate">
                             {payment.notes}
@@ -272,6 +290,7 @@ export function SubscriptionBillsPanel({
       <EditDialog
         payment={editTarget}
         subscription={subscription}
+        payments={payments}
         onOpenChange={(open) => !open && setEditTarget(null)}
       />
       <RefundDialog

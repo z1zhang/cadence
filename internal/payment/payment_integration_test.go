@@ -98,8 +98,9 @@ func TestPaymentAutoFetchesMissingHistoricalRate(t *testing.T) {
 
 // TestPaymentBillingPeriodAssociation verifies that a linked recurring
 // subscription supplies its current period by default, explicit periods
-// can override it, malformed periods are rejected, metadata can clear a
-// period, permanent subscriptions have none, and refunds inherit the
+// can override it, malformed periods are rejected, a cycle can be
+// reclassified as a one-time charge, permanent subscriptions have none,
+// and refunds inherit the
 // original charge's period.
 func TestPaymentBillingPeriodAssociation(t *testing.T) {
 	s := testsupport.NewServer(t)
@@ -124,11 +125,19 @@ func TestPaymentBillingPeriodAssociation(t *testing.T) {
 	require.Equal(t, sub["current_period_end"], charge["billing_period_end"])
 	chargeID := charge["id"].(string)
 
-	// Clearing both dates is allowed.
+	// Clearing a cycle's period without reclassifying it is rejected.
 	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+chargeID, map[string]any{
 		"billing_period_start": "", "billing_period_end": "",
 	}, nil)
+	require.Equal(t, 400, status, "clear period without kind: %v", resp)
+
+	// A one-time charge has no billing period.
+	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+chargeID, map[string]any{
+		"billing_kind":         "one_time",
+		"billing_period_start": "", "billing_period_end": "",
+	}, nil)
 	require.Equal(t, 200, status, "clear period: %v", resp)
+	require.Equal(t, "one_time", resp["payment"].(map[string]any)["billing_kind"])
 	require.Nil(t, resp["payment"].(map[string]any)["billing_period_start"])
 	require.Nil(t, resp["payment"].(map[string]any)["billing_period_end"])
 

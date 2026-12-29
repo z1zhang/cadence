@@ -2420,10 +2420,22 @@ export interface paths {
                         currency: string;
                         paid_at: string;
                         transaction_id?: string;
-                        /** @description Optional period start. Provide together with billing_period_end; if both are omitted for a linked recurring subscription, its current period is used. Permanent subscriptions have no period. */
+                        /**
+                         * @description Type of charge. cycle is a normal subscription billing period;
+                         *     adjustment is a plan-change charge attached to an existing cycle;
+                         *     one_time has no billing period. When omitted, a charge with a
+                         *     billing period is cycle, and one without a period is one_time.
+                         * @enum {string}
+                         */
+                        billing_kind?: "cycle" | "adjustment" | "one_time";
+                        /** @description Optional cycle start. Provide together with billing_period_end; for cycle charges on a linked recurring subscription, omitting both uses the current period. one_time charges must not set a period. */
                         billing_period_start?: string;
                         /** @description Optional period end; must be after billing_period_start. */
                         billing_period_end?: string;
+                        /** @description Actual service/change segment start. Required for adjustment charges and must stay within the billing period. */
+                        service_period_start?: string;
+                        /** @description Actual service/change segment end; must be after service_period_start and within the billing period. */
+                        service_period_end?: string;
                         notes?: string;
                         /** @description Required when currency differs from the workspace base currency. */
                         exchange_rate?: string;
@@ -2451,6 +2463,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Billing cycle overlaps an existing cycle or the plan-change base cycle is invalid */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -2470,7 +2491,7 @@ export interface paths {
         put?: never;
         /**
          * Record a refund against a confirmed charge
-         * @description The refund inherits the charge's currency and exchange snapshot; total refunds cannot exceed the charge.
+         * @description The refund inherits the charge's currency, exchange snapshot, billing kind and service period; total refunds cannot exceed the charge.
          */
         post: {
             parameters: {
@@ -2630,6 +2651,15 @@ export interface paths {
                         billing_period_start?: string;
                         /** @description Period end; must be after billing_period_start. Pass an empty string together with billing_period_start to clear both. */
                         billing_period_end?: string;
+                        /**
+                         * @description Charge billing kind. Refunds always inherit their parent's kind.
+                         * @enum {string}
+                         */
+                        billing_kind?: "cycle" | "adjustment" | "one_time";
+                        /** @description Actual service/change segment start; required for adjustment charges. Pass an empty string to clear. */
+                        service_period_start?: string;
+                        /** @description Actual service/change segment end; must be after service_period_start. Pass an empty string to clear. */
+                        service_period_end?: string;
                     };
                 };
             };
@@ -3830,10 +3860,16 @@ export interface components {
             /** Format: date-time */
             paid_at: string;
             transaction_id?: string | null;
+            /** @enum {string} */
+            billing_kind: "cycle" | "adjustment" | "one_time";
             /** Format: date-time */
             billing_period_start?: string | null;
             /** Format: date-time */
             billing_period_end?: string | null;
+            /** Format: date-time */
+            service_period_start?: string | null;
+            /** Format: date-time */
+            service_period_end?: string | null;
             /** @enum {string} */
             status: "confirmed" | "voided";
             notes?: string;
