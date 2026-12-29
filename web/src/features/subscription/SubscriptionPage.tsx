@@ -558,9 +558,9 @@ export function SubscriptionPage() {
                 </TableStickyCell>
                 <TableHead>{t("subscriptions.columns.category")}</TableHead>
                 <TableHead>{t("subscriptions.columns.cycle")}</TableHead>
-                <TableHead className="text-right">{t("subscriptions.columns.amount")}</TableHead>
-                <TableHead>{t("subscriptions.columns.nextRenewal")}</TableHead>
                 <TableHead>{t("subscriptions.columns.status")}</TableHead>
+                <TableHead>{t("subscriptions.columns.nextRenewal")}</TableHead>
+                <TableHead className="text-right">{t("subscriptions.columns.amount")}</TableHead>
                 <TableActionCell corner="tr">
                   {t("subscriptions.columns.actions")}
                 </TableActionCell>
@@ -605,23 +605,21 @@ export function SubscriptionPage() {
                       permanent={s.permanent}
                     />
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    <MoneyDisplay amount={s.amount} currency={s.currency} />
+                  <TableCell>
+                    <SubscriptionStatusBadge status={s.status} />
                   </TableCell>
                   <TableCell>
                     {getNextRenewalDate(s) ? (
-                      <div className="flex flex-col items-start gap-0.5">
-                        <span className="flex items-center gap-1.5">
-                          <DateFormat date={getNextRenewalDate(s)!} />
-                          {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
-                        </span>
-                      </div>
+                      <span className="flex items-center gap-1.5">
+                        <DateFormat date={getNextRenewalDate(s)!} />
+                        {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
+                      </span>
                     ) : (
                       t("subscriptions.none")
                     )}
                   </TableCell>
-                  <TableCell>
-                    <SubscriptionStatusBadge status={s.status} />
+                  <TableCell className="text-right tabular-nums">
+                    <MoneyDisplay amount={s.amount} currency={s.currency} />
                   </TableCell>
                   <TableActionCell corner={i === subs.length - 1 ? "br" : undefined}>
                     {actionsFor(s)}
