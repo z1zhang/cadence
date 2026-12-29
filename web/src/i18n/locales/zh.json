@@ -19,7 +19,8 @@
     "confirmRemove": "移除\"{{name}}\"?",
     "all": "全部",
     "allStatuses": "全部状态",
-    "resizeDrawer": "拖动左边缘调整抽屉宽度"
+    "resizeDrawer": "拖动左边缘调整抽屉宽度",
+    "clearDateRange": "清除日期范围"
   },
   "errors": {
     "required": "此项为必填项",
@@ -113,7 +114,6 @@
       "zoom": "时间缩放",
       "zoomIn": "放大时间轴",
       "zoomOut": "缩小时间轴",
-      "periodCost": "周期费用",
       "actualSpend": "实际支出",
       "billDetails": "账单明细",
       "planChange": "套餐变更"
@@ -183,6 +183,9 @@
     "exchangeRate": "汇率（1 单位 = ? {{base}}）",
     "exchangeRateHint": "留空则自动使用付款日前最新记录的汇率",
     "paidAt": "付款日期",
+    "billingPeriod": "账单周期",
+    "selectBillingPeriod": "选择账单周期",
+    "selectServicePeriod": "选择实际服务期",
     "periodStart": "周期开始",
     "periodEnd": "周期结束",
     "periodHint": "同一订阅的普通周期可以首尾衔接或留空，但不能部分重叠",

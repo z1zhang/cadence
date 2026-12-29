@@ -19,7 +19,8 @@
     "confirmRemove": "Remove \"{{name}}\"?",
     "all": "All",
     "allStatuses": "All statuses",
-    "resizeDrawer": "Drag the left edge to resize the drawer"
+    "resizeDrawer": "Drag the left edge to resize the drawer",
+    "clearDateRange": "Clear date range"
   },
   "errors": {
     "required": "This field is required",
@@ -113,7 +114,6 @@
       "zoom": "Timeline zoom",
       "zoomIn": "Zoom in timeline",
       "zoomOut": "Zoom out timeline",
-      "periodCost": "Recurring cost",
       "actualSpend": "Actual spend",
       "billDetails": "Bill details",
       "planChange": "Plan change"
@@ -183,6 +183,9 @@
     "exchangeRate": "Rate (1 unit = ? {{base}})",
     "exchangeRateHint": "Leave empty to auto-freeze the newest rate recorded on or before the paid date",
     "paidAt": "Paid on",
+    "billingPeriod": "Billing period",
+    "selectBillingPeriod": "Select billing period",
+    "selectServicePeriod": "Select service period",
     "periodStart": "Period start",
     "periodEnd": "Period end",
     "periodHint": "Normal cycles for the same subscription may touch or leave gaps, but cannot partially overlap",

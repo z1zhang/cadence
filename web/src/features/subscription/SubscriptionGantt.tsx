@@ -79,7 +79,6 @@ type BarTooltip = {
   end: Date;
   billCount?: number;
   payments?: BilledPayment[];
-  periodCost: string;
   currency: string;
 };
 
@@ -747,7 +746,6 @@ export function SubscriptionGantt({
                       end: bar.end,
                       billCount: bar.billCount,
                       payments: bar.payments,
-                      periodCost: subscription.amount,
                       currency: subscription.currency,
                     };
 
@@ -828,17 +826,6 @@ export function SubscriptionGantt({
                     {t("subscriptionDetail.paymentsSummary", {
                       count: barTooltip.billCount,
                     })}
-                  </span>
-                ) : null}
-                {!barTooltip.permanent ? (
-                  <span className="flex items-center justify-between gap-3">
-                    <span className="text-muted-foreground">
-                      {t("subscriptions.gantt.periodCost")}
-                    </span>
-                    <MoneyDisplay
-                      amount={barTooltip.periodCost}
-                      currency={barTooltip.currency}
-                    />
                   </span>
                 ) : null}
                 {barTooltip.payments && barTooltip.payments.length > 0 ? (

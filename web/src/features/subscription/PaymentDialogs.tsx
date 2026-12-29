@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DatePicker } from "@/components/ui/date-picker";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -243,6 +244,8 @@ export function ChargeDialog({
   const kind = watch("billing_kind");
   const periodStart = watch("billing_period_start");
   const periodEnd = watch("billing_period_end");
+  const serviceStart = watch("service_period_start");
+  const serviceEnd = watch("service_period_end");
 
   const setServiceDefaults = (cycle: BillingCycleOption) => {
     const defaults = defaultServiceDates(cycle);
@@ -460,44 +463,22 @@ export function ChargeDialog({
               {err(errors.paid_at?.message)}
             </div>
             {kind === "cycle" ? (
-              <>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="charge-period-start">{t("payments.periodStart")}</Label>
-                  <Controller
-                    control={control}
-                    name="billing_period_start"
-                    render={({ field }) => (
-                      <DatePicker
-                        id="charge-period-start"
-                        value={field.value}
-                        onChange={(next) => field.onChange(next ?? "")}
-                        placeholder={t("payments.periodStart")}
-                        disabled={initialSubscription.permanent}
-                        aria-invalid={!!errors.billing_period_start}
-                      />
-                    )}
-                  />
-                  {err(errors.billing_period_start?.message)}
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="charge-period-end">{t("payments.periodEnd")}</Label>
-                  <Controller
-                    control={control}
-                    name="billing_period_end"
-                    render={({ field }) => (
-                      <DatePicker
-                        id="charge-period-end"
-                        value={field.value}
-                        onChange={(next) => field.onChange(next ?? "")}
-                        placeholder={t("payments.periodEnd")}
-                        disabled={initialSubscription.permanent}
-                        aria-invalid={!!errors.billing_period_end}
-                      />
-                    )}
-                  />
-                  {err(errors.billing_period_end?.message)}
-                </div>
-              </>
+              <div className="flex flex-col gap-2 sm:col-span-2">
+                <Label htmlFor="charge-period">{t("payments.billingPeriod")}</Label>
+                <DateRangePicker
+                  id="charge-period"
+                  value={{ start: periodStart, end: periodEnd }}
+                  onChange={({ start, end }) => {
+                    setValue("billing_period_start", start ?? "", { shouldDirty: true });
+                    setValue("billing_period_end", end ?? "", { shouldDirty: true });
+                  }}
+                  placeholder={t("payments.selectBillingPeriod")}
+                  disabled={initialSubscription.permanent}
+                  aria-invalid={!!(errors.billing_period_start || errors.billing_period_end)}
+                  className="sm:w-full"
+                />
+                {err(errors.billing_period_start?.message ?? errors.billing_period_end?.message)}
+              </div>
             ) : null}
             {kind === "adjustment" ? (
               <div className="flex flex-col gap-2 sm:col-span-2">
@@ -527,43 +508,19 @@ export function ChargeDialog({
             ) : null}
           </div>
           {kind === "adjustment" ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="charge-service-start">
-                  {t("payments.servicePeriodStart")}
-                </Label>
-                <Controller
-                  control={control}
-                  name="service_period_start"
-                  render={({ field }) => (
-                    <DatePicker
-                      id="charge-service-start"
-                      value={field.value}
-                      onChange={(next) => field.onChange(next ?? "")}
-                      placeholder={t("payments.servicePeriodStart")}
-                      aria-invalid={!!errors.service_period_start}
-                    />
-                  )}
-                />
-                {err(errors.service_period_start?.message)}
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="charge-service-end">{t("payments.servicePeriodEnd")}</Label>
-                <Controller
-                  control={control}
-                  name="service_period_end"
-                  render={({ field }) => (
-                    <DatePicker
-                      id="charge-service-end"
-                      value={field.value}
-                      onChange={(next) => field.onChange(next ?? "")}
-                      placeholder={t("payments.servicePeriodEnd")}
-                      aria-invalid={!!errors.service_period_end}
-                    />
-                  )}
-                />
-                {err(errors.service_period_end?.message)}
-              </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="charge-service-period">{t("payments.servicePeriod")}</Label>
+              <DateRangePicker
+                id="charge-service-period"
+                value={{ start: serviceStart, end: serviceEnd }}
+                onChange={({ start, end }) => {
+                  setValue("service_period_start", start ?? "", { shouldDirty: true });
+                  setValue("service_period_end", end ?? "", { shouldDirty: true });
+                }}
+                placeholder={t("payments.selectServicePeriod")}
+                aria-invalid={!!(errors.service_period_start || errors.service_period_end)}
+              />
+              {err(errors.service_period_start?.message ?? errors.service_period_end?.message)}
             </div>
           ) : null}
           {kind === "cycle" ? (
@@ -722,7 +679,7 @@ export function RefundDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="refund-original-paid-at">{t("payments.paidAt")}</Label>
               <DatePicker
@@ -732,28 +689,22 @@ export function RefundDialog({
                 placeholder="—"
                 disabled
                 clearable={false}
+                className="sm:w-full"
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="refund-period-start">{t("payments.periodStart")}</Label>
-              <DatePicker
-                id="refund-period-start"
-                value={charge?.billing_period_start?.slice(0, 10) ?? ""}
+              <Label htmlFor="refund-period">{t("payments.billingPeriod")}</Label>
+              <DateRangePicker
+                id="refund-period"
+                value={{
+                  start: charge?.billing_period_start?.slice(0, 10),
+                  end: charge?.billing_period_end?.slice(0, 10),
+                }}
                 onChange={() => undefined}
                 placeholder="—"
                 disabled
                 clearable={false}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="refund-period-end">{t("payments.periodEnd")}</Label>
-              <DatePicker
-                id="refund-period-end"
-                value={charge?.billing_period_end?.slice(0, 10) ?? ""}
-                onChange={() => undefined}
-                placeholder="—"
-                disabled
-                clearable={false}
+                className="sm:w-full"
               />
             </div>
           </div>
@@ -914,6 +865,8 @@ export function EditDialog({
   const kind = watch("billing_kind") ?? fallbackKind;
   const periodStart = watch("billing_period_start");
   const periodEnd = watch("billing_period_end");
+  const serviceStart = watch("service_period_start");
+  const serviceEnd = watch("service_period_end");
 
   useEffect(() => {
     if (payment) {
@@ -1146,52 +1099,26 @@ export function EditDialog({
               )}
             </div>
             {kind === "cycle" ? (
-              <>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="edit-period-start">{t("payments.periodStart")}</Label>
-                  <Controller
-                    control={control}
-                    name="billing_period_start"
-                    render={({ field }) => (
-                      <DatePicker
-                        id="edit-period-start"
-                        value={field.value}
-                        onChange={(next) => field.onChange(next ?? "")}
-                        placeholder={t("payments.periodStart")}
-                        disabled={isRefund}
-                        aria-invalid={!!errors.billing_period_start}
-                      />
-                    )}
-                  />
-                  {errors.billing_period_start?.message && (
-                    <p className="text-destructive text-sm">
-                      {errors.billing_period_start.message}
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="edit-period-end">{t("payments.periodEnd")}</Label>
-                  <Controller
-                    control={control}
-                    name="billing_period_end"
-                    render={({ field }) => (
-                      <DatePicker
-                        id="edit-period-end"
-                        value={field.value}
-                        onChange={(next) => field.onChange(next ?? "")}
-                        placeholder={t("payments.periodEnd")}
-                        disabled={isRefund}
-                        aria-invalid={!!errors.billing_period_end}
-                      />
-                    )}
-                  />
-                  {errors.billing_period_end?.message && (
-                    <p className="text-destructive text-sm">
-                      {errors.billing_period_end.message}
-                    </p>
-                  )}
-                </div>
-              </>
+              <div className="flex flex-col gap-2 sm:col-span-2">
+                <Label htmlFor="edit-period">{t("payments.billingPeriod")}</Label>
+                <DateRangePicker
+                  id="edit-period"
+                  value={{ start: periodStart, end: periodEnd }}
+                  onChange={({ start, end }) => {
+                    setValue("billing_period_start", start ?? "", { shouldDirty: true });
+                    setValue("billing_period_end", end ?? "", { shouldDirty: true });
+                  }}
+                  placeholder={t("payments.selectBillingPeriod")}
+                  disabled={isRefund}
+                  aria-invalid={!!(errors.billing_period_start || errors.billing_period_end)}
+                  className="sm:w-full"
+                />
+                {(errors.billing_period_start?.message ?? errors.billing_period_end?.message) && (
+                  <p className="text-destructive text-sm">
+                    {errors.billing_period_start?.message ?? errors.billing_period_end?.message}
+                  </p>
+                )}
+              </div>
             ) : null}
             {kind === "adjustment" ? (
               <div className="flex flex-col gap-2 sm:col-span-2">
@@ -1226,51 +1153,24 @@ export function EditDialog({
             ) : null}
           </div>
           {kind === "adjustment" ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="edit-service-start">{t("payments.servicePeriodStart")}</Label>
-                <Controller
-                  control={control}
-                  name="service_period_start"
-                  render={({ field }) => (
-                    <DatePicker
-                      id="edit-service-start"
-                      value={field.value}
-                      onChange={(next) => field.onChange(next ?? "")}
-                      placeholder={t("payments.servicePeriodStart")}
-                      disabled={isRefund}
-                      aria-invalid={!!errors.service_period_start}
-                    />
-                  )}
-                />
-                {errors.service_period_start?.message && (
-                  <p className="text-destructive text-sm">
-                    {errors.service_period_start.message}
-                  </p>
-                )}
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="edit-service-end">{t("payments.servicePeriodEnd")}</Label>
-                <Controller
-                  control={control}
-                  name="service_period_end"
-                  render={({ field }) => (
-                    <DatePicker
-                      id="edit-service-end"
-                      value={field.value}
-                      onChange={(next) => field.onChange(next ?? "")}
-                      placeholder={t("payments.servicePeriodEnd")}
-                      disabled={isRefund}
-                      aria-invalid={!!errors.service_period_end}
-                    />
-                  )}
-                />
-                {errors.service_period_end?.message && (
-                  <p className="text-destructive text-sm">
-                    {errors.service_period_end.message}
-                  </p>
-                )}
-              </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="edit-service-period">{t("payments.servicePeriod")}</Label>
+              <DateRangePicker
+                id="edit-service-period"
+                value={{ start: serviceStart, end: serviceEnd }}
+                onChange={({ start, end }) => {
+                  setValue("service_period_start", start ?? "", { shouldDirty: true });
+                  setValue("service_period_end", end ?? "", { shouldDirty: true });
+                }}
+                placeholder={t("payments.selectServicePeriod")}
+                disabled={isRefund}
+                aria-invalid={!!(errors.service_period_start || errors.service_period_end)}
+              />
+              {(errors.service_period_start?.message ?? errors.service_period_end?.message) && (
+                <p className="text-destructive text-sm">
+                  {errors.service_period_start?.message ?? errors.service_period_end?.message}
+                </p>
+              )}
             </div>
           ) : null}
           <div className="flex flex-col gap-2">
