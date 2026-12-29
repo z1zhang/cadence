@@ -342,6 +342,11 @@ components:
         current_period_end: { type: [string, "null"], format: date-time }
         next_billing_date: { type: [string, "null"], format: date-time }
         pending_renewals: { type: integer, minimum: 0, description: Number of future periods already paid ahead; consumed when the current period ends. }
+        paid_through_date:
+          type: [string, "null"]
+          format: date-time
+          readOnly: true
+          description: End of all coverage including queued prepaid periods. This is the effective next renewal/charge date; current_period_end and progress continue to describe the running period.
         renewal_period_start: { type: string, format: date-time, description: Start of the period affected by the latest renew call. }
         renewal_period_end: { type: string, format: date-time, description: End of the period affected by the latest renew call. }
         trial_end: { type: [string, "null"], format: date-time }

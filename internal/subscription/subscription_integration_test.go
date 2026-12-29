@@ -93,6 +93,7 @@ func TestPermanentSubscriptionLifecycle(t *testing.T) {
 	require.Equal(t, false, sub["auto_renew"])
 	require.Nil(t, sub["current_period_end"])
 	require.Nil(t, sub["next_billing_date"])
+	require.Nil(t, sub["paid_through_date"])
 	require.Equal(t, "0.00", sub["monthly_amount"])
 	require.Equal(t, "0.00", sub["yearly_amount"])
 	id := sub["id"].(string)

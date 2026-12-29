@@ -3793,6 +3793,11 @@ export interface components {
             pending_renewals: number;
             /**
              * Format: date-time
+             * @description End of all coverage including queued prepaid periods. This is the effective next renewal/charge date; current_period_end and progress continue to describe the running period.
+             */
+            readonly paid_through_date?: string | null;
+            /**
+             * Format: date-time
              * @description Start of the period affected by the latest renew call.
              */
             renewal_period_start?: string;

@@ -116,6 +116,7 @@ func TestReminderConsumesPendingRenewal(t *testing.T) {
 	require.Equal(t, "0", fmt.Sprint(after["pending_renewals"]))
 	require.Equal(t, "active", after["status"])
 	require.Nil(t, after["next_billing_date"])
+	require.Equal(t, after["current_period_end"], after["paid_through_date"])
 	end, err := time.Parse(time.RFC3339, after["current_period_end"].(string))
 	require.NoError(t, err)
 	require.True(t, end.After(time.Now().UTC().Add(-24*time.Hour)))

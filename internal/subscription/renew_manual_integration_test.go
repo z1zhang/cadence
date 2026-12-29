@@ -40,6 +40,9 @@ func TestRenewEarlyQueuesPendingPeriods(t *testing.T) {
 	require.Equal(t, originalEnd, first["renewal_period_start"])
 	firstPendingEnd := first["renewal_period_end"]
 	require.NotNil(t, firstPendingEnd)
+	require.Equal(t, firstPendingEnd, first["paid_through_date"],
+		"paid-through must include the queued cycle")
+	require.NotEqual(t, originalEnd, first["paid_through_date"])
 
 	status, body = c.Do("POST", s.URL+"/api/v1/subscriptions/"+sub["id"].(string)+"/renew", nil, nil)
 	require.Equal(t, 200, status, "second early renew: %v", body)
@@ -48,6 +51,35 @@ func TestRenewEarlyQueuesPendingPeriods(t *testing.T) {
 	require.Equal(t, originalStart, second["current_period_start"])
 	require.Equal(t, originalEnd, second["current_period_end"])
 	require.Equal(t, firstPendingEnd, second["renewal_period_start"])
+	require.Equal(t, second["renewal_period_end"], second["paid_through_date"])
+	require.NotEqual(t, firstPendingEnd, second["paid_through_date"])
+}
+
+// Early renewal extends the user-visible next charge date for auto-renewing
+// subscriptions too, even though the worker keeps the current period (and
+// its progress) running until it actually ends.
+func TestRenewEarlyAutoExtendsPaidThrough(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	today := time.Now().UTC().Format("2006-01-02")
+
+	status, body := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Auto Early", "amount": "9.99", "currency": "USD",
+		"billing_interval": 1, "billing_unit": "month", "start_date": today,
+	}, nil)
+	require.Equal(t, 201, status, "create: %v", body)
+	sub := body["subscription"].(map[string]any)
+	originalEnd := sub["current_period_end"]
+	require.Equal(t, originalEnd, sub["paid_through_date"])
+
+	status, body = c.Do("POST", s.URL+"/api/v1/subscriptions/"+sub["id"].(string)+"/renew", nil, nil)
+	require.Equal(t, 200, status, "early renew: %v", body)
+	renewed := body["subscription"].(map[string]any)
+	require.Equal(t, "1", fmt.Sprint(renewed["pending_renewals"]))
+	require.Equal(t, originalEnd, renewed["current_period_end"])
+	require.Equal(t, originalEnd, renewed["next_billing_date"])
+	require.Equal(t, renewed["renewal_period_end"], renewed["paid_through_date"])
+	require.NotEqual(t, originalEnd, renewed["paid_through_date"])
 }
 
 // TestRenewKeepsManualSubscriptionsManual: renewing a manual-renew

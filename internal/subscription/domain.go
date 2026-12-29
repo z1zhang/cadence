@@ -83,6 +83,25 @@ func (s Subscription) Cycle() recurrence.Cycle {
 	return recurrence.Cycle{Interval: s.BillingInterval, Unit: recurrence.Unit(s.BillingUnit)}
 }
 
+// PaidThroughDate returns the end of all coverage the subscription already
+// has, including cycles queued by early renewals. current_period_end and
+// progress stay on the running period; this date is the one users should
+// see as their effective next renewal/charge date.
+func (s Subscription) PaidThroughDate() *time.Time {
+	if s.Permanent || s.CurrentPeriodEnd == nil {
+		return nil
+	}
+	end := *s.CurrentPeriodEnd
+	cycle := s.Cycle()
+	if s.PendingRenewals <= 0 || cycle.Validate() != nil {
+		return &end
+	}
+	for i := 0; i < s.PendingRenewals; i++ {
+		end = recurrence.PeriodEnd(s.AnchorDate, cycle, end)
+	}
+	return &end
+}
+
 // Input is the create/patch payload. PATCH semantics: nil fields are
 // unchanged. Create requires the fields marked required in the OpenAPI
 // schema.

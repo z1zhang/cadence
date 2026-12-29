@@ -180,13 +180,44 @@ func orderSubscriptions(tx *gorm.DB, sortBy string) *gorm.DB {
 	case "created_at_desc":
 		return tx.Order("created_at DESC")
 	default: // "", "next_billing_date"
-		// Manual renewals have no next_billing_date; their current period
-		// end is the date users see and must sort on. Keep ties stable.
+		// Sort by the same effective date the UI shows: prepaid cycles extend
+		// the next renewal, while manual renewals have no stored
+		// next_billing_date. Period-end math matches recurrence.PeriodEnd,
+		// including anchor-based month-end clamping.
 		return tx.
-			Order("COALESCE(next_billing_date, current_period_end) ASC NULLS LAST").
+			Order(nextRenewalOrderSQL + " ASC NULLS LAST").
 			Order("name ASC, id ASC")
 	}
 }
+
+// nextRenewalOrderSQL computes the end of all already-covered cycles. When
+// pending_renewals is zero it falls back to the stored next billing date (or
+// the running period end for manual renewals). With queued cycles it advances
+// from the anchor by the current period's occurrence count plus the queued
+// cycles, so adding months never compounds month-end clamping drift.
+const nextRenewalOrderSQL = `CASE
+	WHEN permanent OR current_period_end IS NULL THEN NULL
+	WHEN pending_renewals <= 0 THEN COALESCE(next_billing_date, current_period_end)
+	WHEN billing_unit IN ('month', 'year') THEN (
+		((anchor_date AT TIME ZONE 'UTC') + make_interval(months => (
+			(EXTRACT(YEAR FROM current_period_end AT TIME ZONE 'UTC')::int
+				- EXTRACT(YEAR FROM anchor_date AT TIME ZONE 'UTC')::int) * 12
+			+ (EXTRACT(MONTH FROM current_period_end AT TIME ZONE 'UTC')::int
+				- EXTRACT(MONTH FROM anchor_date AT TIME ZONE 'UTC')::int)
+			+ pending_renewals * billing_interval
+				* CASE WHEN billing_unit = 'year' THEN 12 ELSE 1 END
+		))) AT TIME ZONE 'UTC'
+	)
+	WHEN billing_unit = 'week' THEN (
+		((current_period_end AT TIME ZONE 'UTC')
+			+ make_interval(days => pending_renewals * billing_interval * 7)) AT TIME ZONE 'UTC'
+	)
+	WHEN billing_unit = 'day' THEN (
+		((current_period_end AT TIME ZONE 'UTC')
+			+ make_interval(days => pending_renewals * billing_interval)) AT TIME ZONE 'UTC'
+	)
+	ELSE COALESCE(next_billing_date, current_period_end)
+END`
 
 // Count returns the total matching rows, using the same filters as List.
 func (r *GORMRepository) Count(ctx context.Context, workspaceID uuid.UUID, q ListQuery) (int64, error) {

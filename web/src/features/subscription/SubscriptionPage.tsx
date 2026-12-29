@@ -74,6 +74,18 @@ const SORTS = ["next_billing_date", "created_at_desc", "amount_desc", "amount", 
 type Sort = (typeof SORTS)[number];
 const DEFAULT_SORT: Sort = "next_billing_date";
 
+function nextRenewalDate(s: Subscription) {
+  return s.paid_through_date ?? s.next_billing_date ?? s.current_period_end;
+}
+
+function hasPrepaidCoverage(s: Subscription) {
+  return (
+    !!s.paid_through_date &&
+    !!s.current_period_end &&
+    Date.parse(s.paid_through_date) > Date.parse(s.current_period_end)
+  );
+}
+
 export function SubscriptionPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -474,7 +486,8 @@ export function SubscriptionPage() {
       ) : view === "cards" ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {subs.map((s) => {
-            const nextAt = s.next_billing_date ?? s.current_period_end;
+            const nextAt = nextRenewalDate(s);
+            const prepaid = hasPrepaidCoverage(s);
             return (
               <Card
                 key={s.id}
@@ -514,7 +527,9 @@ export function SubscriptionPage() {
                   </div>
                   <div className="flex flex-col text-right">
                     <span className="text-muted-foreground text-xs">
-                      {t("subscriptions.columns.nextBilling")}
+                      {s.auto_renew
+                        ? t("subscriptions.columns.nextBilling")
+                        : t("subscriptionDetail.nextRenewal")}
                     </span>
                     {nextAt ? (
                       <span className="text-sm">
@@ -523,6 +538,12 @@ export function SubscriptionPage() {
                     ) : (
                       <span className="text-sm">{t("subscriptions.none")}</span>
                     )}
+                    {prepaid && s.current_period_end ? (
+                      <span className="text-muted-foreground text-xs">
+                        {t("subscriptions.currentPeriodUntil")}{" "}
+                        <DateFormat date={s.current_period_end} />
+                      </span>
+                    ) : null}
                   </div>
                 </div>
 
@@ -609,13 +630,19 @@ export function SubscriptionPage() {
                     <MoneyDisplay amount={s.amount} currency={s.currency} />
                   </TableCell>
                   <TableCell>
-                    {/* Manual renewals have no next_billing_date; the
-                        period end is the date to act on. */}
-                    {s.next_billing_date ?? s.current_period_end ? (
-                      <span className="flex items-center gap-1.5">
-                        <DateFormat date={(s.next_billing_date ?? s.current_period_end)!} />
-                        {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
-                      </span>
+                    {nextRenewalDate(s) ? (
+                      <div className="flex flex-col items-start gap-0.5">
+                        <span className="flex items-center gap-1.5">
+                          <DateFormat date={nextRenewalDate(s)!} />
+                          {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
+                        </span>
+                        {hasPrepaidCoverage(s) && s.current_period_end ? (
+                          <span className="text-muted-foreground text-xs">
+                            {t("subscriptions.currentPeriodUntil")}{" "}
+                            <DateFormat date={s.current_period_end} />
+                          </span>
+                        ) : null}
+                      </div>
                     ) : (
                       t("subscriptions.none")
                     )}
