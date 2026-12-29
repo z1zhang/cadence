@@ -380,13 +380,6 @@ function SubscriptionDetailBody({
       ? "font-medium text-amber-600 dark:text-amber-400"
       : "text-muted-foreground";
   const paymentsCount = payments?.total ?? 0;
-  const allPaymentRows = [...(payments?.payments ?? [])].sort(
-    (a, b) => Date.parse(b.paid_at) - Date.parse(a.paid_at),
-  );
-  // Only the newest few are listed here; the full ledger lives in the
-  // bills tab.
-  const PAYMENT_PREVIEW = 5;
-  const paymentRows = allPaymentRows.slice(0, PAYMENT_PREVIEW);
   const { netPaid, lastPaidAt } = (() => {
     const rows = (payments?.payments ?? []).filter(
       (p) => p.currency === s.currency && p.status === "confirmed",
@@ -690,118 +683,6 @@ function SubscriptionDetailBody({
           </CardHeader>
           <CardContent>
             <SubscriptionGantt subscriptions={[s]} compact />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex flex-col gap-1.5">
-                <CardTitle>{t("subscriptionDetail.payments")}</CardTitle>
-                <CardDescription>
-                  {paymentsLoading ? (
-                    <Skeleton className="h-4 w-40" />
-                  ) : paymentsCount === 0 ? (
-                    t("subscriptionDetail.noPayments")
-                  ) : (
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span>{t("subscriptionDetail.paymentsSummary", { count: paymentsCount })}</span>
-                      <span aria-hidden>·</span>
-                      <span className="flex items-center gap-1">
-                        {t("subscriptionDetail.netSpent")}
-                        <MoneyDisplay
-                          amount={netPaid}
-                          currency={s.currency}
-                          className="tabular-nums"
-                        />
-                      </span>
-                      {lastPaidAt ? (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span>
-                            {t("subscriptionDetail.lastPaid")} <DateFormat date={lastPaidAt} />
-                          </span>
-                        </>
-                      ) : null}
-                    </span>
-                  )}
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {paymentsLoading ? (
-              <Skeleton className="h-16 w-full" />
-            ) : paymentsCount === 0 ? (
-              <p className="text-muted-foreground text-sm">{t("subscriptionDetail.noPayments")}</p>
-            ) : (
-              <>
-                <div className="divide-y divide-border">
-                  {paymentRows.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex items-center justify-between gap-2 py-1.5 text-xs"
-                    >
-                      <span className="flex flex-wrap items-center gap-2">
-                        <Badge variant={p.record_type === "refund" ? "warning" : "success"}>
-                          {t(`payments.${p.record_type}`)}
-                        </Badge>
-                        {p.billing_kind !== "cycle" ? (
-                          <Badge
-                            variant={
-                              p.billing_kind === "adjustment" ? "secondary" : "muted"
-                            }
-                          >
-                            {t(`payments.billingKinds.${p.billing_kind}`)}
-                          </Badge>
-                        ) : null}
-                        <DateFormat date={p.paid_at} />
-                        {p.billing_period_start && p.billing_period_end ? (
-                          <span className="text-muted-foreground">
-                            {p.billing_period_start.slice(0, 10)} –{" "}
-                            {p.billing_period_end.slice(0, 10)}
-                          </span>
-                        ) : null}
-                        {p.billing_kind === "adjustment" &&
-                        p.service_period_start &&
-                        p.service_period_end ? (
-                          <span className="text-muted-foreground">
-                            {t("payments.servicePeriod")}:{" "}
-                            {p.service_period_start.slice(0, 10)} –{" "}
-                            {p.service_period_end.slice(0, 10)}
-                          </span>
-                        ) : null}
-                        {p.status === "voided" ? (
-                          <span className="text-muted-foreground">
-                            {t("subscriptionDetail.voided")}
-                          </span>
-                        ) : null}
-                      </span>
-                      <MoneyDisplay
-                        amount={p.amount}
-                        currency={p.currency}
-                        className="tabular-nums"
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setTab("bills")}
-                    className="text-primary text-xs underline-offset-4 hover:underline"
-                  >
-                    {t("subscriptionDetail.viewAllPayments")}
-                    {paymentsCount > paymentRows.length
-                      ? `（${t("subscriptionDetail.shownOf", {
-                          shown: paymentRows.length,
-                          total: paymentsCount,
-                        })}）`
-                      : ""}
-                  </button>
-                </div>
-              </>
-            )}
           </CardContent>
         </Card>
 
