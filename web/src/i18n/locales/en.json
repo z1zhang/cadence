@@ -113,6 +113,9 @@
       "zoom": "Timeline zoom",
       "zoomIn": "Zoom in timeline",
       "zoomOut": "Zoom out timeline",
+      "periodCost": "Recurring cost",
+      "actualSpend": "Actual spend",
+      "billDetails": "Bill details",
       "planChange": "Plan change"
     }
   },

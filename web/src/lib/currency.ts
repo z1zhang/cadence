@@ -134,6 +134,26 @@ export function mulDecimal(a: string, b: string, decimals = 2): string {
   return (neg ? "-" : "") + (int || "0") + frac;
 }
 
+/**
+ * Exact decimal sum (BigInt, no Number). Values may use different scales;
+ * the result keeps the largest scale so no precision is lost.
+ */
+export function sumDecimals(values: string[]): string {
+  if (values.length === 0) return "0";
+  const parsed = values.map(parseDecimal);
+  const scale = Math.max(...parsed.map((value) => value.scale));
+  let total = 0n;
+  for (const value of parsed) {
+    const magnitude = value.digits * 10n ** BigInt(scale - value.scale);
+    total += value.neg ? -magnitude : magnitude;
+  }
+  const neg = total < 0n;
+  let digits = (neg ? -total : total).toString();
+  if (scale === 0) return (neg ? "-" : "") + digits;
+  digits = digits.padStart(scale + 1, "0");
+  return `${neg ? "-" : ""}${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+}
+
 export interface ConvertedMoney {
   amount: string;
   currency: string;

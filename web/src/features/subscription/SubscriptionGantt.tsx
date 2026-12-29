@@ -26,8 +26,9 @@ import {
 import { useTranslation } from "react-i18next";
 import { MinusIcon, PlusIcon } from "lucide-react";
 
-import type { Subscription } from "@/lib/api-client";
+import type { Payment, Subscription } from "@/lib/api-client";
 import { fetchAllPayments } from "@/lib/payments";
+import { sumDecimals } from "@/lib/currency";
 import { useDictionary } from "@/hooks/use-dictionary";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { MoneyDisplay } from "@/components/data-display/money";
@@ -55,16 +56,19 @@ type GanttBar = {
   billed: boolean;
   current: boolean;
   billCount?: number;
-  notes?: string[];
-  adjustments?: BillingAdjustment[];
+  payments?: BilledPayment[];
 };
 
-type BillingAdjustment = {
-  serviceStart: Date;
-  serviceEnd: Date;
+type BilledPayment = {
+  id: string;
+  recordType: Payment["record_type"];
+  billingKind: Payment["billing_kind"];
   amount: string;
   currency: string;
-  recordType: string;
+  paidAt: Date;
+  serviceStart?: Date;
+  serviceEnd?: Date;
+  notes?: string;
 };
 
 type BarTooltip = {
@@ -74,8 +78,9 @@ type BarTooltip = {
   start: Date;
   end: Date;
   billCount?: number;
-  notes?: string[];
-  adjustments?: BillingAdjustment[];
+  payments?: BilledPayment[];
+  periodCost: string;
+  currency: string;
 };
 
 type VisibleBar = {
@@ -95,9 +100,7 @@ type PlacedBar = VisibleBar & {
 type BilledPeriod = {
   start: Date;
   end: Date;
-  count: number;
-  notes: string[];
-  adjustments: BillingAdjustment[];
+  payments: BilledPayment[];
 };
 
 function periodKey(start: Date, end: Date): string {
@@ -184,9 +187,8 @@ function barsForSubscription(
       permanent: false,
       billed: true,
       current: false,
-      billCount: period.count,
-      notes: period.notes,
-      adjustments: period.adjustments,
+      billCount: period.payments.length,
+      payments: period.payments,
     });
   }
   if (subscription.permanent) return sortedBars(bars);
@@ -298,35 +300,25 @@ export function SubscriptionGantt({
       const note = payment.notes?.trim();
       const serviceStart = localDate(payment.service_period_start);
       const serviceEnd = localDate(payment.service_period_end);
-      const adjustment =
-        payment.billing_kind === "adjustment" &&
-        serviceStart &&
-        serviceEnd &&
-        serviceEnd > serviceStart
-          ? {
-              serviceStart,
-              serviceEnd,
-              amount: payment.amount,
-              currency: payment.currency,
-              recordType: payment.record_type,
-            }
-          : null;
+      const entry: BilledPayment = {
+        id: payment.id,
+        recordType: payment.record_type,
+        billingKind: payment.billing_kind,
+        amount: payment.amount,
+        currency: payment.currency,
+        paidAt: new Date(payment.paid_at),
+        serviceStart: serviceStart ?? undefined,
+        serviceEnd: serviceEnd ?? undefined,
+        notes: note || undefined,
+      };
       const existing = periods.get(key);
       if (existing) {
-        existing.count += 1;
-        if (note && !existing.notes.includes(note)) {
-          existing.notes.push(note);
-        }
-        if (adjustment) {
-          existing.adjustments.push(adjustment);
-        }
+        existing.payments.push(entry);
       } else {
         periods.set(key, {
           start,
           end,
-          count: 1,
-          notes: note ? [note] : [],
-          adjustments: adjustment ? [adjustment] : [],
+          payments: [entry],
         });
       }
     }
@@ -754,8 +746,9 @@ export function SubscriptionGantt({
                       start: bar.start,
                       end: bar.end,
                       billCount: bar.billCount,
-                      notes: bar.notes,
-                      adjustments: bar.adjustments,
+                      payments: bar.payments,
+                      periodCost: subscription.amount,
+                      currency: subscription.currency,
                     };
 
                     return (
@@ -837,41 +830,79 @@ export function SubscriptionGantt({
                     })}
                   </span>
                 ) : null}
-                {barTooltip.adjustments && barTooltip.adjustments.length > 0 ? (
-                  <span className="flex flex-col gap-0.5 border-t pt-1">
+                {!barTooltip.permanent ? (
+                  <span className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">
-                      {t("subscriptions.gantt.planChange")}
+                      {t("subscriptions.gantt.periodCost")}
                     </span>
-                    {barTooltip.adjustments.map((adjustment, adjustmentIndex) => (
-                      <span
-                        key={`${adjustmentIndex}-${adjustment.serviceStart.getTime()}-${adjustment.serviceEnd.getTime()}`}
-                        className="flex flex-col gap-0.5"
-                      >
-                        <span className="text-muted-foreground">
-                          {t("payments.servicePeriod")}:{" "}
-                          {format(adjustment.serviceStart, "yyyy-MM-dd")} –{" "}
-                          {format(adjustment.serviceEnd, "yyyy-MM-dd")}
-                        </span>
-                        <span>
-                          {adjustment.recordType === "refund" ? "-" : ""}
-                          {adjustment.currency} {adjustment.amount}
-                        </span>
-                      </span>
-                    ))}
+                    <MoneyDisplay
+                      amount={barTooltip.periodCost}
+                      currency={barTooltip.currency}
+                    />
                   </span>
                 ) : null}
-                {barTooltip.notes && barTooltip.notes.length > 0 ? (
-                  <span className="flex flex-col gap-0.5 border-t pt-1">
-                    <span className="text-muted-foreground">{t("payments.notes")}</span>
-                    {barTooltip.notes.map((note, noteIndex) => (
-                      <span
-                        key={`${noteIndex}-${note}`}
-                        className="text-muted-foreground whitespace-pre-wrap"
-                      >
-                        {note}
+                {barTooltip.payments && barTooltip.payments.length > 0 ? (
+                  <>
+                    <span className="flex items-center justify-between gap-3 border-t pt-1">
+                      <span className="text-muted-foreground">
+                        {t("subscriptions.gantt.actualSpend")}
                       </span>
-                    ))}
-                  </span>
+                      <MoneyDisplay
+                        amount={sumDecimals(
+                          barTooltip.payments.map((payment) =>
+                            payment.recordType === "refund"
+                              ? `-${payment.amount}`
+                              : payment.amount,
+                          ),
+                        )}
+                        currency={barTooltip.currency}
+                      />
+                    </span>
+                    <span className="flex flex-col gap-1 border-t pt-1">
+                      <span className="text-muted-foreground">
+                        {t("subscriptions.gantt.billDetails")}
+                      </span>
+                      {barTooltip.payments.map((payment) => (
+                        <span key={payment.id} className="flex flex-col gap-0.5">
+                          <span className="flex items-center justify-between gap-3">
+                            <span>
+                              {payment.recordType === "refund"
+                                ? t("payments.refund")
+                                : payment.billingKind === "adjustment"
+                                  ? t("payments.billingKinds.adjustment")
+                                  : t("payments.charge")}
+                              <span className="text-muted-foreground">
+                                {" · "}
+                                {format(payment.paidAt, "yyyy-MM-dd")}
+                              </span>
+                            </span>
+                            <MoneyDisplay
+                              amount={
+                                payment.recordType === "refund"
+                                  ? `-${payment.amount}`
+                                  : payment.amount
+                              }
+                              currency={payment.currency}
+                            />
+                          </span>
+                          {payment.billingKind === "adjustment" &&
+                          payment.serviceStart &&
+                          payment.serviceEnd ? (
+                            <span className="text-muted-foreground">
+                              {t("payments.servicePeriod")}:{" "}
+                              {format(payment.serviceStart, "yyyy-MM-dd")} –{" "}
+                              {format(payment.serviceEnd, "yyyy-MM-dd")}
+                            </span>
+                          ) : null}
+                          {payment.notes ? (
+                            <span className="text-muted-foreground whitespace-pre-wrap">
+                              {t("payments.notes")}: {payment.notes}
+                            </span>
+                          ) : null}
+                        </span>
+                      ))}
+                    </span>
+                  </>
                 ) : null}
               </div>
             </div>,

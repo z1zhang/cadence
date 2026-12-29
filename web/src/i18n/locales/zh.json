@@ -113,6 +113,9 @@
       "zoom": "时间缩放",
       "zoomIn": "放大时间轴",
       "zoomOut": "缩小时间轴",
+      "periodCost": "周期费用",
+      "actualSpend": "实际支出",
+      "billDetails": "账单明细",
       "planChange": "套餐变更"
     }
   },
