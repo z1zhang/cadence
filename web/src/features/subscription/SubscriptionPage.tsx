@@ -75,14 +75,6 @@ const SORTS = ["next_renewal_date", "created_at_desc", "amount_desc", "amount", 
 type Sort = (typeof SORTS)[number];
 const DEFAULT_SORT: Sort = "next_renewal_date";
 
-function hasPrepaidCoverage(s: Subscription) {
-  return (
-    !!s.paid_through_date &&
-    !!s.current_period_end &&
-    Date.parse(s.paid_through_date) > Date.parse(s.current_period_end)
-  );
-}
-
 export function SubscriptionPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -483,7 +475,6 @@ export function SubscriptionPage() {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {subs.map((s) => {
             const nextAt = getNextRenewalDate(s);
-            const prepaid = hasPrepaidCoverage(s);
             return (
               <Card
                 key={s.id}
@@ -532,12 +523,6 @@ export function SubscriptionPage() {
                     ) : (
                       <span className="text-sm">{t("subscriptions.none")}</span>
                     )}
-                    {prepaid && s.current_period_end ? (
-                      <span className="text-muted-foreground text-xs">
-                        {t("subscriptions.currentPeriodUntil")}{" "}
-                        <DateFormat date={s.current_period_end} />
-                      </span>
-                    ) : null}
                   </div>
                 </div>
 
@@ -630,12 +615,6 @@ export function SubscriptionPage() {
                           <DateFormat date={getNextRenewalDate(s)!} />
                           {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
                         </span>
-                        {hasPrepaidCoverage(s) && s.current_period_end ? (
-                          <span className="text-muted-foreground text-xs">
-                            {t("subscriptions.currentPeriodUntil")}{" "}
-                            <DateFormat date={s.current_period_end} />
-                          </span>
-                        ) : null}
                       </div>
                     ) : (
                       t("subscriptions.none")
