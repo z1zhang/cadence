@@ -11,10 +11,9 @@ import (
 	"cadence/internal/testsupport"
 )
 
-// TestNextBillingSortUsesManualPeriodEnd: manual subscriptions do not have
-// a next_billing_date, but their period end is the effective renewal date.
-// The list must interleave them with auto-renewing subscriptions.
-func TestNextBillingSortUsesManualPeriodEnd(t *testing.T) {
+// TestNextRenewalSortUsesManualPeriodEnd: manual subscriptions and auto
+// subscriptions are interleaved by the same computed renewal date.
+func TestNextRenewalSortUsesManualPeriodEnd(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
@@ -36,7 +35,7 @@ func TestNextBillingSortUsesManualPeriodEnd(t *testing.T) {
 	create("Manual middle", "2026-09-05", false)
 	create("Auto late", "2026-09-15", true)
 
-	status, body := c.Do("GET", s.URL+"/api/v1/subscriptions?sort_by=next_billing_date&page_size=50", nil, nil)
+	status, body := c.Do("GET", s.URL+"/api/v1/subscriptions?sort_by=next_renewal_date&page_size=50", nil, nil)
 	require.Equal(t, 200, status, "list: %v", body)
 	rows := body["subscriptions"].([]any)
 	require.Len(t, rows, 3)
@@ -49,7 +48,7 @@ func TestNextBillingSortUsesManualPeriodEnd(t *testing.T) {
 
 // A queued prepaid period moves the effective next renewal past the running
 // period. Both auto and manual subscriptions must sort by that same date.
-func TestNextBillingSortUsesPaidThroughDate(t *testing.T) {
+func TestNextRenewalSortUsesPaidThroughDate(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 	today := time.Now().UTC()
@@ -84,7 +83,7 @@ func TestNextBillingSortUsesPaidThroughDate(t *testing.T) {
 	status, body = c.Do("POST", s.URL+"/api/v1/subscriptions/"+prepaidID+"/renew", nil, nil)
 	require.Equal(t, 200, status, "renew: %v", body)
 
-	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions?sort_by=next_billing_date&page_size=50", nil, nil)
+	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions?sort_by=next_renewal_date&page_size=50", nil, nil)
 	require.Equal(t, 200, status, "list: %v", body)
 	rows = body["subscriptions"].([]any)
 	require.Len(t, rows, 3)
@@ -116,4 +115,40 @@ func TestPaidThroughDateKeepsMonthEndAnchor(t *testing.T) {
 	renewed := body["subscription"].(map[string]any)
 	require.Contains(t, renewed["paid_through_date"], "2099-03-31")
 	require.Equal(t, renewed["renewal_period_end"], renewed["paid_through_date"])
+}
+
+// Subscriptions that will not renew next sort last, even though they still
+// have a coverage end date for history and the detail page.
+func TestNextRenewalSortPutsNonRenewingLast(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	start := time.Now().UTC().AddDate(0, 0, 5).Format(time.DateOnly)
+
+	create := func(name string) string {
+		t.Helper()
+		status, body := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+			"name": name, "amount": "10.00", "currency": "USD",
+			"billing_interval": 1, "billing_unit": "month", "start_date": start,
+		}, nil)
+		require.Equal(t, 201, status, "create %s: %v", name, body)
+		return body["subscription"].(map[string]any)["id"].(string)
+	}
+
+	create("Active")
+	cancelledID := create("Cancelled")
+	pausedID := create("Paused")
+	status, body := c.Do("POST", s.URL+"/api/v1/subscriptions/"+cancelledID+"/cancel", nil, nil)
+	require.Equal(t, 200, status, "cancel: %v", body)
+	status, body = c.Do("POST", s.URL+"/api/v1/subscriptions/"+pausedID+"/pause", nil, nil)
+	require.Equal(t, 200, status, "pause: %v", body)
+
+	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions?sort_by=next_renewal_date&page_size=50", nil, nil)
+	require.Equal(t, 200, status, "list: %v", body)
+	rows := body["subscriptions"].([]any)
+	require.Len(t, rows, 3)
+	require.Equal(t, []string{"Active", "Cancelled", "Paused"}, []string{
+		rows[0].(map[string]any)["name"].(string),
+		rows[1].(map[string]any)["name"].(string),
+		rows[2].(map[string]any)["name"].(string),
+	})
 }

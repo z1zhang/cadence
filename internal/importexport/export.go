@@ -166,9 +166,6 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		if s.CurrentPeriodEnd != nil {
 			row["current_period_end"] = s.CurrentPeriodEnd.UTC().Format(time.RFC3339)
 		}
-		if s.NextBillingDate != nil {
-			row["next_billing_date"] = s.NextBillingDate.UTC().Format(time.RFC3339)
-		}
 		if s.TrialEnd != nil {
 			row["trial_end"] = s.TrialEnd.UTC().Format(time.RFC3339)
 		}

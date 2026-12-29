@@ -179,25 +179,26 @@ func orderSubscriptions(tx *gorm.DB, sortBy string) *gorm.DB {
 		return tx.Order("created_at ASC")
 	case "created_at_desc":
 		return tx.Order("created_at DESC")
-	default: // "", "next_billing_date"
-		// Sort by the same effective date the UI shows: prepaid cycles extend
-		// the next renewal, while manual renewals have no stored
-		// next_billing_date. Period-end math matches recurrence.PeriodEnd,
-		// including anchor-based month-end clamping.
+	default: // "", "next_renewal_date"
+		// Sort by the effective next renewal date: prepaid cycles extend it,
+		// while paused/ended subscriptions and ones already scheduled to stop
+		// have no next renewal and sort last. Period math matches
+		// recurrence.PeriodEnd, including anchor-based month-end clamping.
 		return tx.
 			Order(nextRenewalOrderSQL + " ASC NULLS LAST").
 			Order("name ASC, id ASC")
 	}
 }
 
-// nextRenewalOrderSQL computes the end of all already-covered cycles. When
-// pending_renewals is zero it falls back to the stored next billing date (or
-// the running period end for manual renewals). With queued cycles it advances
+// nextRenewalOrderSQL computes the next renewal date from the running period,
+// renewal mode/state and queued prepaid cycles. Only live subscriptions that
+// are not scheduled to stop have a next renewal. With queued cycles it advances
 // from the anchor by the current period's occurrence count plus the queued
 // cycles, so adding months never compounds month-end clamping drift.
 const nextRenewalOrderSQL = `CASE
 	WHEN permanent OR current_period_end IS NULL THEN NULL
-	WHEN pending_renewals <= 0 THEN COALESCE(next_billing_date, current_period_end)
+	WHEN status NOT IN ('active', 'trial') OR cancel_at_period_end THEN NULL
+	WHEN pending_renewals <= 0 THEN current_period_end
 	WHEN billing_unit IN ('month', 'year') THEN (
 		((anchor_date AT TIME ZONE 'UTC') + make_interval(months => (
 			(EXTRACT(YEAR FROM current_period_end AT TIME ZONE 'UTC')::int
@@ -216,7 +217,7 @@ const nextRenewalOrderSQL = `CASE
 		((current_period_end AT TIME ZONE 'UTC')
 			+ make_interval(days => pending_renewals * billing_interval)) AT TIME ZONE 'UTC'
 	)
-	ELSE COALESCE(next_billing_date, current_period_end)
+	ELSE current_period_end
 END`
 
 // Count returns the total matching rows, using the same filters as List.
@@ -313,7 +314,6 @@ func subscriptionPeriodFields(s Subscription) map[string]any {
 		"anchor_date":          s.AnchorDate,
 		"current_period_start": s.CurrentPeriodStart,
 		"current_period_end":   s.CurrentPeriodEnd,
-		"next_billing_date":    s.NextBillingDate,
 		"pending_renewals":     s.PendingRenewals,
 		"status":               s.Status,
 		"cancel_at_period_end": s.CancelAtPeriodEnd,

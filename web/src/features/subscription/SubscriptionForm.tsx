@@ -33,7 +33,6 @@ const NO_CATEGORY = "__none__";
 // Schema messages are translated (zod defaults leak English).
 function buildSchema(
   t: (k: string, opts?: Record<string, unknown>) => string,
-  periodStart?: string,
 ) {
   const decimalRe = /^\d+(\.\d+)?$/;
   const urlRe = /^https?:\/\/.+/;
@@ -48,7 +47,6 @@ function buildSchema(
     billing_interval: z.string().regex(/^[1-9]\d*$/, t("errors.intervalInvalid")),
     billing_unit: z.enum(["day", "week", "month", "year"]),
     start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t("errors.dateFormat")),
-    next_billing_date: z.string().optional(),
     record_payment: z.boolean().optional(),
     trial_end: z.string().optional(),
     auto_renew: z.boolean(),
@@ -63,19 +61,7 @@ function buildSchema(
       .string()
       .optional()
       .refine((v) => !v || urlRe.test(v), t("errors.urlFormat")),
-  })
-    // A renewal must land after the period that is currently running, or
-    // the period would be empty. Checked here so the error shows inline
-    // instead of surfacing as a toast from the API.
-    .refine(
-      (v) => !periodStart || !v.next_billing_date || v.next_billing_date > periodStart,
-      {
-        path: ["next_billing_date"],
-        message: periodStart
-          ? t("subscriptionForm.nextRenewalTooEarly", { date: periodStart })
-          : undefined,
-      },
-    );
+  });
 }
 
 export type SubscriptionFormValues = z.infer<ReturnType<typeof buildSchema>>;
@@ -107,8 +93,7 @@ export function SubscriptionForm({
     [dictionary],
   );
 
-  const periodStart = initial?.current_period_start.slice(0, 10);
-  const formSchema = useMemo(() => buildSchema(t, periodStart), [t, periodStart]);
+  const formSchema = useMemo(() => buildSchema(t), [t]);
 
   const {
     register,
@@ -131,7 +116,6 @@ export function SubscriptionForm({
           billing_interval: String(initial.billing_interval),
           billing_unit: initial.billing_unit as SubscriptionFormValues["billing_unit"],
           start_date: initial.start_date.slice(0, 10),
-          next_billing_date: (initial.next_billing_date ?? initial.current_period_end)?.slice(0, 10),
           trial_end: initial.trial_end?.slice(0, 10),
           auto_renew: initial.auto_renew,
           permanent: initial.permanent,
@@ -245,7 +229,6 @@ export function SubscriptionForm({
                     if (on) {
                       setValue("auto_renew", false);
                       setValue("trial_end", "");
-                      setValue("next_billing_date", "");
                     }
                   }}
                 />
@@ -328,8 +311,8 @@ export function SubscriptionForm({
         ) : null}
       </div>
 
-      {/* One compact row: start date, next renewal (edit only), auto-renew,
-          then the trial opt-in with its date directly to the right. */}
+      {/* One compact row: start date, auto-renew, then the trial opt-in
+          with its date directly to the right. */}
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex flex-col gap-2">
           <Label htmlFor="sub-start-date">{t("subscriptionForm.startDate")}</Label>
@@ -349,25 +332,6 @@ export function SubscriptionForm({
           />
           {err(errors.start_date?.message)}
         </div>
-        {initial && !permanent ? (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="sub-next-billing">{t("subscriptionForm.nextRenewal")}</Label>
-            <Controller
-              control={control}
-              name="next_billing_date"
-              render={({ field }) => (
-                <DatePicker
-                  id="sub-next-billing"
-                  value={field.value}
-                  onChange={(next) => field.onChange(next ?? "")}
-                  placeholder={t("subscriptionForm.nextRenewal")}
-                  clearable={false}
-                />
-              )}
-            />
-            {err(errors.next_billing_date?.message)}
-          </div>
-        ) : null}
         {!permanent ? (
           <div className="flex flex-col gap-2">
             <Label>{t("subscriptionForm.autoRenew")}</Label>

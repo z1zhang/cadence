@@ -59,7 +59,6 @@ type Subscription struct {
 	AnchorDate         time.Time       `gorm:"column:anchor_date;type:timestamptz"`
 	CurrentPeriodStart time.Time       `gorm:"column:current_period_start;type:timestamptz"`
 	CurrentPeriodEnd   *time.Time      `gorm:"column:current_period_end;type:timestamptz"`
-	NextBillingDate    *time.Time      `gorm:"column:next_billing_date;type:timestamptz"`
 	TrialEnd           *time.Time      `gorm:"column:trial_end;type:timestamptz"`
 	AutoRenew          bool            `gorm:"column:auto_renew"`
 	CancelAtPeriodEnd  bool            `gorm:"column:cancel_at_period_end"`
@@ -122,13 +121,9 @@ type Input struct {
 	TrialEnd        *string `json:"trial_end"`
 	AutoRenew       *bool   `json:"auto_renew"`
 	Notes           *string `json:"notes"`
-	// Permanent means no cycle and no future renewal: current_period_end and
-	// next_billing_date stay NULL, and the subscription is excluded from
-	// recurring forecasts.
+	// Permanent means no cycle and no future renewal: current_period_end
+	// stays NULL and the subscription is excluded from recurring forecasts.
 	Permanent *bool `json:"permanent"`
-	// NextBillingDate is the manual adjustment path (plan §4.3 v1.1):
-	// setting it resets the cycle anchor to the chosen day.
-	NextBillingDate *string `json:"next_billing_date"`
 	// Tags are tag names; unknown names create tag dictionary entries.
 	Tags *[]string `json:"tags"`
 }
@@ -178,7 +173,7 @@ func (q ListQuery) Offset() int {
 func ValidSortBy(s string) bool {
 	switch s {
 	case "", "name", "name_desc", "amount", "amount_desc",
-		"created_at", "created_at_desc", "next_billing_date":
+		"created_at", "created_at_desc", "next_renewal_date":
 		return true
 	}
 	return false

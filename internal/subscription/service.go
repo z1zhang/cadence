@@ -2,7 +2,6 @@ package subscription
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -42,15 +41,10 @@ func parseOptionalUUID(raw string) (*uuid.UUID, error) {
 	return &id, nil
 }
 
-// computePeriods derives period boundaries from the anchor and cycle.
-// next billing is only set for live, renewing subscriptions.
-func computePeriods(anchor time.Time, cycle recurrence.Cycle, periodStart time.Time, live bool) (periodEnd, nextBilling *time.Time) {
+// computePeriods derives the current period end from the anchor and cycle.
+func computePeriods(anchor time.Time, cycle recurrence.Cycle, periodStart time.Time) *time.Time {
 	end := recurrence.PeriodEnd(anchor, cycle, periodStart)
-	periodEnd = new(end)
-	if live {
-		nextBilling = new(end)
-	}
-	return periodEnd, nextBilling
+	return new(end)
 }
 
 // ---------- commands ----------
@@ -168,9 +162,9 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 
 	// First period: anchored at the start date. Permanent subscriptions do
 	// not have one.
-	var periodEnd, nextBilling *time.Time
+	var periodEnd *time.Time
 	if !permanent {
-		periodEnd, nextBilling = computePeriods(start, cycle, start, autoRenew)
+		periodEnd = computePeriods(start, cycle, start)
 	}
 
 	return s.repo.Create(ctx, Subscription{
@@ -191,7 +185,6 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 		AnchorDate:         start,
 		CurrentPeriodStart: start,
 		CurrentPeriodEnd:   periodEnd,
-		NextBillingDate:    nextBilling,
 		TrialEnd:           trialEnd,
 		AutoRenew:          autoRenew,
 		CancelAtPeriodEnd:  false,
@@ -231,8 +224,7 @@ func (s *Service) List(ctx context.Context, workspaceID uuid.UUID, q ListQuery) 
 }
 
 // Update applies a partial patch. Cycle or start-date changes recompute
-// period boundaries; a manual next_billing_date resets the anchor
-// (plan §4.3 v1.1).
+// period boundaries from the anchor.
 func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Input) (Subscription, error) {
 	existing, err := s.repo.Get(ctx, workspaceID, id)
 	if err != nil {
@@ -363,9 +355,6 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		merged.BillingInterval, merged.BillingUnit = cycle.Interval, string(cycle.Unit)
 	}
 
-	if merged.Permanent && in.NextBillingDate != nil {
-		return Subscription{}, webutil.Field("next_billing_date", "is not valid for permanent subscriptions")
-	}
 	if merged.Permanent {
 		merged.AutoRenew = false
 		merged.CancelAtPeriodEnd = false
@@ -374,7 +363,7 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 			merged.Status = string(StatusActive)
 		}
 		merged.CurrentPeriodEnd = nil
-		merged.NextBillingDate = nil
+		merged.PendingRenewals = 0
 	}
 
 	recomputePeriods := in.StartDate != nil || in.BillingInterval != nil || in.BillingUnit != nil
@@ -384,41 +373,8 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 	if wasPermanent && !merged.Permanent {
 		recomputePeriods = true
 	}
-	if in.NextBillingDate != nil {
-		// "Next renewal is on this date": the chosen date closes the current
-		// period and becomes the anchor, so later cycles land on the same
-		// day-of-month. This is how a non-calendar renewal (e.g. the 23rd
-		// instead of the 20th) is expressed.
-		t, err := parseDate(*in.NextBillingDate)
-		if err != nil {
-			return Subscription{}, webutil.Field("next_billing_date", "must be an ISO 8601 date")
-		}
-		if !t.After(merged.CurrentPeriodStart) {
-			return Subscription{}, webutil.Field("next_billing_date", fmt.Sprintf(
-				"must be after the current period start (%s)",
-				merged.CurrentPeriodStart.Format(time.DateOnly)))
-		}
-		merged.AnchorDate = t
-		merged.CurrentPeriodEnd = &t
-		if merged.AutoRenew &&
-			(merged.Status == string(StatusActive) || merged.Status == string(StatusTrial)) {
-			merged.NextBillingDate = &t
-		} else {
-			merged.NextBillingDate = nil
-		}
-		// The period is explicit now: don't let computePeriods overwrite it.
-		recomputePeriods = false
-		if err := s.repo.UpdateWithPeriod(ctx, merged); err != nil {
-			return Subscription{}, err
-		}
-		return s.repo.Get(ctx, workspaceID, id)
-	}
-
 	if recomputePeriods {
-		live := merged.AutoRenew && !merged.CancelAtPeriodEnd &&
-			(merged.Status == string(StatusActive) || merged.Status == string(StatusTrial))
-		merged.CurrentPeriodEnd, merged.NextBillingDate = computePeriods(
-			merged.AnchorDate, cycle, merged.CurrentPeriodStart, live)
+		merged.CurrentPeriodEnd = computePeriods(merged.AnchorDate, cycle, merged.CurrentPeriodStart)
 	}
 
 	// Status follows the trial flag: a trial without an end date is not
@@ -593,17 +549,9 @@ func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscri
 		renewalStart, renewalEnd = start, end
 	}
 
-	// A manual-renew subscription must stay manual after renewal: it gets a
-	// new period but no next_billing_date, otherwise the worker would start
-	// auto-advancing it and it would never need/expire for a decision.
 	existing.PendingRenewals = pending
 	existing.Status = string(StatusActive)
 	existing.CancelAtPeriodEnd = false
-	if existing.AutoRenew {
-		existing.NextBillingDate = existing.CurrentPeriodEnd
-	} else {
-		existing.NextBillingDate = nil
-	}
 	if err := s.repo.SetPeriod(ctx, existing); err != nil {
 		return Subscription{}, err
 	}

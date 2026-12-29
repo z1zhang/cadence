@@ -31,16 +31,14 @@ func createSub(t *testing.T, c *testsupport.Client, s *testsupport.Server, start
 	return body["subscription"].(map[string]any)["id"].(string)
 }
 
-// TestReminderTickAdvanceAndIdempotency: a subscription whose next
-// billing date is in the past advances exactly one cycle per overdue
-// state, and a second tick is a no-op.
+// TestReminderTickAdvanceAndIdempotency: a subscription whose current
+// period has ended advances into the future, and a second tick is a no-op.
 func TestReminderTickAdvanceAndIdempotency(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 	ctx := t.Context()
 
-	// Started 2 months ago: period end (and next billing) is 1 month
-	// in the past -> due.
+	// Started 2 months ago: the current period end is 1 month in the past.
 	subID := createSub(t, c, s, monthDate(2, 0))
 
 	advanced, _, _, err := reminder.Tick(ctx, s.DB)
@@ -50,10 +48,10 @@ func TestReminderTickAdvanceAndIdempotency(t *testing.T) {
 	status, body := c.Do("GET", s.URL+"/api/v1/subscriptions/"+subID, nil, nil)
 	require.Equal(t, 200, status, "body: %v", body)
 	sub := body["subscription"].(map[string]any)
-	next, err := time.Parse(time.RFC3339, sub["next_billing_date"].(string))
+	next, err := time.Parse(time.RFC3339, sub["current_period_end"].(string))
 	require.NoError(t, err)
 	require.True(t, next.After(time.Now().UTC().Add(-24*time.Hour)),
-		"next billing must be in the future after advancing, got %v", next)
+		"current period end must be in the future after advancing, got %v", next)
 	require.Equal(t, "active", sub["status"])
 
 	// Second tick: global counts may include other workspaces' data in
@@ -63,7 +61,7 @@ func TestReminderTickAdvanceAndIdempotency(t *testing.T) {
 	require.NoError(t, err)
 	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions/"+subID, nil, nil)
 	require.Equal(t, 200, status)
-	require.Equal(t, next.Format(time.RFC3339), body["subscription"].(map[string]any)["next_billing_date"])
+	require.Equal(t, next.Format(time.RFC3339), body["subscription"].(map[string]any)["current_period_end"])
 }
 
 // TestReminderTickExpiresCancelled: a cancelled subscription does not
@@ -88,7 +86,7 @@ func TestReminderTickExpiresCancelled(t *testing.T) {
 
 // TestReminderConsumesPendingRenewal: a manual subscription with a
 // paid-ahead period advances automatically at the current period end,
-// while remaining a manual (no next billing date) subscription.
+// while remaining a manual subscription.
 func TestReminderConsumesPendingRenewal(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
@@ -115,7 +113,6 @@ func TestReminderConsumesPendingRenewal(t *testing.T) {
 	after := body["subscription"].(map[string]any)
 	require.Equal(t, "0", fmt.Sprint(after["pending_renewals"]))
 	require.Equal(t, "active", after["status"])
-	require.Nil(t, after["next_billing_date"])
 	require.Equal(t, after["current_period_end"], after["paid_through_date"])
 	end, err := time.Parse(time.RFC3339, after["current_period_end"].(string))
 	require.NoError(t, err)

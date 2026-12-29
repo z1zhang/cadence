@@ -96,11 +96,15 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_billing_unit_check")
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_status_check")
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_pending_renewals_check")
+	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_permanent_check")
+	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_period_check")
 	assertConstraintExists(t, conn, "cadence_subscription_bill", "payment_records_billing_kind_check")
 	assertConstraintExists(t, conn, "cadence_subscription_bill", "payment_records_billing_kind_period_check")
 	assertIndexExists(t, conn, "users_email_unique")
 	assertIndexExists(t, conn, "users_user_name_unique")
 	assertIndexExists(t, conn, "dictionary_workspace_kind_name_unique")
+	assertColumnMissing(t, conn, "cadence_subscription", "next_billing_date")
+	assertColumnNotNull(t, conn, "cadence_subscription", "current_period_start")
 
 	// 6. Roll back all migrations, then re-apply (tests down.sql too).
 	require.NoError(t, m.Down())
@@ -164,7 +168,7 @@ func TestBootstrapSQLCanBeImportedThenMigrated(t *testing.T) {
 
 	version, dirty, err := m.Version()
 	require.NoError(t, err)
-	require.Equal(t, uint(5), version)
+	require.Equal(t, uint(6), version)
 	require.False(t, dirty)
 	assertTablesExist(t, conn, []string{
 		"cadence_dictionary_item", "cadence_equipment", "cadence_subscription_bill",
@@ -268,6 +272,30 @@ func assertIndexExists(t *testing.T, conn *pgx.Conn, index string) {
 	).Scan(&exists)
 	require.NoError(t, err)
 	require.True(t, exists, "index %q missing", index)
+}
+
+func assertColumnMissing(t *testing.T, conn *pgx.Conn, table, column string) {
+	t.Helper()
+	var count int
+	err := conn.QueryRow(context.Background(),
+		`SELECT count(*) FROM information_schema.columns
+		 WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+		table, column,
+	).Scan(&count)
+	require.NoError(t, err)
+	require.Zero(t, count, "column %q on %q should be gone", column, table)
+}
+
+func assertColumnNotNull(t *testing.T, conn *pgx.Conn, table, column string) {
+	t.Helper()
+	var nullable string
+	err := conn.QueryRow(context.Background(),
+		`SELECT is_nullable FROM information_schema.columns
+		 WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+		table, column,
+	).Scan(&nullable)
+	require.NoError(t, err)
+	require.Equal(t, "NO", nullable, "column %q on %q should be NOT NULL", column, table)
 }
 
 // maintenanceURL rewrites the path of dbURL to the maintenance database

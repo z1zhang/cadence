@@ -1,13 +1,11 @@
 // Package reminder runs the background billing-cycle worker (plan
-// §4.8, Task 14): it advances cycles whose next billing date has
-// passed, expires ended subscriptions and creates in-app renewal
-// reminders.
+// §4.8, Task 14): it advances cycles whose current period has passed,
+// expires ended subscriptions and creates in-app renewal reminders.
 //
 // Every step is idempotent:
-//   - advancing moves next_billing_date into the future, so a second
+//   - advancing moves current_period_end into the future, so a second
 //     run finds nothing to do;
-//   - expiring only touches rows whose next billing is still in the
-//     past;
+//   - expiring only touches rows whose period is still in the past;
 //   - notifications insert with ON CONFLICT DO NOTHING on the natural
 //     key (workspace, subscription, period_end, rule_offset_days).
 //
@@ -55,12 +53,10 @@ func TickAdvance(ctx context.Context, db *gorm.DB) (advanced, expired int, err e
 		Table("cadence_subscription").
 		Where(`status IN ('trial', 'active')
 			AND current_period_end IS NOT NULL
-			AND current_period_end < now()
-			AND (next_billing_date IS NULL OR next_billing_date <= now())`).
+			AND current_period_end < now()`).
 		Updates(map[string]any{
-			"status":            "expired",
-			"next_billing_date": nil,
-			"updated_at":        time.Now().UTC(),
+			"status":     "expired",
+			"updated_at": time.Now().UTC(),
 		})
 	if res.Error != nil {
 		return 0, 0, fmt.Errorf("expiring passed subscriptions: %w", res.Error)
@@ -96,7 +92,6 @@ func TickNotify(ctx context.Context, db *gorm.DB) (notified int, err error) {
 type dueSubscription struct {
 	ID                 uuid.UUID  `gorm:"column:id"`
 	WorkspaceID        uuid.UUID  `gorm:"column:workspace_id"`
-	NextBillingDate    *time.Time `gorm:"column:next_billing_date"`
 	CurrentPeriodStart time.Time  `gorm:"column:current_period_start"`
 	CurrentPeriodEnd   *time.Time `gorm:"column:current_period_end"`
 	AnchorDate         time.Time  `gorm:"column:anchor_date"`
@@ -118,15 +113,13 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 	var rows []dueSubscription
 	err := db.WithContext(ctx).
 		Table("cadence_subscription").
-		Select(`id, workspace_id, next_billing_date, current_period_start,
+		Select(`id, workspace_id, current_period_start,
 		        current_period_end, anchor_date, billing_interval, billing_unit,
 		        status, auto_renew, cancel_at_period_end, pending_renewals`).
 		Where(`status IN ('trial', 'active')
-			AND (
-				(next_billing_date IS NOT NULL AND next_billing_date <= ?)
-				OR (pending_renewals > 0 AND current_period_end IS NOT NULL AND current_period_end <= ?)
-			)`, now, now).
-		Order("next_billing_date").
+			AND current_period_end IS NOT NULL
+			AND current_period_end <= ?`, now).
+		Order("current_period_end").
 		Scan(&rows).Error
 	if err != nil {
 		return 0, fmt.Errorf("listing due subscriptions: %w", err)
@@ -139,13 +132,11 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 			continue
 		}
 		autoActive := row.AutoRenew && !row.CancelAtPeriodEnd
-		autoDue := autoActive && row.NextBillingDate != nil && !row.NextBillingDate.After(now)
 		pending := row.PendingRenewals
 		if pending < 0 {
 			pending = 0
 		}
-		pendingDue := pending > 0 && !row.CurrentPeriodEnd.After(now)
-		if !autoDue && !pendingDue {
+		if !autoActive && pending <= 0 {
 			continue
 		}
 
@@ -193,11 +184,6 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 		if advancedCycles == 0 {
 			continue
 		}
-		var nextBilling any
-		if autoActive {
-			nextBilling = currentEnd
-		}
-
 		res := db.WithContext(ctx).
 			Table("cadence_subscription").
 			Where("id = ? AND workspace_id = ?", row.ID, row.WorkspaceID).
@@ -205,7 +191,6 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 				"anchor_date":          anchor,
 				"current_period_start": currentStart,
 				"current_period_end":   currentEnd,
-				"next_billing_date":    nextBilling,
 				"pending_renewals":     pending,
 				"status":               row.Status,
 				"cancel_at_period_end": row.CancelAtPeriodEnd,

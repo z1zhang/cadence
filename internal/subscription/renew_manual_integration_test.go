@@ -36,7 +36,6 @@ func TestRenewEarlyQueuesPendingPeriods(t *testing.T) {
 	require.Equal(t, "1", fmt.Sprint(first["pending_renewals"]))
 	require.Equal(t, originalStart, first["current_period_start"])
 	require.Equal(t, originalEnd, first["current_period_end"])
-	require.Nil(t, first["next_billing_date"])
 	require.Equal(t, originalEnd, first["renewal_period_start"])
 	firstPendingEnd := first["renewal_period_end"]
 	require.NotNil(t, firstPendingEnd)
@@ -77,15 +76,12 @@ func TestRenewEarlyAutoExtendsPaidThrough(t *testing.T) {
 	renewed := body["subscription"].(map[string]any)
 	require.Equal(t, "1", fmt.Sprint(renewed["pending_renewals"]))
 	require.Equal(t, originalEnd, renewed["current_period_end"])
-	require.Equal(t, originalEnd, renewed["next_billing_date"])
 	require.Equal(t, renewed["renewal_period_end"], renewed["paid_through_date"])
 	require.NotEqual(t, originalEnd, renewed["paid_through_date"])
 }
 
 // TestRenewKeepsManualSubscriptionsManual: renewing a manual-renew
-// subscription moves the period forward but must not hand it a
-// next_billing_date (the worker would then auto-advance it forever and it
-// would never expire for the user to decide).
+// subscription moves the period forward but must leave auto_renew false.
 func TestRenewKeepsManualSubscriptionsManual(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
@@ -97,7 +93,6 @@ func TestRenewKeepsManualSubscriptionsManual(t *testing.T) {
 	}, nil)
 	require.Equal(t, 201, status, "create: %v", body)
 	sub := body["subscription"].(map[string]any)
-	require.Nil(t, sub["next_billing_date"], "manual subs have no next billing date")
 	require.Equal(t, "2026-09-01T00:00:00Z", sub["current_period_end"])
 
 	status, body = c.Do("POST", s.URL+"/api/v1/subscriptions/"+sub["id"].(string)+"/renew", nil, nil)
@@ -105,7 +100,7 @@ func TestRenewKeepsManualSubscriptionsManual(t *testing.T) {
 	renewed := body["subscription"].(map[string]any)
 	require.Equal(t, "2026-09-01T00:00:00Z", renewed["current_period_start"])
 	require.Equal(t, "2026-10-01T00:00:00Z", renewed["current_period_end"])
-	require.Nil(t, renewed["next_billing_date"], "renewal must not make it auto-renewing")
+	require.Equal(t, false, renewed["auto_renew"], "renewal must not make it auto-renewing")
 	require.Equal(t, "active", renewed["status"])
 
 	// An auto-renewing subscription still gets one.
@@ -115,5 +110,6 @@ func TestRenewKeepsManualSubscriptionsManual(t *testing.T) {
 	}, nil)
 	require.Equal(t, 201, status)
 	auto := body["subscription"].(map[string]any)
-	require.NotNil(t, auto["next_billing_date"])
+	require.Equal(t, true, auto["auto_renew"])
+	require.NotNil(t, auto["paid_through_date"])
 }

@@ -92,7 +92,6 @@ func TestUpdateValidationRejectsBadPatches(t *testing.T) {
 		{"bad cycle unit", subscription.Input{BillingUnit: new("decade")}, "billing_interval"},
 		{"bad cycle interval", subscription.Input{BillingInterval: new(0)}, "billing_interval"},
 		{"bad category uuid", subscription.Input{CategoryID: new("nope")}, "category_id"},
-		{"bad next billing date", subscription.Input{NextBillingDate: new("x")}, "next_billing_date"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -136,24 +135,23 @@ func TestUpdateCycleChangeRecomputesPeriods(t *testing.T) {
 	require.NotNil(t, out.CurrentPeriodEnd)
 }
 
-// TestUpdateManualNextBillingResetsAnchor: setting next_billing_date
-// moves both the period start AND the cycle anchor (v1.1 rule).
-func TestUpdateManualNextBillingResetsAnchor(t *testing.T) {
+// TestUpdateToPermanentClearsPendingRenewals: a lifetime subscription cannot
+// carry a queue of future paid periods, so switching to permanent clears it.
+func TestUpdateToPermanentClearsPendingRenewals(t *testing.T) {
 	repo := &stubRepo{stored: base()}
+	repo.stored.PendingRenewals = 2
 	svc := subscription.NewService(repo)
 
 	_, err := svc.Update(context.Background(), wsID, subID, subscription.Input{
-		NextBillingDate: new("2025-03-15"),
+		Permanent: new(true),
 	})
 	require.NoError(t, err)
 
 	merged := repo.updatesWithPrio[0]
-	// The chosen day becomes the anchor, so later cycles follow it…
-	require.Equal(t, "2025-03-15 00:00:00 +0000 UTC", merged.AnchorDate.String())
-	// …but the running period keeps its start; only its end moves.
-	require.Equal(t, "2025-01-31 00:00:00 +0000 UTC", merged.CurrentPeriodStart.String())
-	require.Equal(t, "2025-03-15 00:00:00 +0000 UTC", merged.CurrentPeriodEnd.String())
-	require.Equal(t, "2025-03-15 00:00:00 +0000 UTC", merged.NextBillingDate.String())
+	require.True(t, merged.Permanent)
+	require.Zero(t, merged.PendingRenewals)
+	require.False(t, merged.AutoRenew)
+	require.Nil(t, merged.CurrentPeriodEnd)
 }
 
 // TestUpdatePlainPatchSkipsPeriodWrite: a metadata-only patch uses the

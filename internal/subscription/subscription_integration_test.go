@@ -42,7 +42,7 @@ func TestSubscriptionCreatePeriods(t *testing.T) {
 	require.Equal(t, "289", sub["amount"])
 	require.Contains(t, sub["current_period_start"], "2025-01-31")
 	require.Contains(t, sub["current_period_end"], "2025-02-28")
-	require.Contains(t, sub["next_billing_date"], "2025-02-28")
+	require.Equal(t, sub["current_period_end"], sub["paid_through_date"])
 
 	// Renew: next period Feb 28 -> Mar 31 (anchor restored, not Mar 28).
 	id := sub["id"].(string)
@@ -51,7 +51,7 @@ func TestSubscriptionCreatePeriods(t *testing.T) {
 	sub = resp["subscription"].(map[string]any)
 	require.Contains(t, sub["current_period_start"], "2025-02-28")
 	require.Contains(t, sub["current_period_end"], "2025-03-31")
-	require.Contains(t, sub["next_billing_date"], "2025-03-31")
+	require.Equal(t, sub["current_period_end"], sub["paid_through_date"])
 
 	// Yearly from Feb 29 (leap): next Feb 28.
 	sub = mustCreate(t, c, s, validCreate("Leap Year Host", "2024-02-29", 1, "year", "120.00", "EUR"))
@@ -66,13 +66,14 @@ func TestSubscriptionCreatePeriods(t *testing.T) {
 	require.Equal(t, "trial", sub["status"])
 	require.Contains(t, sub["trial_end"], "2025-06-15")
 
-	// No auto-renew: no next billing date.
+	// No auto-renew: it still has a current period, but no auto-advance.
 	sub = mustCreate(t, c, s, func() map[string]any {
 		body := validCreate("Manual Renewal", "2025-06-01", 1, "month", "5.00", "USD")
 		body["auto_renew"] = false
 		return body
 	}())
-	require.Nil(t, sub["next_billing_date"])
+	require.NotNil(t, sub["current_period_end"])
+	require.Equal(t, sub["current_period_end"], sub["paid_through_date"])
 }
 
 // TestPermanentSubscriptionLifecycle verifies the lifetime/one-off mode:
@@ -92,7 +93,6 @@ func TestPermanentSubscriptionLifecycle(t *testing.T) {
 	require.Equal(t, true, sub["permanent"])
 	require.Equal(t, false, sub["auto_renew"])
 	require.Nil(t, sub["current_period_end"])
-	require.Nil(t, sub["next_billing_date"])
 	require.Nil(t, sub["paid_through_date"])
 	require.Equal(t, "0.00", sub["monthly_amount"])
 	require.Equal(t, "0.00", sub["yearly_amount"])
@@ -111,7 +111,7 @@ func TestPermanentSubscriptionLifecycle(t *testing.T) {
 	sub = resp["subscription"].(map[string]any)
 	require.Equal(t, false, sub["permanent"])
 	require.NotNil(t, sub["current_period_end"])
-	require.NotNil(t, sub["next_billing_date"])
+	require.Equal(t, sub["current_period_end"], sub["paid_through_date"])
 	require.NotEqual(t, "0.00", sub["monthly_amount"])
 
 	// And back to permanent clears the period again.
@@ -122,7 +122,7 @@ func TestPermanentSubscriptionLifecycle(t *testing.T) {
 	sub = resp["subscription"].(map[string]any)
 	require.Equal(t, true, sub["permanent"])
 	require.Nil(t, sub["current_period_end"])
-	require.Nil(t, sub["next_billing_date"])
+	require.Nil(t, sub["paid_through_date"])
 }
 
 // TestSubscriptionStatusTransitions covers pause/resume/cancel/archive.
@@ -235,9 +235,9 @@ func TestSubscriptionStatusTransitions(t *testing.T) {
 	}
 }
 
-// TestSubscriptionUpdateAndManualDateReset covers PATCH semantics and
-// the v1.1 manual next-billing-date rule (anchor reset).
-func TestSubscriptionUpdateAndManualDateReset(t *testing.T) {
+// TestSubscriptionUpdateAndPeriodChange covers PATCH semantics and period
+// recomputation after a cycle change.
+func TestSubscriptionUpdateAndPeriodChange(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
@@ -259,17 +259,6 @@ func TestSubscriptionUpdateAndManualDateReset(t *testing.T) {
 	require.Equal(t, 200, status, "cycle change: %v", resp)
 	patched = resp["subscription"].(map[string]any)
 	require.Contains(t, patched["current_period_end"], "2025-04-30", "Jan 31 + 3 months clamps to Apr 30")
-
-	// Manual next-billing-date reset: the chosen day closes the running
-	// period and becomes the anchor; the period start stays put.
-	status, resp = c.Do("PATCH", s.URL+"/api/v1/subscriptions/"+id,
-		map[string]any{"next_billing_date": "2025-03-01"}, nil)
-	require.Equal(t, 200, status, "manual date: %v", resp)
-	patched = resp["subscription"].(map[string]any)
-	require.Contains(t, patched["current_period_start"], "2025-01-31")
-	require.Contains(t, patched["current_period_end"], "2025-03-01")
-	require.Contains(t, patched["next_billing_date"], "2025-03-01")
-	require.Contains(t, patched["anchor_date"], "2025-03-01")
 
 	// Invalid inputs.
 	status, resp = c.Do("POST", s.URL+"/api/v1/subscriptions",

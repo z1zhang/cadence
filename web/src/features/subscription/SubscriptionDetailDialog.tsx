@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api, errorText } from "@/lib/api-client";
 import { fetchAllPayments } from "@/lib/payments";
+import { getNextRenewalDate, getPaidThroughDate } from "@/lib/subscription-dates";
 import { dictionaryLabel as categoryLabel, useDictionary } from "@/hooks/use-dictionary";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { TagBadges } from "@/components/data-display/TagBadges";
@@ -234,7 +235,6 @@ function SubscriptionDetailBody({
         ...values,
         billing_interval: Number(values.billing_interval),
       };
-      if (!values.next_billing_date) delete body.next_billing_date;
       const { data, error } = await api.PATCH("/subscriptions/{id}", {
         params: { path: { id } },
         body,
@@ -356,25 +356,26 @@ function SubscriptionDetailBody({
     return { total, elapsed, percent: Math.round((elapsed / total) * 100) };
   })();
 
-  // The stored next_billing_date is still the end of the running period: the
-  // worker consumes queued cycles there first. For the user, the next moment
-  // they need to pay again is the end of all prepaid coverage.
-  const currentEnd = s.current_period_end;
-  const paidThrough = s.paid_through_date ?? currentEnd;
-  const hasPrepaidCoverage =
-    !!paidThrough && !!currentEnd && Date.parse(paidThrough) > Date.parse(currentEnd);
-  const renewDate = hasPrepaidCoverage ? paidThrough : (s.next_billing_date ?? paidThrough);
+  // One date answers "when do I need to act next": the end of all coverage,
+  // including periods queued by early renewals. The running period's range
+  // and progress stay in their own block above.
+  const renewDate = getPaidThroughDate(s);
+  const nextRenewal = getNextRenewalDate(s);
   const nextDays = renewDate
     ? differenceInCalendarDays(parseISO(renewDate), new Date())
     : null;
-  const currentEndDays = currentEnd
-    ? differenceInCalendarDays(parseISO(currentEnd), new Date())
-    : null;
-  const nextLabel = s.auto_renew
-    ? t("subscriptionDetail.nextBilling")
-    : hasPrepaidCoverage
-      ? t("subscriptionDetail.nextRenewal")
-      : t("subscriptionDetail.renewBy");
+  const showRenewalStatus = !s.permanent && !!renewDate;
+  const showModeBadge =
+    (live || s.status === "paused") && !s.cancel_at_period_end;
+  const renewalLabel = nextRenewal
+    ? t("subscriptionDetail.nextRenewal")
+    : t("subscriptionDetail.serviceThrough");
+  const renewalHint =
+    s.status === "paused"
+      ? t("subscriptionDetail.pausedBillingHint")
+      : s.cancel_at_period_end
+        ? t("subscriptionDetail.cancelAtEndHint")
+        : null;
   const countdownClass = (days: number | null) =>
     days !== null && days >= 0 && days <= 3
       ? "font-medium text-amber-600 dark:text-amber-400"
@@ -559,7 +560,7 @@ function SubscriptionDetailBody({
               ) : null}
             </div>
 
-            {/* Current period progress + countdown to the next charge. */}
+            {/* The running period and its progress never include queued cycles. */}
             {period && (
               <div className="flex flex-col gap-1.5">
                 <div className="text-muted-foreground flex items-center justify-between text-xs">
@@ -581,48 +582,44 @@ function SubscriptionDetailBody({
                     style={{ width: `${period.percent}%` }}
                   />
                 </div>
-                {renewDate ? (
-                  <>
-                    {hasPrepaidCoverage && currentEnd ? (
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-muted-foreground">
-                          {t("subscriptionDetail.currentPeriodEnd")} ·{" "}
-                          <DateFormat date={currentEnd} />
-                        </span>
-                        <span className={countdownClass(currentEndDays)}>
-                          {currentEndDays === null
-                            ? null
-                            : currentEndDays >= 0
-                              ? t("subscriptionDetail.daysLeft", { days: currentEndDays })
-                              : t("subscriptionDetail.overdue", { days: -currentEndDays })}
-                        </span>
-                      </div>
-                    ) : null}
-                    <div
-                      className={
-                        hasPrepaidCoverage
-                          ? "bg-muted/50 flex items-center justify-between rounded-md px-2 py-1.5 text-xs"
-                          : "flex items-center justify-between text-xs"
-                      }
-                    >
-                      <span className="flex items-center gap-1.5">
-                        {nextLabel}
-                        {" · "}
-                        <DateFormat date={renewDate} />
-                        {!s.auto_renew ? <ManualRenewBadge /> : null}
-                      </span>
-                      <span className={countdownClass(nextDays)}>
-                        {nextDays === null
-                          ? null
-                          : nextDays >= 0
-                            ? t("subscriptionDetail.daysLeft", { days: nextDays })
-                            : t("subscriptionDetail.overdue", { days: -nextDays })}
-                      </span>
-                    </div>
-                  </>
-                ) : null}
               </div>
             )}
+
+            {/* One primary date: coverage after all prepaid cycles. */}
+            {showRenewalStatus && renewDate ? (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-muted-foreground">{renewalLabel}</span>
+                    <DateFormat date={renewDate} />
+                    {showModeBadge ? (
+                      s.auto_renew ? (
+                        <AutoRenewBadge />
+                      ) : (
+                        <ManualRenewBadge />
+                      )
+                    ) : null}
+                    {s.pending_renewals > 0 ? (
+                      <Badge variant="secondary">
+                        {t("subscriptionDetail.pendingRenewalsValue", {
+                          count: s.pending_renewals,
+                        })}
+                      </Badge>
+                    ) : null}
+                  </span>
+                  <span className={`text-xs tabular-nums ${countdownClass(nextDays)}`}>
+                    {nextDays === null
+                      ? null
+                      : nextDays >= 0
+                        ? t("subscriptionDetail.daysLeft", { days: nextDays })
+                        : t("subscriptionDetail.overdue", { days: -nextDays })}
+                  </span>
+                </div>
+                {renewalHint ? (
+                  <p className="text-muted-foreground text-xs">{renewalHint}</p>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="divide-y divide-border">
               {row(
@@ -635,28 +632,6 @@ function SubscriptionDetailBody({
                 ? row(t("tags.label"), <TagBadges tags={s.tags} />)
                 : null}
               {row(t("subscriptionDetail.startDate"), <DateFormat date={s.start_date} />)}
-              {s.permanent
-                ? row(t("subscriptionForm.permanent"), t("subscriptionDetail.permanentValue"))
-                : row(
-                    t("subscriptionDetail.autoRenew"),
-                    <span className="flex items-center gap-2">
-                      {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
-                      {s.auto_renew && s.cancel_at_period_end ? (
-                        <span className="text-muted-foreground">
-                          {t("subscriptionDetail.autoRenewUntilPeriodEnd")}
-                        </span>
-                      ) : null}
-                    </span>,
-                  )}
-              {s.pending_renewals > 0
-                ? row(
-                    t("subscriptionDetail.pendingRenewals"),
-                    t("subscriptionDetail.pendingRenewalsValue", {
-                      count: s.pending_renewals,
-                      date: paidThrough ? format(parseISO(paidThrough), "yyyy-MM-dd") : "—",
-                    }),
-                  )
-                : null}
               {/* Trial is only mentioned when one exists; no empty placeholder. */}
               {s.trial_end
                 ? row(

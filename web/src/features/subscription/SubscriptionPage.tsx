@@ -69,14 +69,11 @@ import {
 import { SubscriptionDetailDialog } from "./SubscriptionDetailDialog";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
 import { SubscriptionGantt } from "./SubscriptionGantt";
+import { getNextRenewalDate } from "@/lib/subscription-dates";
 
-const SORTS = ["next_billing_date", "created_at_desc", "amount_desc", "amount", "name"] as const;
+const SORTS = ["next_renewal_date", "created_at_desc", "amount_desc", "amount", "name"] as const;
 type Sort = (typeof SORTS)[number];
-const DEFAULT_SORT: Sort = "next_billing_date";
-
-function nextRenewalDate(s: Subscription) {
-  return s.paid_through_date ?? s.next_billing_date ?? s.current_period_end;
-}
+const DEFAULT_SORT: Sort = "next_renewal_date";
 
 function hasPrepaidCoverage(s: Subscription) {
   return (
@@ -164,7 +161,6 @@ export function SubscriptionPage() {
         ...rest,
         billing_interval: Number(values.billing_interval),
       };
-      if (!values.next_billing_date) delete body.next_billing_date;
       if (!values.trial_end) delete body.trial_end;
       if (!values.notes) delete body.notes;
       if (!values.website_url) delete body.website_url;
@@ -486,7 +482,7 @@ export function SubscriptionPage() {
       ) : view === "cards" ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {subs.map((s) => {
-            const nextAt = nextRenewalDate(s);
+            const nextAt = getNextRenewalDate(s);
             const prepaid = hasPrepaidCoverage(s);
             return (
               <Card
@@ -527,9 +523,7 @@ export function SubscriptionPage() {
                   </div>
                   <div className="flex flex-col text-right">
                     <span className="text-muted-foreground text-xs">
-                      {s.auto_renew
-                        ? t("subscriptions.columns.nextBilling")
-                        : t("subscriptionDetail.nextRenewal")}
+                      {t("subscriptions.columns.nextRenewal")}
                     </span>
                     {nextAt ? (
                       <span className="text-sm">
@@ -580,7 +574,7 @@ export function SubscriptionPage() {
                 <TableHead>{t("subscriptions.columns.category")}</TableHead>
                 <TableHead>{t("subscriptions.columns.cycle")}</TableHead>
                 <TableHead className="text-right">{t("subscriptions.columns.amount")}</TableHead>
-                <TableHead>{t("subscriptions.columns.nextBilling")}</TableHead>
+                <TableHead>{t("subscriptions.columns.nextRenewal")}</TableHead>
                 <TableHead>{t("subscriptions.columns.status")}</TableHead>
                 <TableActionCell corner="tr">
                   {t("subscriptions.columns.actions")}
@@ -630,10 +624,10 @@ export function SubscriptionPage() {
                     <MoneyDisplay amount={s.amount} currency={s.currency} />
                   </TableCell>
                   <TableCell>
-                    {nextRenewalDate(s) ? (
+                    {getNextRenewalDate(s) ? (
                       <div className="flex flex-col items-start gap-0.5">
                         <span className="flex items-center gap-1.5">
-                          <DateFormat date={nextRenewalDate(s)!} />
+                          <DateFormat date={getNextRenewalDate(s)!} />
                           {s.auto_renew ? <AutoRenewBadge /> : <ManualRenewBadge />}
                         </span>
                         {hasPrepaidCoverage(s) && s.current_period_end ? (

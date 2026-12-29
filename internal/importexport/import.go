@@ -469,7 +469,6 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 			// Period recomputation; permanent subscriptions have none.
 			var periodStart time.Time
 			var periodEnd *time.Time
-			var nextBilling *time.Time
 			if !s.Permanent {
 				periodStart = start
 				end := recurrence.Next(anchor, cycle, periodStart)
@@ -480,10 +479,6 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 					}
 				}
 				periodEnd = &end
-				if autoRenew && !cancelAtPeriod && (s.Status == "active" || s.Status == "trial") {
-					t := end
-					nextBilling = &t
-				}
 			}
 			periodStartValue := periodStart
 			if s.Permanent {
@@ -494,7 +489,6 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 				Updates(map[string]any{
 					"current_period_start": periodStartValue,
 					"current_period_end":   periodEnd,
-					"next_billing_date":    nextBilling,
 					"status":               status,
 					"cancel_at_period_end": cancelAtPeriod,
 					"updated_at":           now,

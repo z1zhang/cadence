@@ -76,8 +76,8 @@ func TestExportImportRoundTrip(t *testing.T) {
 	require.EqualValues(t, 1, counts["charges"])
 	require.EqualValues(t, 1, counts["refunds"])
 
-	// The imported data is live in B: subscription with a future next
-	// billing (periods recomputed from the 2026-06-01 anchor), payments
+	// The imported data is live in B: subscription with a future paid-through
+	// date (periods recomputed from the 2026-06-01 anchor), payments
 	// linked and the refund attached to the remapped charge.
 	status, body = dst.Do("GET", s.URL+"/api/v1/subscriptions", nil, nil)
 	require.Equal(t, 200, status, "body: %v", body)
@@ -85,7 +85,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	require.Len(t, subs, 1)
 	imported := subs[0].(map[string]any)
 	require.Equal(t, "Import Source", imported["name"])
-	require.NotNil(t, imported["next_billing_date"])
+	require.NotNil(t, imported["paid_through_date"])
 
 	status, body = dst.Do("GET", s.URL+"/api/v1/payments", nil, nil)
 	require.Equal(t, 200, status, "body: %v", body)
@@ -139,7 +139,7 @@ func TestImportPermanentAndPeriod(t *testing.T) {
 	importedSub := subs[0].(map[string]any)
 	require.Equal(t, true, importedSub["permanent"])
 	require.Nil(t, importedSub["current_period_end"])
-	require.Nil(t, importedSub["next_billing_date"])
+	require.Nil(t, importedSub["paid_through_date"])
 
 	status, body = dst.Do("GET", s.URL+"/api/v1/payments", nil, nil)
 	require.Equal(t, 200, status, "list payments: %v", body)

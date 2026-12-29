@@ -69,14 +69,14 @@
       "category": "Category",
       "cycle": "Cycle",
       "amount": "Amount",
-      "nextBilling": "Next billing",
+      "nextRenewal": "Next renewal",
       "status": "Status",
       "actions": "Actions"
     },
     "sortLabel": "Sort",
     "sort": {
       "created_at_desc": "Newest added",
-      "next_billing_date": "Next billing",
+      "next_renewal_date": "Next renewal",
       "amount_desc": "Amount, high to low",
       "amount": "Amount, low to high",
       "name": "Name"
@@ -146,8 +146,6 @@
     "hasTrialHint": "Turn on to set when the trial ends",
     "billingCycle": "Billing cycle",
     "every": "every",
-    "nextRenewal": "Renewal date",
-    "nextRenewalTooEarly": "Renewal date must be after the current period start ({{date}})",
     "recordPayment": "Also record a payment",
     "recordPaymentHint": "Book one at the subscription price, dated the start date ({{date}})",
     "createPaymentFailed": "Subscription created, but recording the payment failed: {{message}}"
@@ -276,7 +274,7 @@
     "remove": "Remove tag {{name}}"
   },
   "subscriptionDetail": {
-    "billing": "Info",
+    "billing": "Renewal & cost",
     "overviewTab": "Overview",
     "billsTab": "Bills",
     "amount": "Amount",
@@ -285,7 +283,6 @@
     "uncategorized": "Uncategorized",
     "startDate": "Start date",
     "currentPeriod": "Current period",
-    "nextBilling": "Next billing",
     "trialEnd": "Trial ends",
     "autoRenew": "Auto renew",
     "autoRenewUntilPeriodEnd": "yes, until period end",
@@ -333,6 +330,9 @@
     "shownOf": "{{shown}} of {{total}}",
     "renewBy": "Renew by",
     "nextRenewal": "Next renewal",
+    "serviceThrough": "Service through",
+    "pausedBillingHint": "Paused; renewal resumes when you resume it",
+    "cancelAtEndHint": "Coverage ends and will not renew",
     "currentPeriodEnd": "Current period ends",
     "manualRenew": "(manual renewal)",
     "renewTitle": "Renew",
@@ -345,7 +345,7 @@
     "renewDoneWithPaymentThrough": "Renewed and payment recorded through {{date}}",
     "renewPaidFailed": "The period was renewed, but recording the payment failed: {{message}}",
     "pendingRenewals": "Prepaid renewals",
-    "pendingRenewalsValue": "{{count}} cycle(s) prepaid · covered through {{date}}"
+    "pendingRenewalsValue": "{{count}} cycle(s) prepaid"
   },
   "cycle": {
     "day": "daily",

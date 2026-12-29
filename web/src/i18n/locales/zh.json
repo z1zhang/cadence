@@ -69,14 +69,14 @@
       "category": "分类",
       "cycle": "周期",
       "amount": "金额",
-      "nextBilling": "下次扣费",
+      "nextRenewal": "下次续费",
       "status": "状态",
       "actions": "操作"
     },
     "sortLabel": "排序",
     "sort": {
       "created_at_desc": "最新添加",
-      "next_billing_date": "下次扣费",
+      "next_renewal_date": "下次续费",
       "amount_desc": "金额从高到低",
       "amount": "金额从低到高",
       "name": "名称"
@@ -146,8 +146,6 @@
     "hasTrialHint": "开启后可设置试用结束日期",
     "billingCycle": "计费周期",
     "every": "每",
-    "nextRenewal": "续费日期",
-    "nextRenewalTooEarly": "续费日期必须晚于本期开始日（{{date}}）",
     "recordPayment": "同时记录一笔付款",
     "recordPaymentHint": "按订阅价记一笔，日期为开始日期（{{date}}）",
     "createPaymentFailed": "订阅已创建，但付款记录失败：{{message}}"
@@ -276,7 +274,7 @@
     "remove": "移除标签 {{name}}"
   },
   "subscriptionDetail": {
-    "billing": "信息",
+    "billing": "续费与费用",
     "overviewTab": "概览",
     "billsTab": "账单",
     "amount": "金额",
@@ -285,7 +283,6 @@
     "uncategorized": "未分类",
     "startDate": "开始日期",
     "currentPeriod": "当前周期",
-    "nextBilling": "下次扣费",
     "trialEnd": "试用结束",
     "autoRenew": "自动续费",
     "autoRenewUntilPeriodEnd": "是，本期结束后停止",
@@ -333,6 +330,9 @@
     "shownOf": "显示 {{shown}}/{{total}} 条",
     "renewBy": "到期日",
     "nextRenewal": "下次续费",
+    "serviceThrough": "服务至",
+    "pausedBillingHint": "已暂停，恢复后继续续费",
+    "cancelAtEndHint": "覆盖期结束后不再续费",
     "currentPeriodEnd": "当前周期结束",
     "manualRenew": "（手动续费）",
     "renewTitle": "续费",
@@ -345,7 +345,7 @@
     "renewDoneWithPaymentThrough": "已续费并记录付款，已续至 {{date}}",
     "renewPaidFailed": "周期已续期，但付款记录失败：{{message}}",
     "pendingRenewals": "提前续费",
-    "pendingRenewalsValue": "已提前续费 {{count}} 期 · 已续至 {{date}}"
+    "pendingRenewalsValue": "已提前续费 {{count}} 期"
   },
   "cycle": {
     "day": "每日",

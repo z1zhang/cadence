@@ -1832,6 +1832,7 @@ export interface paths {
                     archived?: boolean;
                     /** @description Include both live and business-archived rows (ignored when archived=true) */
                     include_archived?: boolean;
+                    /** @description Defaults to next_renewal_date. Other values: name, name_desc, amount, amount_desc, created_at, created_at_desc. */
                     sort_by?: string;
                     page?: number;
                     page_size?: number;
@@ -3787,13 +3788,11 @@ export interface components {
             current_period_start: string;
             /** Format: date-time */
             current_period_end?: string | null;
-            /** Format: date-time */
-            next_billing_date?: string | null;
             /** @description Number of future periods already paid ahead; consumed when the current period ends. */
             pending_renewals: number;
             /**
              * Format: date-time
-             * @description End of all coverage including queued prepaid periods. This is the effective next renewal/charge date; current_period_end and progress continue to describe the running period.
+             * @description End of all coverage including queued prepaid periods. It is the coverage end for every non-permanent subscription; clients derive the next renewal date from this value plus status and cancellation state. current_period_end and progress continue to describe the running period.
              */
             readonly paid_through_date?: string | null;
             /**
@@ -3846,8 +3845,6 @@ export interface components {
             notes?: string;
             /** @description Tag names; unknown names create tag dictionary entries */
             tags?: string[];
-            /** @description Manual adjustment — resets the cycle anchor (v1.1). */
-            next_billing_date?: string;
         };
         Payment: {
             /** Format: uuid */

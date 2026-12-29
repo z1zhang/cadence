@@ -17,6 +17,7 @@ import {
 
 import { api } from "@/lib/api-client";
 import { minorUnits } from "@/lib/currency";
+import { getNextRenewalDate } from "@/lib/subscription-dates";
 import { useDictionary } from "@/hooks/use-dictionary";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { MoneyDisplay, DateFormat } from "@/components/data-display/money";
@@ -230,7 +231,7 @@ export function DashboardPage() {
     queryKey: ["subscriptions", "upcoming"],
     queryFn: async () => {
       const { data, error } = await api.GET("/subscriptions", {
-        params: { query: { sort_by: "next_billing_date", page_size: 5 } },
+        params: { query: { sort_by: "next_renewal_date", page_size: 5 } },
       });
       if (error) throw error;
       return data as NonNullable<typeof data>;
@@ -240,7 +241,7 @@ export function DashboardPage() {
   const upcomingItems = (upcoming.data?.subscriptions ?? [])
     .map((subscription) => ({
       sub: subscription,
-      at: subscription.next_billing_date ?? subscription.current_period_end,
+      at: getNextRenewalDate(subscription),
     }))
     .filter((entry): entry is { sub: (typeof entry)["sub"]; at: string } => !!entry.at)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
