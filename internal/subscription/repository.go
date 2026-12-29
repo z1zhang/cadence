@@ -180,7 +180,11 @@ func orderSubscriptions(tx *gorm.DB, sortBy string) *gorm.DB {
 	case "created_at_desc":
 		return tx.Order("created_at DESC")
 	default: // "", "next_billing_date"
-		return tx.Order("next_billing_date ASC NULLS LAST")
+		// Manual renewals have no next_billing_date; their current period
+		// end is the date users see and must sort on. Keep ties stable.
+		return tx.
+			Order("COALESCE(next_billing_date, current_period_end) ASC NULLS LAST").
+			Order("name ASC, id ASC")
 	}
 }
 
