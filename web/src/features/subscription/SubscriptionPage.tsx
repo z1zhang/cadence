@@ -557,8 +557,8 @@ export function SubscriptionPage() {
                   {t("subscriptions.columns.service")}
                 </TableStickyCell>
                 <TableHead>{t("subscriptions.columns.category")}</TableHead>
-                <TableHead>{t("subscriptions.columns.cycle")}</TableHead>
                 <TableHead>{t("subscriptions.columns.status")}</TableHead>
+                <TableHead>{t("subscriptions.columns.cycle")}</TableHead>
                 <TableHead>{t("subscriptions.columns.nextRenewal")}</TableHead>
                 <TableHead className="text-right">{t("subscriptions.columns.amount")}</TableHead>
                 <TableActionCell corner="tr">
@@ -599,14 +599,14 @@ export function SubscriptionPage() {
                     </div>
                   </TableCell>
                   <TableCell>
+                    <SubscriptionStatusBadge status={s.status} />
+                  </TableCell>
+                  <TableCell>
                     <BillingCycleBadge
                       interval={s.billing_interval}
                       unit={s.billing_unit}
                       permanent={s.permanent}
                     />
-                  </TableCell>
-                  <TableCell>
-                    <SubscriptionStatusBadge status={s.status} />
                   </TableCell>
                   <TableCell>
                     {getNextRenewalDate(s) ? (
