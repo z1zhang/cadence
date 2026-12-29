@@ -204,15 +204,11 @@ export function SubscriptionBillsPanel({
                         <Badge variant={refund ? "warning" : "success"}>
                           {t(`payments.${payment.record_type}`)}
                         </Badge>
-                        {payment.billing_kind !== "cycle" ? (
-                          <Badge
-                            variant={
-                              payment.billing_kind === "adjustment" ? "secondary" : "muted"
-                            }
-                          >
-                            {t(`payments.billingKinds.${payment.billing_kind}`)}
-                          </Badge>
-                        ) : null}
+                        <Badge
+                          variant={payment.billing_kind === "adjustment" ? "secondary" : "muted"}
+                        >
+                          {t(`payments.billingKinds.${payment.billing_kind}`)}
+                        </Badge>
                         <DateFormat date={payment.paid_at} />
                         {payment.billing_kind === "adjustment" &&
                         payment.service_period_start &&

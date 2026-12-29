@@ -866,11 +866,9 @@ export function SubscriptionGantt({
                         <span key={payment.id} className="flex flex-col gap-0.5">
                           <span className="flex items-center justify-between gap-3">
                             <span>
-                              {payment.recordType === "refund"
-                                ? t("payments.refund")
-                                : payment.billingKind === "adjustment"
-                                  ? t("payments.billingKinds.adjustment")
-                                  : t("payments.charge")}
+                              {t(`payments.${payment.recordType}`)}
+                              {" · "}
+                              {t(`payments.billingKinds.${payment.billingKind}`)}
                               <span className="text-muted-foreground">
                                 {" · "}
                                 {format(payment.paidAt, "yyyy-MM-dd")}
