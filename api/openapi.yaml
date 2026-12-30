@@ -310,7 +310,6 @@ components:
         - auto_renew
         - cancel_at_period_end
         - start_date
-        - anchor_date
         - current_period_start
         - tags
       properties:
@@ -336,7 +335,6 @@ components:
         billing_unit: { type: string, enum: [day, week, month, year] }
         permanent: { type: boolean, description: "Permanent subscriptions have no billing cycle, current-period end or next renewal." }
         start_date: { type: string, format: date-time }
-        anchor_date: { type: string, format: date-time }
         current_period_start: { type: string, format: date-time }
         current_period_end: { type: [string, "null"], format: date-time }
         paid_through_date:
@@ -1217,6 +1215,21 @@ paths:
       tags: [subscriptions]
       summary: Prepare the next billing cycle for a bill
       description: Returns the next renewal period after all coverage already recorded on cycle bills. Billing coverage changes only when the resulting payment bill with that billing period is recorded; early renewal leaves the current period unchanged.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                next_period_start:
+                  type: string
+                  format: date-time
+                  description: Optional custom start of the next billing period; defaults to the current effective coverage end.
+                next_period_end:
+                  type: string
+                  format: date-time
+                  description: Optional custom end of the next billing period; defaults to one standard cycle after next_period_start.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1510,7 +1523,7 @@ paths:
         Reference data (categories) matches by name, so
         re-imports do not duplicate the seeded defaults. The financial
         core of payments is copied verbatim; subscription periods are
-        recomputed from the anchor via pkg/recurrence.
+        recomputed from the start date via pkg/recurrence.
       parameters:
         - name: preview
           in: query

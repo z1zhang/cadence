@@ -197,10 +197,10 @@ func Occurrences(anchor time.Time, c Cycle, from, until time.Time) []time.Time {
 	return result
 }
 
-// PeriodEnd returns the end of the billing period that starts at start.
-// Callers must pass an anchor consistent with the domain rules: the
-// subscription anchor, unless start came from a manual date reset (in
-// which case the domain resets the anchor too — see plan §4.3 v1.1).
+// PeriodEnd returns the next occurrence after start under the given anchor
+// semantics. Subscription periods no longer store an anchor: they chain one
+// cycle at a time with Nth(start, cycle, 1) so each new period starts from
+// the previous actual end date.
 func PeriodEnd(anchor time.Time, c Cycle, start time.Time) time.Time {
 	return Next(anchor, c, start)
 }

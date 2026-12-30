@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import { api, errorText } from "@/lib/api-client";
 import { fetchAllPayments } from "@/lib/payments";
-import { getNextRenewalDate, getPaidThroughDate } from "@/lib/subscription-dates";
+import {
+  getDefaultRenewalPeriod,
+  getNextRenewalDate,
+  getPaidThroughDate,
+} from "@/lib/subscription-dates";
 import { dictionaryLabel as categoryLabel, useDictionary } from "@/hooks/use-dictionary";
 import { EntityIcon } from "@/components/data-display/EntityIcon";
 import { TagBadges } from "@/components/data-display/TagBadges";
@@ -39,6 +43,12 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DateRangePicker,
+  type DateRangeValue,
+} from "@/components/ui/date-range-picker";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -47,6 +57,8 @@ import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionFor
 import { SubscriptionBillsPanel } from "./SubscriptionBillsPanel";
 import { SubscriptionGantt } from "./SubscriptionGantt";
 import { ChargeDialog } from "./PaymentDialogs";
+
+type RenewalDraft = { amount: string; period: DateRangeValue };
 
 /** Exact decimal string → integer scaled by 1e6 (display sums only). */
 const SCALE = 1_000_000n;
@@ -115,6 +127,10 @@ function SubscriptionDetailBody({
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmRenew, setConfirmRenew] = useState(false);
+  const [renewDraft, setRenewDraft] = useState<RenewalDraft>({
+    amount: "",
+    period: {},
+  });
   const [quickPaymentOpen, setQuickPaymentOpen] = useState(false);
   const [tab, setTab] = useState<"overview" | "bills">("overview");
   // The payment list starts collapsed: the summary row is enough until the
@@ -167,9 +183,18 @@ function SubscriptionDetailBody({
   // what moves the bill-driven next renewal date, while the running period
   // and its progress stay untouched.
   const renew = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (values: RenewalDraft) => {
+      const periodStart = values.period.start;
+      const periodEnd = values.period.end;
+      if (!periodStart || !periodEnd) {
+        throw new Error(t("errors.billingPeriodRequired"));
+      }
       const { data, error } = await api.POST("/subscriptions/{id}/renew", {
         params: { path: { id } },
+        body: {
+          next_period_start: periodStart,
+          next_period_end: periodEnd,
+        },
       });
       if (error) throw error;
 
@@ -179,21 +204,17 @@ function SubscriptionDetailBody({
           message: t("common.error"),
         }));
       }
-      const paidPeriodStart = renewed.renewal_period_start ?? renewed.current_period_start;
-      const paidPeriodEnd = renewed.renewal_period_end;
-      if (!paidPeriodEnd) {
-        throw new Error(t("subscriptionDetail.renewPaidFailed", {
-          message: t("common.error"),
-        }));
-      }
+      const paidPeriodStart = (renewed.renewal_period_start ?? periodStart).slice(0, 10);
+      const paidPeriodEnd = (renewed.renewal_period_end ?? periodEnd).slice(0, 10);
       const { error: payError } = await api.POST("/payments", {
         body: {
           subscription_id: id,
-          amount: renewed.amount,
+          amount: values.amount.trim(),
           currency: renewed.currency,
           paid_at: format(new Date(), "yyyy-MM-dd"),
-          billing_period_start: paidPeriodStart.slice(0, 10),
-          billing_period_end: paidPeriodEnd.slice(0, 10),
+          billing_kind: "cycle",
+          billing_period_start: paidPeriodStart,
+          billing_period_end: paidPeriodEnd,
         },
       });
       if (payError) {
@@ -355,6 +376,28 @@ function SubscriptionDetailBody({
   // and progress stay in their own block above.
   const renewDate = getPaidThroughDate(s);
   const nextRenewal = getNextRenewalDate(s);
+  const coverageEnd = renewDate?.slice(0, 10);
+  const openRenewDialog = () => {
+    setRenewDraft({
+      amount: s.amount,
+      period: getDefaultRenewalPeriod(s) ?? {},
+    });
+    setConfirmRenew(true);
+  };
+  const renewAmount = renewDraft.amount.trim();
+  const renewAmountError = !/^\d+(\.\d+)?$/.test(renewAmount)
+    ? t("errors.amountFormat")
+    : Number(renewAmount) <= 0
+      ? t("errors.amountPositive")
+      : null;
+  const renewPeriodError =
+    !renewDraft.period.start || !renewDraft.period.end
+      ? t("errors.billingPeriodRequired")
+      : renewDraft.period.start >= renewDraft.period.end
+        ? t("errors.billingPeriodOrder")
+        : coverageEnd && renewDraft.period.start < coverageEnd
+          ? t("subscriptionDetail.renewStartTooEarly", { date: coverageEnd })
+          : null;
   const nextDays = renewDate
     ? differenceInCalendarDays(parseISO(renewDate), new Date())
     : null;
@@ -472,9 +515,7 @@ function SubscriptionDetailBody({
                   variant="outline"
                   size="sm"
                   disabled={transition.isPending}
-                  onClick={() => {
-                    setConfirmRenew(true);
-                  }}
+                  onClick={openRenewDialog}
                 >
                   {t("subscriptionDetail.actions.renew")}
                 </Button>
@@ -742,7 +783,7 @@ function SubscriptionDetailBody({
         onConfirm={() => archive.mutate()}
       />
 
-      {/* Renewal: queue the next period and, by default, book the payment. */}
+      {/* Renewal: choose the next period and amount, then book its bill. */}
       <Dialog open={confirmRenew} onOpenChange={setConfirmRenew}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -750,16 +791,58 @@ function SubscriptionDetailBody({
             <DialogDescription>{t("subscriptionDetail.renewDesc")}</DialogDescription>
           </DialogHeader>
 
-          <div className="flex items-center justify-between gap-3 rounded-md border p-3">
-            <span className="text-sm font-medium">{t("subscriptionDetail.renewAmount")}</span>
-            <MoneyDisplay amount={s.amount} currency={s.currency} />
+          <div className="grid gap-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor="renew-amount">{t("subscriptionDetail.renewAmount")}</Label>
+              <div className="relative">
+                <Input
+                  id="renew-amount"
+                  inputMode="decimal"
+                  className="pr-14"
+                  value={renewDraft.amount}
+                  aria-invalid={!!renewAmountError}
+                  onChange={(event) =>
+                    setRenewDraft((draft) => ({
+                      ...draft,
+                      amount: event.target.value,
+                    }))
+                  }
+                />
+                <span className="text-muted-foreground pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs">
+                  {s.currency}
+                </span>
+              </div>
+              {renewAmountError ? (
+                <p className="text-destructive text-xs">{renewAmountError}</p>
+              ) : null}
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="renew-period">{t("subscriptionDetail.renewPeriod")}</Label>
+              <DateRangePicker
+                id="renew-period"
+                value={renewDraft.period}
+                placeholder={t("payments.selectBillingPeriod")}
+                aria-invalid={!!renewPeriodError}
+                className="sm:w-full"
+                onChange={(period) =>
+                  setRenewDraft((draft) => ({ ...draft, period }))
+                }
+              />
+              {renewPeriodError ? (
+                <p className="text-destructive text-xs">{renewPeriodError}</p>
+              ) : null}
+            </div>
           </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmRenew(false)}>
               {t("common.cancel")}
             </Button>
-            <Button disabled={renew.isPending} onClick={() => renew.mutate()}>
+            <Button
+              disabled={renew.isPending || !!renewAmountError || !!renewPeriodError}
+              onClick={() => renew.mutate(renewDraft)}
+            >
               {renew.isPending ? t("common.saving") : t("subscriptionDetail.actions.renew")}
             </Button>
           </DialogFooter>

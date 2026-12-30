@@ -25,6 +25,7 @@
   "errors": {
     "required": "此项为必填项",
     "amountFormat": "请输入有效的金额（数字）",
+    "amountPositive": "金额必须大于 0",
     "currencyInvalid": "请选择币种",
     "rateFormat": "请输入大于 0 的有效汇率",
     "intervalInvalid": "请输入大于 0 的整数",
@@ -337,8 +338,10 @@
     "currentPeriodEnd": "当前周期结束",
     "manualRenew": "（手动续费）",
     "renewTitle": "续费",
-    "renewDesc": "续费一期并记录一笔账单；新账单的周期结束日会成为下次续费日期，当前周期进度保持不变",
+    "renewDesc": "默认从当前续费日向后推一个计费周期，也可以修改下一周期和金额；记录账单后，新账单的周期结束日会成为下次续费日期，当前周期进度保持不变",
     "renewAmount": "续费金额",
+    "renewPeriod": "下一个周期",
+    "renewStartTooEarly": "下一周期开始日期不能早于当前覆盖结束日（{{date}}）",
     "renewDoneWithPayment": "已续费并记录付款",
     "renewDoneWithPaymentThrough": "已续费并记录付款，已续至 {{date}}",
     "renewPaidFailed": "账单记录失败，续费覆盖未保存：{{message}}"

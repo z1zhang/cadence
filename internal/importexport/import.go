@@ -69,7 +69,6 @@ type importSub struct {
 	BillingInterval int      `json:"billing_interval"`
 	BillingUnit     string   `json:"billing_unit"`
 	StartDate       string   `json:"start_date"`
-	AnchorDate      string   `json:"anchor_date"`
 	TrialEnd        *string  `json:"trial_end"`
 	AutoRenew       bool     `json:"auto_renew"`
 	CancelAtPeriod  bool     `json:"cancel_at_period_end"`
@@ -161,13 +160,6 @@ func parseImport(raw []byte) (importPayload, error) {
 		if _, err := parseExportDate(s.StartDate); err != nil {
 			return importPayload{}, webutil.Field("subscriptions",
 				fmt.Sprintf("subscriptions[%d].start_date must be an ISO 8601 date", i))
-		}
-		if s.AnchorDate == "" {
-			s.AnchorDate = s.StartDate
-		}
-		if _, err := parseExportDate(s.AnchorDate); err != nil {
-			return importPayload{}, webutil.Field("subscriptions",
-				fmt.Sprintf("subscriptions[%d].anchor_date must be an ISO 8601 date", i))
 		}
 		if s.Status == "" {
 			s.Status = "active"
@@ -397,8 +389,8 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 			return id, ok
 		}
 
-		// Subscriptions: faithful restore of anchors and flags, periods
-		// recomputed from the anchor via pkg/recurrence (with catch-up for
+		// Subscriptions: faithful restore of flags; periods are recomputed
+		// from the start date via pkg/recurrence (with catch-up for
 		// overdue auto-renew rows — the same math the worker uses).
 		subMap := map[string]string{} // export id -> new id
 		for i := range p.Subscriptions {
@@ -408,7 +400,6 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 				return fmt.Errorf("subscription %q: %w", s.Name, err)
 			}
 			start, _ := parseExportDate(s.StartDate)
-			anchor, _ := parseExportDate(s.AnchorDate)
 			cycle := recurrence.Cycle{Interval: s.BillingInterval, Unit: recurrence.Unit(s.BillingUnit)}
 			autoRenew := s.AutoRenew
 			cancelAtPeriod := s.CancelAtPeriod
@@ -429,11 +420,11 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 			periodStartValue := start
 			var periodEnd *time.Time
 			if !s.Permanent {
-				end := recurrence.Next(anchor, cycle, start)
+				end := recurrence.Nth(start, cycle, 1)
 				if autoRenew && !cancelAtPeriod && (s.Status == "active" || s.Status == "trial") {
 					for !end.After(now) {
 						periodStartValue = end
-						end = recurrence.Next(anchor, cycle, periodStartValue)
+						end = recurrence.Nth(periodStartValue, cycle, 1)
 					}
 				}
 				periodEnd = &end
@@ -464,7 +455,6 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 				BillingInterval:    s.BillingInterval,
 				BillingUnit:        s.BillingUnit,
 				StartDate:          start,
-				AnchorDate:         anchor,
 				CurrentPeriodStart: periodStartValue,
 				CurrentPeriodEnd:   periodEnd,
 				TrialEnd:           trialEnd,

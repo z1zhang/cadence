@@ -12,7 +12,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   addDays,
   addMonths,
-  differenceInCalendarDays,
   differenceInCalendarMonths,
   format,
   isValid,
@@ -121,43 +120,21 @@ function localDate(value?: string | null): Date | null {
   return isValid(date) ? date : null;
 }
 
-function occurrence(
-  anchor: Date,
+function nextPeriodEnd(
+  start: Date,
   unit: Subscription["billing_unit"],
   interval: number,
-  k: number,
 ): Date {
   switch (unit) {
     case "day":
-      return addDays(anchor, k * interval);
+      return addDays(start, interval);
     case "week":
-      return addDays(anchor, 7 * k * interval);
+      return addDays(start, 7 * interval);
     case "month":
-      return addMonths(anchor, k * interval);
+      return addMonths(start, interval);
     case "year":
-      return addMonths(anchor, 12 * k * interval);
+      return addMonths(start, 12 * interval);
   }
-}
-
-function occurrenceIndex(
-  anchor: Date,
-  unit: Subscription["billing_unit"],
-  interval: number,
-  date: Date,
-): number {
-  const monthUnit = unit === "month" || unit === "year";
-  const diff = monthUnit
-    ? differenceInCalendarMonths(date, anchor)
-    : differenceInCalendarDays(date, anchor);
-  const step =
-    unit === "day"
-      ? interval
-      : unit === "week"
-        ? 7 * interval
-        : unit === "month"
-          ? interval
-          : 12 * interval;
-  return Math.round(diff / step);
 }
 
 function barsForSubscription(
@@ -215,8 +192,7 @@ function barsForSubscription(
     !subscription.cancel_at_period_end &&
     (subscription.status === "active" || subscription.status === "trial") &&
     subscription.billing_interval > 0;
-  const anchor = localDate(subscription.anchor_date) ?? localDate(subscription.start_date);
-  if (!canProject || !anchor || !currentEnd) return sortedBars(bars);
+  if (!canProject || !currentEnd) return sortedBars(bars);
 
   let periodStart = currentEnd;
   // Actual billed coverage always wins over projection. Start forecasting
@@ -225,18 +201,11 @@ function barsForSubscription(
   for (const bar of bars.values()) {
     if (bar.billed && bar.end > periodStart) periodStart = bar.end;
   }
-  const index = occurrenceIndex(
-    anchor,
-    subscription.billing_unit,
-    subscription.billing_interval,
-    periodStart,
-  );
   for (let i = 0; i < MAX_FUTURE_PERIODS && periodStart < chartEnd; i++) {
-    const periodEnd = occurrence(
-      anchor,
+    const periodEnd = nextPeriodEnd(
+      periodStart,
       subscription.billing_unit,
       subscription.billing_interval,
-      index + i + 1,
     );
     if (periodEnd <= periodStart) break;
     const key = periodKey(periodStart, periodEnd);

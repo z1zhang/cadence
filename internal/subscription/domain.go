@@ -56,7 +56,6 @@ type Subscription struct {
 	BillingInterval    int             `gorm:"column:billing_interval"`
 	BillingUnit        string          `gorm:"column:billing_unit"`
 	StartDate          time.Time       `gorm:"column:start_date;type:timestamptz"`
-	AnchorDate         time.Time       `gorm:"column:anchor_date;type:timestamptz"`
 	CurrentPeriodStart time.Time       `gorm:"column:current_period_start;type:timestamptz"`
 	CurrentPeriodEnd   *time.Time      `gorm:"column:current_period_end;type:timestamptz"`
 	TrialEnd           *time.Time      `gorm:"column:trial_end;type:timestamptz"`
@@ -110,6 +109,14 @@ type Input struct {
 	Permanent *bool `json:"permanent"`
 	// Tags are tag names; unknown names create tag dictionary entries.
 	Tags *[]string `json:"tags"`
+}
+
+// RenewInput carries an optional custom period for the next renewal. When
+// omitted, the period starts at the current effective coverage end and lasts
+// one standard billing cycle.
+type RenewInput struct {
+	NextPeriodStart *string `json:"next_period_start"`
+	NextPeriodEnd   *string `json:"next_period_end"`
 }
 
 // ListQuery filters and orders the list endpoint.

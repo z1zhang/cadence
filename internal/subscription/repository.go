@@ -362,7 +362,6 @@ func (r *GORMRepository) setPeriod(ctx context.Context, tx *gorm.DB, s Subscript
 
 func subscriptionPeriodFields(s Subscription) map[string]any {
 	return map[string]any{
-		"anchor_date":          s.AnchorDate,
 		"current_period_start": s.CurrentPeriodStart,
 		"current_period_end":   s.CurrentPeriodEnd,
 		"status":               s.Status,

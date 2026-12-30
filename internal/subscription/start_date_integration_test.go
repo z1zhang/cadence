@@ -11,8 +11,8 @@ import (
 	"cadence/internal/testsupport"
 )
 
-// Editing the recorded start date must not move the running cycle, its anchor
-// or the computed next renewal date. The edit form submits several fields at
+// Editing the recorded start date must not move the running cycle or the
+// computed next renewal date. The edit form submits several fields at
 // once, so this also covers the full-form path that triggers recomputation.
 func TestEditingStartDateDoesNotShiftCurrentCycle(t *testing.T) {
 	s := testsupport.NewServer(t)
@@ -29,7 +29,6 @@ func TestEditingStartDateDoesNotShiftCurrentCycle(t *testing.T) {
 	sub := body["subscription"].(map[string]any)
 	id := sub["id"].(string)
 
-	beforeAnchor := sub["anchor_date"]
 	beforeStart := sub["current_period_start"]
 	beforeEnd := sub["current_period_end"]
 	beforePaidThrough := sub["paid_through_date"]
@@ -42,7 +41,7 @@ func TestEditingStartDateDoesNotShiftCurrentCycle(t *testing.T) {
 	require.Equal(t, 200, status, "patch start date: %v", body)
 	updated := body["subscription"].(map[string]any)
 	require.Contains(t, updated["start_date"], earlier)
-	require.Equal(t, beforeAnchor, updated["anchor_date"])
+	require.NotContains(t, updated, "anchor_date")
 	require.Equal(t, beforeStart, updated["current_period_start"])
 	require.Equal(t, beforeEnd, updated["current_period_end"])
 	require.Equal(t, beforePaidThrough, updated["paid_through_date"])

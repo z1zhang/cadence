@@ -77,7 +77,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	require.EqualValues(t, 1, counts["refunds"])
 
 	// The imported data is live in B: subscription with a future paid-through
-	// date (periods recomputed from the 2026-06-01 anchor), payments
+	// date (periods recomputed from the 2026-06-01 start date), payments
 	// linked and the refund attached to the remapped charge.
 	status, body = dst.Do("GET", s.URL+"/api/v1/subscriptions", nil, nil)
 	require.Equal(t, 200, status, "body: %v", body)

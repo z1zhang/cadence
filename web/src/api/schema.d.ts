@@ -2336,7 +2336,22 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description Optional custom start of the next billing period; defaults to the current effective coverage end.
+                         */
+                        next_period_start?: string;
+                        /**
+                         * Format: date-time
+                         * @description Optional custom end of the next billing period; defaults to one standard cycle after next_period_start.
+                         */
+                        next_period_end?: string;
+                    };
+                };
+            };
             responses: {
                 /** @description Renewed */
                 200: {
@@ -3068,7 +3083,7 @@ export interface paths {
          *     Reference data (categories) matches by name, so
          *     re-imports do not duplicate the seeded defaults. The financial
          *     core of payments is copied verbatim; subscription periods are
-         *     recomputed from the anchor via pkg/recurrence.
+         *     recomputed from the start date via pkg/recurrence.
          */
         post: {
             parameters: {
@@ -3785,8 +3800,6 @@ export interface components {
             permanent: boolean;
             /** Format: date-time */
             start_date: string;
-            /** Format: date-time */
-            anchor_date: string;
             /** Format: date-time */
             current_period_start: string;
             /** Format: date-time */

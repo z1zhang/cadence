@@ -53,7 +53,7 @@ var (
 	subID = uuid.New()
 )
 
-// base is a live monthly subscription: started and anchored 2025-01-31,
+// base is a live monthly subscription: started 2025-01-31,
 // current period 2025-01-31 -> 2025-02-28 (month-end clamp).
 func base() subscription.Subscription {
 	periodStart := time.Date(2025, 1, 31, 0, 0, 0, 0, time.UTC)
@@ -67,7 +67,6 @@ func base() subscription.Subscription {
 		BillingInterval:    1,
 		BillingUnit:        "month",
 		StartDate:          periodStart,
-		AnchorDate:         periodStart,
 		CurrentPeriodStart: periodStart,
 		CurrentPeriodEnd:   &periodEnd,
 		AutoRenew:          true,
@@ -112,9 +111,9 @@ func firstField(e *pkgerrors.Error) string {
 	return ""
 }
 
-// TestUpdateCycleChangeRecomputesPeriods: patching the cycle goes
-// through the ATOMIC UpdateWithPeriod path and recomputes boundaries
-// from the anchor.
+// TestUpdateCycleChangeRecomputesPeriods: patching the cycle goes through
+// the ATOMIC UpdateWithPeriod path and recomputes the boundary from the
+// current period start.
 func TestUpdateCycleChangeRecomputesPeriods(t *testing.T) {
 	repo := &stubRepo{stored: base()}
 	svc := subscription.NewService(repo)
@@ -129,7 +128,7 @@ func TestUpdateCycleChangeRecomputesPeriods(t *testing.T) {
 	merged := repo.updatesWithPrio[0]
 	require.Equal(t, 2, merged.BillingInterval)
 
-	// Anchor 2025-01-31, 2-month cycle, period start 2025-01-31:
+	// Current period started 2025-01-31, 2-month cycle:
 	// end = 2025-03-31 (no clamping needed).
 	require.Equal(t, "2025-03-31 00:00:00 +0000 UTC", merged.CurrentPeriodEnd.String())
 	require.NotNil(t, out.CurrentPeriodEnd)
@@ -335,23 +334,21 @@ func TestResumePromotesExpiredTrialToActive(t *testing.T) {
 	require.Equal(t, string(subscription.StatusActive), repo.setPeriods[0].Status)
 }
 
-// TestRenewAdvancesOneCycle: renew moves the period to
-// [current period end, next occurrence from the anchor) and clears
-// cancel_at_period_end.
+// TestRenewAdvancesOneCycle: renew moves the period one month forward from
+// the current end and clears cancel_at_period_end.
 func TestRenewAdvancesOneCycle(t *testing.T) {
 	existing := base()
 	existing.CancelAtPeriodEnd = true
 	repo := &stubRepo{stored: existing}
 	svc := subscription.NewService(repo)
 
-	_, err := svc.Renew(context.Background(), wsID, subID)
+	_, err := svc.Renew(context.Background(), wsID, subID, subscription.RenewInput{})
 	require.NoError(t, err)
 	renewed := repo.setPeriods[0]
 
-	// Period start = old end (2025-02-28); end = next occurrence from
-	// the 2025-01-31 anchor = 2025-03-31.
+	// Period start = old end (2025-02-28); end = one month later.
 	require.Equal(t, "2025-02-28 00:00:00 +0000 UTC", renewed.CurrentPeriodStart.String())
-	require.Equal(t, "2025-03-31 00:00:00 +0000 UTC", renewed.CurrentPeriodEnd.String())
+	require.Equal(t, "2025-03-28 00:00:00 +0000 UTC", renewed.CurrentPeriodEnd.String())
 	require.False(t, renewed.CancelAtPeriodEnd)
 	require.Equal(t, string(subscription.StatusActive), renewed.Status)
 }

@@ -107,7 +107,6 @@ type dueSubscription struct {
 	WorkspaceID        uuid.UUID  `gorm:"column:workspace_id"`
 	CurrentPeriodStart time.Time  `gorm:"column:current_period_start"`
 	CurrentPeriodEnd   *time.Time `gorm:"column:current_period_end"`
-	AnchorDate         time.Time  `gorm:"column:anchor_date"`
 	BillingInterval    int        `gorm:"column:billing_interval"`
 	BillingUnit        string     `gorm:"column:billing_unit"`
 	Status             string     `gorm:"column:status"`
@@ -131,7 +130,7 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 	err := db.WithContext(ctx).
 		Table("cadence_subscription").
 		Select(`id, workspace_id, current_period_start,
-		        current_period_end, anchor_date, billing_interval, billing_unit,
+		        current_period_end, billing_interval, billing_unit,
 		        status, auto_renew, cancel_at_period_end`).
 		Where(`status IN ('trial', 'active')
 			AND current_period_end IS NOT NULL
@@ -175,7 +174,6 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 		}
 		autoActive := row.AutoRenew && !row.CancelAtPeriodEnd
 
-		anchor := row.AnchorDate
 		currentStart := row.CurrentPeriodStart
 		currentEnd := *row.CurrentPeriodEnd
 		advancedCycles := 0
@@ -196,7 +194,7 @@ func advanceDue(ctx context.Context, db *gorm.DB) (int, error) {
 			// billing lands in the future.
 			for {
 				nextStart := currentEnd
-				nextEnd := recurrence.Next(anchor, cycle, nextStart)
+				nextEnd := recurrence.Nth(nextStart, cycle, 1)
 				currentStart = nextStart
 				currentEnd = nextEnd
 				advancedCycles++

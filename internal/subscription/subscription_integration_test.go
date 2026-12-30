@@ -35,8 +35,8 @@ func TestSubscriptionCreatePeriods(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
-	// Monthly from Jan 31: period end clamps to Feb 28 (2025, non-leap)
-	// and the NEXT renew lands on Mar 31 — anchor never drifts.
+	// Monthly from Jan 31: the first period end clamps to Feb 28 (2025,
+	// non-leap) and the next renewal continues from that end date.
 	sub := mustCreate(t, c, s, validCreate("JetBrains", "2025-01-31", 1, "month", "289.00", "USD"))
 	require.Equal(t, "active", sub["status"])
 	require.Equal(t, "289", sub["amount"])
@@ -44,13 +44,13 @@ func TestSubscriptionCreatePeriods(t *testing.T) {
 	require.Contains(t, sub["current_period_end"], "2025-02-28")
 	require.Equal(t, sub["current_period_end"], sub["paid_through_date"])
 
-	// Renew: next period Feb 28 -> Mar 31 (anchor restored, not Mar 28).
+	// Renew: the next period starts at Feb 28 and lasts one cycle.
 	id := sub["id"].(string)
 	status, resp := c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/renew", nil, nil)
 	require.Equal(t, 200, status, "renew: %v", resp)
 	sub = resp["subscription"].(map[string]any)
 	require.Contains(t, sub["current_period_start"], "2025-02-28")
-	require.Contains(t, sub["current_period_end"], "2025-03-31")
+	require.Contains(t, sub["current_period_end"], "2025-03-28")
 	require.Equal(t, sub["current_period_end"], sub["paid_through_date"])
 
 	// Yearly from Feb 29 (leap): next Feb 28.
@@ -130,7 +130,7 @@ func TestSubscriptionStatusTransitions(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
-	// Anchor to today: the reminder worker's global tick (another
+	// Start today: the reminder worker's global tick (another
 	// integration package) expires any live subscription whose period
 	// ended, so a 2025-dated fixture would be expired mid-test.
 	start := time.Now().UTC().Format(time.DateOnly)

@@ -63,6 +63,57 @@ func TestRenewEarlyExtendsCoverageThroughBill(t *testing.T) {
 	require.NotEqual(t, firstEnd, second["renewal_period_end"])
 }
 
+// The renewal caller may choose a different next-period range (for example
+// when one payment covers more than one standard cycle).
+func TestRenewAcceptsCustomNextPeriod(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	today := time.Now().UTC().Format(time.DateOnly)
+
+	status, body := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
+		"name": "Custom Renewal", "amount": "12.00", "currency": "USD",
+		"billing_interval": 1, "billing_unit": "month", "start_date": today,
+		"auto_renew": false,
+	}, nil)
+	require.Equal(t, 201, status, "create: %v", body)
+	sub := body["subscription"].(map[string]any)
+	id := sub["id"].(string)
+	originalStart := sub["current_period_start"]
+	originalEnd := sub["current_period_end"].(string)[:10]
+	endDate, err := time.Parse(time.DateOnly, originalEnd)
+	require.NoError(t, err)
+	customEnd := endDate.AddDate(0, 3, 0).Format(time.DateOnly)
+
+	status, body = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/renew", map[string]any{
+		"next_period_start": originalEnd,
+		"next_period_end":   customEnd,
+	}, nil)
+	require.Equal(t, 200, status, "custom renew: %v", body)
+	renewed := body["subscription"].(map[string]any)
+	require.Contains(t, renewed["renewal_period_start"], originalEnd)
+	require.Contains(t, renewed["renewal_period_end"], customEnd)
+	require.Equal(t, originalStart, renewed["current_period_start"])
+	require.Equal(t, sub["current_period_end"], renewed["current_period_end"])
+
+	status, body = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": id, "amount": "40.00", "currency": "USD",
+		"paid_at": today, "billing_kind": "cycle",
+		"billing_period_start": originalEnd, "billing_period_end": customEnd,
+	}, nil)
+	require.Equal(t, 201, status, "custom renewal bill: %v", body)
+
+	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions/"+id, nil, nil)
+	require.Equal(t, 200, status, "get: %v", body)
+	require.Contains(t, body["subscription"].(map[string]any)["paid_through_date"], customEnd)
+
+	// A custom next period cannot start before coverage already paid up to.
+	status, body = c.Do("POST", s.URL+"/api/v1/subscriptions/"+id+"/renew", map[string]any{
+		"next_period_start": originalEnd,
+		"next_period_end":   originalEnd,
+	}, nil)
+	require.Equal(t, 400, status, "invalid custom period: %v", body)
+}
+
 // A custom multi-cycle bill is authoritative coverage: the next renewal and
 // paid-through date move to its end even though it is longer than one
 // standard billing cycle.

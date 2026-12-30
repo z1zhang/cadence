@@ -25,6 +25,7 @@
   "errors": {
     "required": "This field is required",
     "amountFormat": "Enter a valid amount (a number)",
+    "amountPositive": "Amount must be greater than 0",
     "currencyInvalid": "Select a currency",
     "rateFormat": "Enter a valid exchange rate greater than 0",
     "intervalInvalid": "Enter a whole number greater than 0",
@@ -337,8 +338,10 @@
     "currentPeriodEnd": "Current period ends",
     "manualRenew": "(manual renewal)",
     "renewTitle": "Renew",
-    "renewDesc": "Buy one cycle and record a bill; the new bill's period end becomes the next renewal date while current-period progress stays unchanged",
+    "renewDesc": "By default the next cycle starts at the current renewal date. You can edit the next period and amount; once recorded, the bill's period end becomes the next renewal date while current-period progress stays unchanged",
     "renewAmount": "Renewal amount",
+    "renewPeriod": "Next billing period",
+    "renewStartTooEarly": "The next period cannot start before the current covered-through date ({{date}})",
     "renewDoneWithPayment": "Renewed and payment recorded",
     "renewDoneWithPaymentThrough": "Renewed and payment recorded through {{date}}",
     "renewPaidFailed": "Recording the renewal bill failed, so coverage was not saved: {{message}}"

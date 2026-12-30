@@ -237,12 +237,12 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		Currency          string          `gorm:"column:currency"`
 		BillingInterval   int             `gorm:"column:billing_interval"`
 		BillingUnit       string          `gorm:"column:billing_unit"`
-		AnchorDate        time.Time       `gorm:"column:anchor_date"`
+		CurrentPeriodEnd  *time.Time      `gorm:"column:current_period_end"`
 		CancelAtPeriodEnd bool            `gorm:"column:cancel_at_period_end"`
 	}
 	if err := s.db.WithContext(ctx).Raw(`
 		SELECT amount, currency, billing_interval, billing_unit,
-		       anchor_date, cancel_at_period_end
+		       current_period_end, cancel_at_period_end
 		FROM cadence_subscription
 		WHERE workspace_id = ? AND status IN ('trial', 'active')
 		  AND NOT permanent`,
@@ -267,12 +267,19 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		if row.CancelAtPeriodEnd {
 			continue
 		}
-		anchor := row.AnchorDate
+		if row.CurrentPeriodEnd == nil {
+			continue
+		}
+		next := row.CurrentPeriodEnd.UTC()
+		for next.Before(now) {
+			next = recurrence.Nth(next, cycle, 1)
+		}
 		// Count at most one occurrence per month bucket.
 		seen := map[time.Time]bool{}
-		for _, occ := range recurrence.Occurrences(anchor, cycle, now, until) {
-			bucket := time.Date(occ.Year(), occ.Month(), 1, 0, 0, 0, 0, time.UTC)
+		for next.Before(until) {
+			bucket := time.Date(next.Year(), next.Month(), 1, 0, 0, 0, 0, time.UTC)
 			if seen[bucket] {
+				next = recurrence.Nth(next, cycle, 1)
 				continue
 			}
 			seen[bucket] = true
@@ -280,6 +287,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 				forecast[bucket] = MoneyByCurrency{}
 			}
 			forecast[bucket].add(row.Currency, row.Amount)
+			next = recurrence.Nth(next, cycle, 1)
 		}
 	}
 

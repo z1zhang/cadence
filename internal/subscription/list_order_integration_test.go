@@ -96,9 +96,9 @@ func TestNextRenewalSortUsesBilledCoverage(t *testing.T) {
 	require.Contains(t, rows[2].(map[string]any)["paid_through_date"], "2099-06-01")
 }
 
-// Renewal booking keeps anchor-based recurrence: a Jan 31 monthly anchor
-// clamped to Feb 28 still lands on Mar 31, and that bill moves paid-through.
-func TestRenewalPeriodKeepsMonthEndAnchor(t *testing.T) {
+// Renewal booking starts from the current period end: Feb 28 plus one month
+// lands on Mar 28, and that bill moves paid-through.
+func TestRenewalPeriodStartsAtCurrentPeriodEnd(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
@@ -118,18 +118,18 @@ func TestRenewalPeriodKeepsMonthEndAnchor(t *testing.T) {
 	require.Equal(t, sub["current_period_end"], renewed["paid_through_date"],
 		"booking alone leaves coverage unchanged until its bill exists")
 	require.Contains(t, renewed["renewal_period_start"], "2099-02-28")
-	require.Contains(t, renewed["renewal_period_end"], "2099-03-31")
+	require.Contains(t, renewed["renewal_period_end"], "2099-03-28")
 
 	status, body = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
 		"subscription_id": sub["id"], "amount": "10.00", "currency": "USD",
 		"paid_at": "2099-02-28", "billing_kind": "cycle",
-		"billing_period_start": "2099-02-28", "billing_period_end": "2099-03-31",
+		"billing_period_start": "2099-02-28", "billing_period_end": "2099-03-28",
 	}, nil)
 	require.Equal(t, 201, status, "renewal bill: %v", body)
 	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions/"+sub["id"].(string), nil, nil)
 	require.Equal(t, 200, status, "get after bill: %v", body)
 	afterBill := body["subscription"].(map[string]any)
-	require.Contains(t, afterBill["paid_through_date"], "2099-03-31")
+	require.Contains(t, afterBill["paid_through_date"], "2099-03-28")
 }
 
 // Subscriptions that will not renew next sort last, even though they still

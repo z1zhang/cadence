@@ -84,7 +84,6 @@ type SubscriptionDTO struct {
 	MonthlyAmount      string   `json:"monthly_amount"`
 	YearlyAmount       string   `json:"yearly_amount"`
 	StartDate          string   `json:"start_date"`
-	AnchorDate         string   `json:"anchor_date"`
 	CurrentPeriodStart string   `json:"current_period_start"`
 	CurrentPeriodEnd   *string  `json:"current_period_end"`
 	PaidThroughDate    *string  `json:"paid_through_date"`
@@ -126,7 +125,6 @@ func toDTO(s Subscription, tags []string) SubscriptionDTO {
 		MonthlyAmount:      displayRound(recurrence.NormalizeMonthly(s.Amount, s.Cycle()), s.Currency),
 		YearlyAmount:       displayRound(recurrence.NormalizeYearly(s.Amount, s.Cycle()), s.Currency),
 		StartDate:          utc(s.StartDate),
-		AnchorDate:         utc(s.AnchorDate),
 		CurrentPeriodStart: utc(s.CurrentPeriodStart),
 		CurrentPeriodEnd:   utcPtr(s.CurrentPeriodEnd),
 		PaidThroughDate:    utcPtr(paidThrough),
@@ -405,7 +403,34 @@ func (h *Handler) uncancel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) renew(w http.ResponseWriter, r *http.Request) {
-	h.transition(h.svc.Renew)(w, r)
+	wsID, err := h.scope(r)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	id, err := webutil.UUIDParam(r, "id")
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	var in RenewInput
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := httpserver.DecodeJSON(w, r, &in); err != nil {
+			httpserver.RespondError(w, r, h.log, err)
+			return
+		}
+	}
+	sub, err := h.svc.Renew(r.Context(), wsID, id, in)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	tags, err := h.loadTags(r.Context(), wsID, sub.ID)
+	if err != nil {
+		httpserver.RespondError(w, r, h.log, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Subscription: toDTO(sub, tags)})
 }
 
 type statusResponse struct {

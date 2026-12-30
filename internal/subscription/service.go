@@ -2,6 +2,7 @@ package subscription
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -41,9 +42,9 @@ func parseOptionalUUID(raw string) (*uuid.UUID, error) {
 	return &id, nil
 }
 
-// computePeriods derives the current period end from the anchor and cycle.
-func computePeriods(anchor time.Time, cycle recurrence.Cycle, periodStart time.Time) *time.Time {
-	end := recurrence.PeriodEnd(anchor, cycle, periodStart)
+// computePeriods derives one cycle from the period start date.
+func computePeriods(cycle recurrence.Cycle, periodStart time.Time) *time.Time {
+	end := recurrence.Nth(periodStart, cycle, 1)
 	return new(end)
 }
 
@@ -160,11 +161,11 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 		status = string(StatusTrial)
 	}
 
-	// First period: anchored at the start date. Permanent subscriptions do
-	// not have one.
+	// First period: one cycle from the start date. Permanent subscriptions
+	// do not have one.
 	var periodEnd *time.Time
 	if !permanent {
-		periodEnd = computePeriods(start, cycle, start)
+		periodEnd = computePeriods(cycle, start)
 	}
 
 	return s.repo.Create(ctx, Subscription{
@@ -182,7 +183,6 @@ func (s *Service) Create(ctx context.Context, workspaceID uuid.UUID, in Input) (
 		BillingInterval:    cycle.Interval,
 		BillingUnit:        string(cycle.Unit),
 		StartDate:          start,
-		AnchorDate:         start,
 		CurrentPeriodStart: start,
 		CurrentPeriodEnd:   periodEnd,
 		TrialEnd:           trialEnd,
@@ -223,8 +223,8 @@ func (s *Service) List(ctx context.Context, workspaceID uuid.UUID, q ListQuery) 
 	return subs, total, nil
 }
 
-// Update applies a partial patch. Cycle or start-date changes recompute
-// period boundaries from the anchor.
+// Update applies a partial patch. Cycle or start-date changes recompute the
+// current period boundary from the running period's start date.
 func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Input) (Subscription, error) {
 	existing, err := s.repo.Get(ctx, workspaceID, id)
 	if err != nil {
@@ -333,7 +333,6 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		}
 		merged.StartDate = t
 		if merged.Permanent {
-			merged.AnchorDate = t
 			merged.CurrentPeriodStart = t
 		}
 	}
@@ -373,7 +372,7 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 		recomputePeriods = true
 	}
 	if recomputePeriods {
-		merged.CurrentPeriodEnd = computePeriods(merged.AnchorDate, cycle, merged.CurrentPeriodStart)
+		merged.CurrentPeriodEnd = computePeriods(cycle, merged.CurrentPeriodStart)
 	}
 
 	// Status follows the trial flag: a trial without an end date is not
@@ -492,13 +491,14 @@ func (s *Service) UndoCancel(ctx context.Context, workspaceID, id uuid.UUID) (Su
 	return s.repo.Get(ctx, workspaceID, id)
 }
 
-// Renew prepares one more billing cycle after all coverage already recorded
-// on retained cycle bills. The UI books that period as a bill, which is the
-// source of truth for the next renewal date. When coverage has already ended,
-// the running period is advanced immediately; an early renewal leaves the
-// current period and its progress untouched. Clears cancel_at_period_end
-// because the user explicitly resubscribed.
-func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
+// Renew prepares the next billing period after all coverage already recorded
+// on retained cycle bills. The caller may supply a custom period; otherwise
+// the period starts at the current coverage end and lasts one standard cycle.
+// The UI books that period as a bill, which is the source of truth for the
+// next renewal date. When coverage has already ended, the running period is
+// advanced immediately; an early renewal leaves the current period untouched.
+// Clears cancel_at_period_end because the user explicitly resubscribed.
+func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID, in RenewInput) (Subscription, error) {
 	existing, err := s.repo.Get(ctx, workspaceID, id)
 	if err != nil {
 		return Subscription{}, err
@@ -520,7 +520,38 @@ func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscri
 	} else {
 		renewalStart = existing.CurrentPeriodStart
 	}
-	renewalEnd = recurrence.PeriodEnd(existing.AnchorDate, cycle, renewalStart)
+	renewalEnd = *computePeriods(cycle, renewalStart)
+
+	startRaw, endRaw := "", ""
+	if in.NextPeriodStart != nil {
+		startRaw = strings.TrimSpace(*in.NextPeriodStart)
+	}
+	if in.NextPeriodEnd != nil {
+		endRaw = strings.TrimSpace(*in.NextPeriodEnd)
+	}
+	if startRaw != "" || endRaw != "" {
+		if startRaw == "" || endRaw == "" {
+			return Subscription{}, webutil.Field(
+				"next_period_start", "next_period_start and next_period_end must be provided together")
+		}
+		start, err := parseDate(startRaw)
+		if err != nil {
+			return Subscription{}, webutil.Field("next_period_start", "must be an ISO 8601 date")
+		}
+		end, err := parseDate(endRaw)
+		if err != nil {
+			return Subscription{}, webutil.Field("next_period_end", "must be an ISO 8601 date")
+		}
+		if coverageEnd != nil && start.Before(*coverageEnd) {
+			return Subscription{}, webutil.Field("next_period_start", fmt.Sprintf(
+				"must not be before the current coverage end (%s)",
+				coverageEnd.Format(time.DateOnly)))
+		}
+		if !end.After(start) {
+			return Subscription{}, webutil.Field("next_period_end", "must be after next_period_start")
+		}
+		renewalStart, renewalEnd = start, end
+	}
 
 	if coverageEnd == nil || !coverageEnd.After(now) {
 		existing.CurrentPeriodStart = renewalStart
