@@ -71,7 +71,7 @@ func TestAnalyticsOverviewSeparation(t *testing.T) {
 	// ACTUAL: 289 + 100 - 100 = 289 exactly (refund deducted).
 	require.Equal(t, "289.00", actual["total_spent"])
 
-	// The voided/modified subscription PRICE (10, 120) must NOT leak
+	// The previous subscription PRICE (10, 120) must NOT leak
 	// into actual, and payments must NOT leak into forecast.
 	byMonth := actual["by_month"].([]any)
 	require.NotEmpty(t, byMonth)

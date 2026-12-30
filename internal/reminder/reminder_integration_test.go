@@ -84,10 +84,10 @@ func TestReminderTickExpiresCancelled(t *testing.T) {
 	require.Equal(t, "expired", body["subscription"].(map[string]any)["status"])
 }
 
-// TestReminderConsumesPendingRenewal: a manual subscription with a
-// paid-ahead period advances automatically at the current period end,
+// TestReminderConsumesBilledCoverage: a manual subscription with a future
+// cycle bill advances to that billed period at the current period end,
 // while remaining a manual subscription.
-func TestReminderConsumesPendingRenewal(t *testing.T) {
+func TestReminderConsumesBilledCoverage(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 	ctx := t.Context()
@@ -98,11 +98,19 @@ func TestReminderConsumesPendingRenewal(t *testing.T) {
 		"start_date": monthDate(1, 0), "auto_renew": false,
 	}, nil)
 	require.Equal(t, 201, status, "create: %v", body)
-	subID := body["subscription"].(map[string]any)["id"].(string)
+	sub := body["subscription"].(map[string]any)
+	subID := sub["id"].(string)
+	currentEnd := sub["current_period_end"].(string)[:10]
+	endDate, err := time.Parse(time.DateOnly, currentEnd)
+	require.NoError(t, err)
+	billedEnd := endDate.AddDate(0, 1, 0).Format(time.DateOnly)
 
-	require.NoError(t, s.DB.Exec(
-		"UPDATE cadence_subscription SET pending_renewals = 1 WHERE id = ?", subID,
-	).Error)
+	status, body = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": subID, "amount": "9.99", "currency": "USD",
+		"paid_at": date(0), "billing_kind": "cycle",
+		"billing_period_start": currentEnd, "billing_period_end": billedEnd,
+	}, nil)
+	require.Equal(t, 201, status, "future bill: %v", body)
 
 	advanced, _, _, err := reminder.Tick(ctx, s.DB)
 	require.NoError(t, err)
@@ -111,12 +119,10 @@ func TestReminderConsumesPendingRenewal(t *testing.T) {
 	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions/"+subID, nil, nil)
 	require.Equal(t, 200, status, "get: %v", body)
 	after := body["subscription"].(map[string]any)
-	require.Equal(t, "0", fmt.Sprint(after["pending_renewals"]))
 	require.Equal(t, "active", after["status"])
-	require.Equal(t, after["current_period_end"], after["paid_through_date"])
-	end, err := time.Parse(time.RFC3339, after["current_period_end"].(string))
-	require.NoError(t, err)
-	require.True(t, end.After(time.Now().UTC().Add(-24*time.Hour)))
+	require.Contains(t, after["current_period_start"], currentEnd)
+	require.Contains(t, after["current_period_end"], billedEnd)
+	require.Contains(t, after["paid_through_date"], billedEnd)
 }
 
 // TestReminderNotificationsAndReadFlow covers the full notification

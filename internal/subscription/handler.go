@@ -87,7 +87,6 @@ type SubscriptionDTO struct {
 	AnchorDate         string   `json:"anchor_date"`
 	CurrentPeriodStart string   `json:"current_period_start"`
 	CurrentPeriodEnd   *string  `json:"current_period_end"`
-	PendingRenewals    int      `json:"pending_renewals"`
 	PaidThroughDate    *string  `json:"paid_through_date"`
 	RenewalPeriodStart *string  `json:"renewal_period_start,omitempty"`
 	RenewalPeriodEnd   *string  `json:"renewal_period_end,omitempty"`
@@ -104,6 +103,10 @@ type SubscriptionDTO struct {
 func toDTO(s Subscription, tags []string) SubscriptionDTO {
 	if tags == nil {
 		tags = []string{}
+	}
+	paidThrough := s.PaidThroughDate
+	if paidThrough == nil {
+		paidThrough = s.CurrentPeriodEnd
 	}
 	dto := SubscriptionDTO{
 		ID:                 s.ID.String(),
@@ -126,8 +129,7 @@ func toDTO(s Subscription, tags []string) SubscriptionDTO {
 		AnchorDate:         utc(s.AnchorDate),
 		CurrentPeriodStart: utc(s.CurrentPeriodStart),
 		CurrentPeriodEnd:   utcPtr(s.CurrentPeriodEnd),
-		PendingRenewals:    s.PendingRenewals,
-		PaidThroughDate:    utcPtr(s.PaidThroughDate()),
+		PaidThroughDate:    utcPtr(paidThrough),
 		TrialEnd:           utcPtr(s.TrialEnd),
 		AutoRenew:          s.AutoRenew,
 		CancelAtPeriodEnd:  s.CancelAtPeriodEnd,

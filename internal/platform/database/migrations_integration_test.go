@@ -95,7 +95,6 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	// not just in our SQL text.
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_billing_unit_check")
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_status_check")
-	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_pending_renewals_check")
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_permanent_check")
 	assertConstraintExists(t, conn, "cadence_subscription", "subscriptions_period_check")
 	assertConstraintExists(t, conn, "cadence_subscription_bill", "payment_records_billing_kind_check")
@@ -104,7 +103,14 @@ func TestMigrationsUpAndDown(t *testing.T) {
 	assertIndexExists(t, conn, "users_user_name_unique")
 	assertIndexExists(t, conn, "dictionary_workspace_kind_name_unique")
 	assertColumnMissing(t, conn, "cadence_subscription", "next_billing_date")
+	assertColumnMissing(t, conn, "cadence_subscription", "pending_renewals")
 	assertColumnNotNull(t, conn, "cadence_subscription", "current_period_start")
+	assertColumnMissing(t, conn, "cadence_subscription_bill", "status")
+	assertColumnMissing(t, conn, "cadence_subscription_bill", "voided_at")
+	assertIndexExists(t, conn, "payments_parent_idx")
+	assertIndexExists(t, conn, "payments_workspace_paid_at_idx")
+	assertIndexExists(t, conn, "payments_workspace_subscription_idx")
+	assertIndexExists(t, conn, "payments_cycle_coverage_idx")
 
 	// 6. Roll back all migrations, then re-apply (tests down.sql too).
 	require.NoError(t, m.Down())
@@ -168,7 +174,7 @@ func TestBootstrapSQLCanBeImportedThenMigrated(t *testing.T) {
 
 	version, dirty, err := m.Version()
 	require.NoError(t, err)
-	require.Equal(t, uint(6), version)
+	require.Equal(t, uint(8), version)
 	require.False(t, dirty)
 	assertTablesExist(t, conn, []string{
 		"cadence_dictionary_item", "cadence_equipment", "cadence_subscription_bill",

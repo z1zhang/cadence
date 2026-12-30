@@ -2323,7 +2323,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Buy one billing cycle (queued when the current period is still running) */
+        /**
+         * Prepare the next billing cycle for a bill
+         * @description Returns the next renewal period after all coverage already recorded on cycle bills. Billing coverage changes only when the resulting payment bill with that billing period is recorded; early renewal leaves the current period unchanged.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2491,7 +2494,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Record a refund against a confirmed charge
+         * Record a refund against an existing charge
          * @description The refund inherits the charge's currency, exchange snapshot, billing kind and service period; total refunds cannot exceed the charge.
          */
         post: {
@@ -2586,8 +2589,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Void a payment (soft delete; excluded from statistics)
-         * @description A charge with confirmed refunds must have those voided first.
+         * Delete a payment permanently
+         * @description A charge with refunds must have those refunds deleted first.
          */
         delete: {
             parameters: {
@@ -2600,7 +2603,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Voided */
+                /** @description Deleted */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2616,7 +2619,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Confirmed refunds exist */
+                /** @description Refunds exist */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2642,7 +2645,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description New positive amount; changing it with confirmed refunds is rejected. */
+                        /** @description New positive amount; changing it while refunds exist is rejected. */
                         amount?: string;
                         notes?: string;
                         transaction_id?: string | null;
@@ -3131,7 +3134,7 @@ export interface paths {
         };
         /**
          * Dashboard overview (strict Actual/Forecast separation)
-         * @description Actual figures come only from confirmed payments (frozen exchange snapshots, base currency). Forecast figures come only from live subscriptions via cycle rules.
+         * @description Actual figures come only from recorded payments (frozen exchange snapshots, base currency). Forecast figures come only from live subscriptions via cycle rules.
          */
         get: {
             parameters: {
@@ -3788,11 +3791,9 @@ export interface components {
             current_period_start: string;
             /** Format: date-time */
             current_period_end?: string | null;
-            /** @description Number of future periods already paid ahead; consumed when the current period ends. */
-            pending_renewals: number;
             /**
              * Format: date-time
-             * @description End of all coverage including queued prepaid periods. It is the coverage end for every non-permanent subscription; clients derive the next renewal date from this value plus status and cancellation state. current_period_end and progress continue to describe the running period.
+             * @description Effective coverage end, computed as the later of current_period_end and the newest retained cycle bill's billing_period_end. Clients derive the next renewal date from this value plus status and cancellation state. current_period_end and progress continue to describe the running period.
              */
             readonly paid_through_date?: string | null;
             /**
@@ -3872,14 +3873,10 @@ export interface components {
             service_period_start?: string | null;
             /** Format: date-time */
             service_period_end?: string | null;
-            /** @enum {string} */
-            status: "confirmed" | "voided";
             notes?: string;
             base_amount?: string | null;
             base_currency?: string | null;
             exchange_rate?: string | null;
-            /** Format: date-time */
-            voided_at?: string | null;
             /** Format: date-time */
             created_at?: string;
             /** Format: date-time */

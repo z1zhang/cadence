@@ -32,7 +32,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Post("/payments/refunds", h.createRefund)
 	r.Get("/payments/{id}", h.get)
 	r.Patch("/payments/{id}", h.update)
-	r.Delete("/payments/{id}", h.void)
+	r.Delete("/payments/{id}", h.remove)
 }
 
 func (h *Handler) scope(r *http.Request) (uuid.UUID, error) {
@@ -59,8 +59,6 @@ type PaymentDTO struct {
 	Amount             string  `json:"amount"`
 	Currency           string  `json:"currency"`
 	PaidAt             string  `json:"paid_at"`
-	Status             string  `json:"status"`
-	VoidedAt           *string `json:"voided_at,omitempty"`
 	TransactionID      *string `json:"transaction_id"`
 	BillingKind        string  `json:"billing_kind"`
 	BillingPeriodStart *string `json:"billing_period_start"`
@@ -85,7 +83,6 @@ func toDTO(p Payment) PaymentDTO {
 		PaidAt:        p.PaidAt.UTC().Format(time.RFC3339),
 		TransactionID: p.TransactionID,
 		BillingKind:   p.BillingKind,
-		Status:        p.Status,
 		Notes:         p.Notes,
 		CreatedAt:     p.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:     p.UpdatedAt.UTC().Format(time.RFC3339),
@@ -116,9 +113,6 @@ func toDTO(p Payment) PaymentDTO {
 	}
 	if p.ExchangeRate != nil {
 		dto.ExchangeRate = new(p.ExchangeRate.String())
-	}
-	if p.VoidedAt != nil {
-		dto.VoidedAt = new(p.VoidedAt.UTC().Format(time.RFC3339))
 	}
 	return dto
 }
@@ -250,7 +244,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, http.StatusOK, oneResponse{Payment: toDTO(p)})
 }
 
-func (h *Handler) void(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 	wsID, err := h.scope(r)
 	if err != nil {
 		httpserver.RespondError(w, r, h.log, err)
@@ -261,9 +255,9 @@ func (h *Handler) void(w http.ResponseWriter, r *http.Request) {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	if err := h.svc.Void(r.Context(), wsID, id); err != nil {
+	if err := h.svc.Delete(r.Context(), wsID, id); err != nil {
 		httpserver.RespondError(w, r, h.log, err)
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "voided"})
+	httpserver.WriteJSON(w, http.StatusOK, statusResponse{Status: "deleted"})
 }

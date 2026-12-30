@@ -135,11 +135,10 @@ func TestUpdateCycleChangeRecomputesPeriods(t *testing.T) {
 	require.NotNil(t, out.CurrentPeriodEnd)
 }
 
-// TestUpdateToPermanentClearsPendingRenewals: a lifetime subscription cannot
-// carry a queue of future paid periods, so switching to permanent clears it.
-func TestUpdateToPermanentClearsPendingRenewals(t *testing.T) {
+// TestUpdateToPermanentClearsPeriod: a lifetime subscription has no running
+// period or automatic renewal flag.
+func TestUpdateToPermanentClearsPeriod(t *testing.T) {
 	repo := &stubRepo{stored: base()}
-	repo.stored.PendingRenewals = 2
 	svc := subscription.NewService(repo)
 
 	_, err := svc.Update(context.Background(), wsID, subID, subscription.Input{
@@ -149,7 +148,6 @@ func TestUpdateToPermanentClearsPendingRenewals(t *testing.T) {
 
 	merged := repo.updatesWithPrio[0]
 	require.True(t, merged.Permanent)
-	require.Zero(t, merged.PendingRenewals)
 	require.False(t, merged.AutoRenew)
 	require.Nil(t, merged.CurrentPeriodEnd)
 }

@@ -42,7 +42,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SubscriptionForm, type SubscriptionFormValues } from "./SubscriptionForm";
 import { SubscriptionBillsPanel } from "./SubscriptionBillsPanel";
@@ -115,9 +114,7 @@ function SubscriptionDetailBody({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  // Renewal asks whether the payment should be booked alongside.
   const [confirmRenew, setConfirmRenew] = useState(false);
-  const [recordPayment, setRecordPayment] = useState(true);
   const [quickPaymentOpen, setQuickPaymentOpen] = useState(false);
   const [tab, setTab] = useState<"overview" | "bills">("overview");
   // The payment list starts collapsed: the summary row is enough until the
@@ -166,16 +163,15 @@ function SubscriptionDetailBody({
     onError: (err) => toast.error(errorText(err)),
   });
 
-  // Renewing queues the next period while the current period is still
-  // running, and optionally books a payment dated today against that
-  // renewal period.
+  // Renewal books the next period as a bill. The bill's billing period is
+  // what moves the bill-driven next renewal date, while the running period
+  // and its progress stay untouched.
   const renew = useMutation({
-    mutationFn: async (withPayment: boolean) => {
+    mutationFn: async () => {
       const { data, error } = await api.POST("/subscriptions/{id}/renew", {
         params: { path: { id } },
       });
       if (error) throw error;
-      if (!withPayment) return data;
 
       const renewed = data?.subscription;
       if (!renewed) {
@@ -185,6 +181,11 @@ function SubscriptionDetailBody({
       }
       const paidPeriodStart = renewed.renewal_period_start ?? renewed.current_period_start;
       const paidPeriodEnd = renewed.renewal_period_end;
+      if (!paidPeriodEnd) {
+        throw new Error(t("subscriptionDetail.renewPaidFailed", {
+          message: t("common.error"),
+        }));
+      }
       const { error: payError } = await api.POST("/payments", {
         body: {
           subscription_id: id,
@@ -192,7 +193,7 @@ function SubscriptionDetailBody({
           currency: renewed.currency,
           paid_at: format(new Date(), "yyyy-MM-dd"),
           billing_period_start: paidPeriodStart.slice(0, 10),
-          ...(paidPeriodEnd ? { billing_period_end: paidPeriodEnd.slice(0, 10) } : {}),
+          billing_period_end: paidPeriodEnd.slice(0, 10),
         },
       });
       if (payError) {
@@ -202,23 +203,16 @@ function SubscriptionDetailBody({
       }
       return data;
     },
-    onSuccess: (renewed, withPayment) => {
+    onSuccess: (renewed) => {
       invalidate();
-      if (withPayment) {
-        void queryClient.invalidateQueries({ queryKey: ["payments"] });
-        void queryClient.invalidateQueries({ queryKey: ["analytics"] });
-      }
-      const until =
-        renewed?.subscription?.paid_through_date ?? renewed?.subscription?.current_period_end;
+      void queryClient.invalidateQueries({ queryKey: ["payments"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      const until = renewed?.subscription?.renewal_period_end;
       const throughDate = until ? format(parseISO(until), "yyyy-MM-dd") : null;
       toast.success(
         throughDate
-          ? withPayment
-            ? t("subscriptionDetail.renewDoneWithPaymentThrough", { date: throughDate })
-            : t("subscriptionDetail.renewDoneThrough", { date: throughDate })
-          : withPayment
-            ? t("subscriptionDetail.renewDoneWithPayment")
-            : t("subscriptionDetail.renewDone"),
+          ? t("subscriptionDetail.renewDoneWithPaymentThrough", { date: throughDate })
+          : t("subscriptionDetail.renewDoneWithPayment"),
       );
       setConfirmRenew(false);
     },
@@ -383,7 +377,7 @@ function SubscriptionDetailBody({
   const paymentsCount = payments?.total ?? 0;
   const { netPaid, lastPaidAt } = (() => {
     const rows = (payments?.payments ?? []).filter(
-      (p) => p.currency === s.currency && p.status === "confirmed",
+      (p) => p.currency === s.currency,
     );
     let net = 0n;
     let last: string | null = null;
@@ -479,7 +473,6 @@ function SubscriptionDetailBody({
                   size="sm"
                   disabled={transition.isPending}
                   onClick={() => {
-                    setRecordPayment(true);
                     setConfirmRenew(true);
                   }}
                 >
@@ -598,13 +591,6 @@ function SubscriptionDetailBody({
                       ) : (
                         <ManualRenewBadge />
                       )
-                    ) : null}
-                    {s.pending_renewals > 0 ? (
-                      <Badge variant="secondary">
-                        {t("subscriptionDetail.pendingRenewalsValue", {
-                          count: s.pending_renewals,
-                        })}
-                      </Badge>
                     ) : null}
                   </span>
                   <span className={`text-xs tabular-nums ${countdownClass(nextDays)}`}>
@@ -761,39 +747,19 @@ function SubscriptionDetailBody({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t("subscriptionDetail.renewTitle")}</DialogTitle>
-            <DialogDescription>
-              {t("subscriptionDetail.renewDesc", {
-                date: s.current_period_end
-                  ? format(parseISO(s.current_period_end), "yyyy-MM-dd")
-                  : "—",
-              })}
-            </DialogDescription>
+            <DialogDescription>{t("subscriptionDetail.renewDesc")}</DialogDescription>
           </DialogHeader>
 
-          <div className="flex items-start justify-between gap-3 rounded-md border p-3">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium">
-                {t("subscriptionDetail.renewRecordPayment")}
-              </span>
-              <span className="text-muted-foreground text-xs">
-                {t("subscriptionDetail.renewRecordPaymentHint")}
-              </span>
-              <span className="text-sm tabular-nums">
-                <MoneyDisplay amount={s.amount} currency={s.currency} />
-              </span>
-            </div>
-            <Switch
-              aria-label={t("subscriptionDetail.renewRecordPayment")}
-              checked={recordPayment}
-              onCheckedChange={setRecordPayment}
-            />
+          <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+            <span className="text-sm font-medium">{t("subscriptionDetail.renewAmount")}</span>
+            <MoneyDisplay amount={s.amount} currency={s.currency} />
           </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmRenew(false)}>
               {t("common.cancel")}
             </Button>
-            <Button disabled={renew.isPending} onClick={() => renew.mutate(recordPayment)}>
+            <Button disabled={renew.isPending} onClick={() => renew.mutate()}>
               {renew.isPending ? t("common.saving") : t("subscriptionDetail.actions.renew")}
             </Button>
           </DialogFooter>

@@ -62,6 +62,7 @@ func (r *GORMRepository) Create(ctx context.Context, s Subscription) (Subscripti
 	if err := r.db.WithContext(ctx).Create(&s).Error; err != nil {
 		return Subscription{}, webutil.MapDBError(err)
 	}
+	s.PaidThroughDate = s.CurrentPeriodEnd
 	return s, nil
 }
 
@@ -74,7 +75,11 @@ func (r *GORMRepository) Get(ctx context.Context, workspaceID, id uuid.UUID) (Su
 	if err != nil {
 		return Subscription{}, webutil.MapDBError(err)
 	}
-	return s, nil
+	subs := []Subscription{s}
+	if err := r.attachPaidThrough(ctx, workspaceID, subs); err != nil {
+		return Subscription{}, err
+	}
+	return subs[0], nil
 }
 
 // GetArchived fetches one business-archived subscription within the
@@ -87,7 +92,11 @@ func (r *GORMRepository) GetArchived(ctx context.Context, workspaceID, id uuid.U
 	if err != nil {
 		return Subscription{}, webutil.MapDBError(err)
 	}
-	return s, nil
+	subs := []Subscription{s}
+	if err := r.attachPaidThrough(ctx, workspaceID, subs); err != nil {
+		return Subscription{}, err
+	}
+	return subs[0], nil
 }
 
 // List returns one page of subscriptions (live by default, archived
@@ -159,7 +168,59 @@ func (r *GORMRepository) List(ctx context.Context, workspaceID uuid.UUID, q List
 		Find(&out).Error; err != nil {
 		return nil, webutil.MapDBError(err)
 	}
+	if err := r.attachPaidThrough(ctx, workspaceID, out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// attachPaidThrough loads the newest retained cycle-bill end for the page in
+// one grouped query, then combines it with each subscription's running period
+// end. This avoids one aggregate query per subscription when bills are many.
+func (r *GORMRepository) attachPaidThrough(ctx context.Context, workspaceID uuid.UUID, subs []Subscription) error {
+	if len(subs) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(subs))
+	for i := range subs {
+		ids = append(ids, subs[i].ID)
+	}
+	var rows []struct {
+		SubscriptionID uuid.UUID  `gorm:"column:subscription_id"`
+		MaxEnd         *time.Time `gorm:"column:max_end"`
+	}
+	if err := r.db.WithContext(ctx).
+		Table("cadence_subscription_bill").
+		Select("subscription_id, MAX(billing_period_end) AS max_end").
+		Where("workspace_id = ? AND subscription_id IN ?", workspaceID, ids).
+		Where("record_type = 'charge' AND billing_kind = 'cycle' AND billing_period_end IS NOT NULL").
+		Group("subscription_id").
+		Scan(&rows).Error; err != nil {
+		return webutil.MapDBError(err)
+	}
+	maxBySub := make(map[uuid.UUID]time.Time, len(rows))
+	for i := range rows {
+		if rows[i].MaxEnd != nil {
+			maxBySub[rows[i].SubscriptionID] = *rows[i].MaxEnd
+		}
+	}
+	for i := range subs {
+		if subs[i].Permanent {
+			subs[i].PaidThroughDate = nil
+			continue
+		}
+		var end *time.Time
+		if subs[i].CurrentPeriodEnd != nil {
+			copyEnd := *subs[i].CurrentPeriodEnd
+			end = &copyEnd
+		}
+		if billedEnd, ok := maxBySub[subs[i].ID]; ok && (end == nil || billedEnd.After(*end)) {
+			copyEnd := billedEnd
+			end = &copyEnd
+		}
+		subs[i].PaidThroughDate = end
+	}
+	return nil
 }
 
 // orderSubscriptions applies a whitelisted ORDER BY. The sort key is
@@ -180,44 +241,34 @@ func orderSubscriptions(tx *gorm.DB, sortBy string) *gorm.DB {
 	case "created_at_desc":
 		return tx.Order("created_at DESC")
 	default: // "", "next_renewal_date"
-		// Sort by the effective next renewal date: prepaid cycles extend it,
-		// while paused/ended subscriptions and ones already scheduled to stop
-		// have no next renewal and sort last. Period math matches
-		// recurrence.PeriodEnd, including anchor-based month-end clamping.
+		// Sort by the effective coverage end: the later of the running period
+		// and the newest cycle bill. Paused/ended subscriptions and ones
+		// already scheduled to stop have no next renewal and sort last.
 		return tx.
 			Order(nextRenewalOrderSQL + " ASC NULLS LAST").
 			Order("name ASC, id ASC")
 	}
 }
 
-// nextRenewalOrderSQL computes the next renewal date from the running period,
-// renewal mode/state and queued prepaid cycles. Only live subscriptions that
-// are not scheduled to stop have a next renewal. With queued cycles it advances
-// from the anchor by the current period's occurrence count plus the queued
-// cycles, so adding months never compounds month-end clamping drift.
+// nextRenewalOrderSQL computes the next renewal date from the running period
+// end and the newest retained cycle bill. Only live subscriptions that are
+// not scheduled to stop have a next renewal. The coverage index keeps both
+// the correlated sort key and the batched page hydration fast with many bills.
 const nextRenewalOrderSQL = `CASE
 	WHEN permanent OR current_period_end IS NULL THEN NULL
 	WHEN status NOT IN ('active', 'trial') OR cancel_at_period_end THEN NULL
-	WHEN pending_renewals <= 0 THEN current_period_end
-	WHEN billing_unit IN ('month', 'year') THEN (
-		((anchor_date AT TIME ZONE 'UTC') + make_interval(months => (
-			(EXTRACT(YEAR FROM current_period_end AT TIME ZONE 'UTC')::int
-				- EXTRACT(YEAR FROM anchor_date AT TIME ZONE 'UTC')::int) * 12
-			+ (EXTRACT(MONTH FROM current_period_end AT TIME ZONE 'UTC')::int
-				- EXTRACT(MONTH FROM anchor_date AT TIME ZONE 'UTC')::int)
-			+ pending_renewals * billing_interval
-				* CASE WHEN billing_unit = 'year' THEN 12 ELSE 1 END
-		))) AT TIME ZONE 'UTC'
+	ELSE GREATEST(
+		current_period_end,
+		COALESCE((
+			SELECT MAX(b.billing_period_end)
+			FROM cadence_subscription_bill b
+			WHERE b.workspace_id = cadence_subscription.workspace_id
+			  AND b.subscription_id = cadence_subscription.id
+			  AND b.record_type = 'charge'
+			  AND b.billing_kind = 'cycle'
+			  AND b.billing_period_end IS NOT NULL
+		), current_period_end)
 	)
-	WHEN billing_unit = 'week' THEN (
-		((current_period_end AT TIME ZONE 'UTC')
-			+ make_interval(days => pending_renewals * billing_interval * 7)) AT TIME ZONE 'UTC'
-	)
-	WHEN billing_unit = 'day' THEN (
-		((current_period_end AT TIME ZONE 'UTC')
-			+ make_interval(days => pending_renewals * billing_interval)) AT TIME ZONE 'UTC'
-	)
-	ELSE current_period_end
 END`
 
 // Count returns the total matching rows, using the same filters as List.
@@ -314,7 +365,6 @@ func subscriptionPeriodFields(s Subscription) map[string]any {
 		"anchor_date":          s.AnchorDate,
 		"current_period_start": s.CurrentPeriodStart,
 		"current_period_end":   s.CurrentPeriodEnd,
-		"pending_renewals":     s.PendingRenewals,
 		"status":               s.Status,
 		"cancel_at_period_end": s.CancelAtPeriodEnd,
 		"updated_at":           time.Now().UTC(),

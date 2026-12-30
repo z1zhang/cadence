@@ -218,13 +218,19 @@ function barsForSubscription(
   const anchor = localDate(subscription.anchor_date) ?? localDate(subscription.start_date);
   if (!canProject || !anchor || !currentEnd) return sortedBars(bars);
 
+  let periodStart = currentEnd;
+  // Actual billed coverage always wins over projection. Start forecasting
+  // after the newest billed period so a custom or multi-cycle bill cannot
+  // produce an overlapping second lane.
+  for (const bar of bars.values()) {
+    if (bar.billed && bar.end > periodStart) periodStart = bar.end;
+  }
   const index = occurrenceIndex(
     anchor,
     subscription.billing_unit,
     subscription.billing_interval,
-    currentEnd,
+    periodStart,
   );
-  let periodStart = currentEnd;
   for (let i = 0; i < MAX_FUTURE_PERIODS && periodStart < chartEnd; i++) {
     const periodEnd = occurrence(
       anchor,

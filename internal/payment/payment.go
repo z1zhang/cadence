@@ -65,8 +65,6 @@ type Payment struct {
 	Amount             decimal.Decimal  `gorm:"column:amount;type:numeric(20,6)"`
 	Currency           string           `gorm:"column:currency"`
 	PaidAt             time.Time        `gorm:"column:paid_at;type:timestamptz"`
-	Status             string           `gorm:"column:status"`
-	VoidedAt           *time.Time       `gorm:"column:voided_at;type:timestamptz"`
 	TransactionID      *string          `gorm:"column:transaction_id"`
 	BillingKind        string           `gorm:"column:billing_kind"`
 	BillingPeriodStart *time.Time       `gorm:"column:billing_period_start;type:timestamptz"`
@@ -104,7 +102,7 @@ type ChargeInput struct {
 	ExchangeRate *string `json:"exchange_rate"`
 }
 
-// RefundInput creates a refund against a confirmed charge.
+// RefundInput creates a refund against an existing charge.
 type RefundInput struct {
 	ParentPaymentID string  `json:"parent_payment_id"`
 	Amount          string  `json:"amount"`
@@ -293,7 +291,7 @@ func validateChargeCycleRules(
 		}
 		query := tx.Table("cadence_subscription_bill").
 			Where(`workspace_id = ? AND subscription_id = ? AND record_type = 'charge'
-				AND status = 'confirmed' AND billing_kind = 'cycle'`,
+				AND billing_kind = 'cycle'`,
 				wsID, *subscriptionID).
 			Where("billing_period_start < ? AND billing_period_end > ?", *periodEnd, *periodStart).
 			Where("NOT (billing_period_start = ? AND billing_period_end = ?)", *periodStart, *periodEnd)
@@ -316,7 +314,7 @@ func validateChargeCycleRules(
 		}
 		baseQuery := tx.Table("cadence_subscription_bill").
 			Where(`workspace_id = ? AND subscription_id = ? AND record_type = 'charge'
-				AND status = 'confirmed' AND billing_kind = 'cycle'
+				AND billing_kind = 'cycle'
 				AND billing_period_start = ? AND billing_period_end = ?`,
 				wsID, *subscriptionID, *periodStart, *periodEnd)
 		if excludeID != uuid.Nil {
@@ -595,7 +593,6 @@ func (s *Service) CreateCharge(ctx context.Context, wsID uuid.UUID, in ChargeInp
 			BillingPeriodEnd:   d.periodEnd,
 			ServicePeriodStart: d.serviceStart,
 			ServicePeriodEnd:   d.serviceEnd,
-			Status:             "confirmed",
 			Notes:              d.notes,
 			BaseAmount:         &d.baseAmount,
 			BaseCurrency:       &d.baseCurrency,
@@ -622,7 +619,7 @@ func (s *Service) CreateCharge(ctx context.Context, wsID uuid.UUID, in ChargeInp
 	return p, nil
 }
 
-// CreateRefund records money returned for a confirmed charge. The
+// CreateRefund records money returned for an existing charge. The
 // refund inherits the charge's exchange snapshot so statistics stay
 // consistent (v1.1).
 //
@@ -651,7 +648,7 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var parent Payment
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND workspace_id = ? AND status <> 'voided'", parentID, wsID).
+			Where("id = ? AND workspace_id = ?", parentID, wsID).
 			First(&parent).Error
 		if err != nil {
 			// A missing or foreign parent reads as "not found" — no
@@ -671,14 +668,14 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 		}
 
 		// Remaining refundable amount (v1.1: never refund more than was
-		// charged, net of confirmed refunds) — evaluated under the lock.
+		// charged, net of existing refunds) — evaluated under the lock.
 		var sum struct {
 			Total decimal.Decimal `gorm:"column:total"`
 		}
 		err = tx.Table("cadence_subscription_bill").
 			Select("COALESCE(SUM(amount), 0)::numeric AS total").
 			Where(`parent_payment_id = ? AND workspace_id = ?
-				AND status = 'confirmed' AND record_type = 'refund'`, parentID, wsID).
+				AND record_type = 'refund'`, parentID, wsID).
 			Scan(&sum).Error
 		if err != nil {
 			return webutil.MapDBError(err)
@@ -702,7 +699,6 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 			Currency:           parent.Currency,
 			PaidAt:             paidAt,
 			BillingKind:        string(normalizeBillingKind(parent.BillingKind, parent.BillingPeriodStart != nil && parent.BillingPeriodEnd != nil)),
-			Status:             "confirmed",
 			TransactionID:      in.TransactionID,
 			Notes:              notes,
 			BillingPeriodStart: parent.BillingPeriodStart,
@@ -732,11 +728,11 @@ func (s *Service) CreateRefund(ctx context.Context, wsID uuid.UUID, in RefundInp
 	return created, nil
 }
 
-// Get fetches one non-voided payment.
+// Get fetches one payment.
 func (s *Service) Get(ctx context.Context, wsID, id uuid.UUID) (Payment, error) {
 	var p Payment
 	err := s.db.WithContext(ctx).
-		Where("id = ? AND workspace_id = ? AND status <> 'voided'", id, wsID).
+		Where("id = ? AND workspace_id = ?", id, wsID).
 		First(&p).Error
 	if err != nil {
 		return Payment{}, webutil.MapDBError(err)
@@ -767,7 +763,7 @@ func (s *Service) List(ctx context.Context, wsID uuid.UUID, q ListQuery) ([]Paym
 	filter := func() *gorm.DB {
 		tx := s.db.WithContext(ctx).
 			Model(&Payment{}).
-			Where("workspace_id = ? AND status <> 'voided'", wsID)
+			Where("workspace_id = ?", wsID)
 		if subscriptionID != nil {
 			tx = tx.Where("subscription_id = ?", *subscriptionID)
 		}
@@ -798,12 +794,12 @@ func (s *Service) List(ctx context.Context, wsID uuid.UUID, q ListQuery) ([]Paym
 // record type are immutable. Financial edits are guarded:
 //   - a refund keeps the currency/exchange snapshot of its parent charge;
 //   - a refund amount cannot exceed the parent's remaining refundable balance;
-//   - a charge with confirmed refunds cannot change its amount.
+//   - a charge with existing refunds cannot change its amount.
 func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in UpdateInput) (Payment, error) {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var existing Payment
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
+			Where("id = ? AND workspace_id = ?", id, wsID).
 			First(&existing).Error; err != nil {
 			return webutil.MapDBError(err)
 		}
@@ -953,7 +949,7 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in UpdateInput
 					var otherRefunds decimal.Decimal
 					if err := tx.Table("cadence_subscription_bill").
 						Select("COALESCE(SUM(amount), 0)::numeric").
-						Where("workspace_id = ? AND parent_payment_id = ? AND status = 'confirmed' AND id <> ?",
+						Where("workspace_id = ? AND parent_payment_id = ? AND id <> ?",
 							wsID, *existing.ParentPaymentID, existing.ID).
 						Scan(&otherRefunds).Error; err != nil {
 						return webutil.MapDBError(err)
@@ -1007,14 +1003,14 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in UpdateInput
 			if financialChanged {
 				var refundCount int64
 				if err := tx.Table("cadence_subscription_bill").
-					Where("workspace_id = ? AND parent_payment_id = ? AND status = 'confirmed'",
+					Where("workspace_id = ? AND parent_payment_id = ?",
 						wsID, existing.ID).
 					Count(&refundCount).Error; err != nil {
 					return webutil.MapDBError(err)
 				}
 				if refundCount > 0 {
 					if amountChanged {
-						return field("amount", "cannot change after confirmed refunds exist")
+						return field("amount", "cannot change after refunds exist")
 					}
 				}
 				if !rateKnown {
@@ -1035,7 +1031,7 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in UpdateInput
 		}
 
 		if err := tx.Model(&Payment{}).
-			Where("id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
+			Where("id = ? AND workspace_id = ?", id, wsID).
 			Updates(map[string]any{
 				"amount":               amount,
 				"currency":             currency,
@@ -1062,16 +1058,15 @@ func (s *Service) Update(ctx context.Context, wsID, id uuid.UUID, in UpdateInput
 	return s.Get(ctx, wsID, id)
 }
 
-// Void soft-deletes a payment. A charge with confirmed refunds must
-// have those refunds voided first (v1.1: no dangling refunds). The
-// dependency count and the void run in one transaction with the row
-// locked, so a refund racing the void cannot leave a confirmed refund
-// pointing at a voided charge.
-func (s *Service) Void(ctx context.Context, wsID, id uuid.UUID) error {
+// Delete permanently removes a payment. A charge with refunds must have
+// those refunds deleted first (v1.1: no dangling refunds). The dependency
+// count and the delete run in one transaction with the row locked, so a
+// refund racing the delete cannot leave a refund pointing at a missing charge.
+func (s *Service) Delete(ctx context.Context, wsID, id uuid.UUID) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var existing Payment
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND workspace_id = ? AND status <> 'voided'", id, wsID).
+			Where("id = ? AND workspace_id = ?", id, wsID).
 			First(&existing).Error
 		if err != nil {
 			return webutil.MapDBError(err)
@@ -1079,28 +1074,21 @@ func (s *Service) Void(ctx context.Context, wsID, id uuid.UUID) error {
 		if existing.RecordType == string(TypeCharge) {
 			var n int64
 			if err := tx.Table("cadence_subscription_bill").
-				Where("parent_payment_id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
+				Where("parent_payment_id = ? AND workspace_id = ?", id, wsID).
 				Count(&n).Error; err != nil {
 				return webutil.MapDBError(err)
 			}
 			if n > 0 {
 				return pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
-					"status", "void the confirmed refunds of this charge first"))
+					"refunds", "delete the refunds of this charge first"))
 			}
 		}
 
-		now := time.Now().UTC()
-		res := tx.Model(&Payment{}).
-			Where("id = ? AND workspace_id = ? AND status = 'confirmed'", id, wsID).
-			Updates(map[string]any{
-				"status":     "voided",
-				"voided_at":  now,
-				"updated_at": now,
-			})
+		res := tx.Where("id = ? AND workspace_id = ?", id, wsID).Delete(&Payment{})
 		if res.Error != nil {
 			if errors.Is(res.Error, gorm.ErrForeignKeyViolated) {
 				return pkgerrors.ErrConflict.WithDetails(pkgerrors.Field(
-					"status", "another record still references this payment"))
+					"payments", "another record still references this payment"))
 			}
 			return webutil.MapDBError(res.Error)
 		}

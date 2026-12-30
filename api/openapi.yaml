@@ -312,7 +312,6 @@ components:
         - start_date
         - anchor_date
         - current_period_start
-        - pending_renewals
         - tags
       properties:
         id: { type: string, format: uuid }
@@ -340,12 +339,11 @@ components:
         anchor_date: { type: string, format: date-time }
         current_period_start: { type: string, format: date-time }
         current_period_end: { type: [string, "null"], format: date-time }
-        pending_renewals: { type: integer, minimum: 0, description: Number of future periods already paid ahead; consumed when the current period ends. }
         paid_through_date:
           type: [string, "null"]
           format: date-time
           readOnly: true
-          description: End of all coverage including queued prepaid periods. It is the coverage end for every non-permanent subscription; clients derive the next renewal date from this value plus status and cancellation state. current_period_end and progress continue to describe the running period.
+          description: Effective coverage end, computed as the later of current_period_end and the newest retained cycle bill's billing_period_end. Clients derive the next renewal date from this value plus status and cancellation state. current_period_end and progress continue to describe the running period.
         renewal_period_start: { type: string, format: date-time, description: Start of the period affected by the latest renew call. }
         renewal_period_end: { type: string, format: date-time, description: End of the period affected by the latest renew call. }
         trial_end: { type: [string, "null"], format: date-time }
@@ -381,7 +379,7 @@ components:
         tags: { type: array, items: { type: string }, description: Tag names; unknown names create tag dictionary entries }
     Payment:
       type: object
-      required: [id, workspace_id, record_type, amount, currency, paid_at, status, billing_kind]
+      required: [id, workspace_id, record_type, amount, currency, paid_at, billing_kind]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
@@ -397,12 +395,10 @@ components:
         billing_period_end: { type: [string, "null"], format: date-time }
         service_period_start: { type: [string, "null"], format: date-time }
         service_period_end: { type: [string, "null"], format: date-time }
-        status: { type: string, enum: [confirmed, voided] }
         notes: { type: string }
         base_amount: { type: [string, "null"] }
         base_currency: { type: [string, "null"] }
         exchange_rate: { type: [string, "null"] }
-        voided_at: { type: [string, "null"], format: date-time }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -1219,7 +1215,8 @@ paths:
   /subscriptions/{id}/renew:
     post:
       tags: [subscriptions]
-      summary: Buy one billing cycle (queued when the current period is still running)
+      summary: Prepare the next billing cycle for a bill
+      description: Returns the next renewal period after all coverage already recorded on cycle bills. Billing coverage changes only when the resulting payment bill with that billing period is recorded; early renewal leaves the current period unchanged.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1296,7 +1293,7 @@ paths:
   /payments/refunds:
     post:
       tags: [payments]
-      summary: Record a refund against a confirmed charge
+      summary: Record a refund against an existing charge
       description: The refund inherits the charge's currency, exchange snapshot, billing kind and service period; total refunds cannot exceed the charge.
       requestBody:
         required: true
@@ -1336,7 +1333,7 @@ paths:
             schema:
               type: object
               properties:
-                amount: { type: string, description: New positive amount; changing it with confirmed refunds is rejected. }
+                amount: { type: string, description: New positive amount; changing it while refunds exist is rejected. }
                 notes: { type: string }
                 transaction_id: { type: [string, "null"] }
                 paid_at: { type: string, description: Payment date (ISO 8601 date or date-time). }
@@ -1362,13 +1359,13 @@ paths:
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
     delete:
       tags: [payments]
-      summary: Void a payment (soft delete; excluded from statistics)
-      description: A charge with confirmed refunds must have those voided first.
+      summary: Delete a payment permanently
+      description: A charge with refunds must have those refunds deleted first.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        "200": { description: Voided }
-        "409": { description: Confirmed refunds exist, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "200": { description: Deleted }
+        "409": { description: Refunds exist, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /notifications:
@@ -1553,7 +1550,7 @@ paths:
     get:
       tags: [analytics]
       summary: Dashboard overview (strict Actual/Forecast separation)
-      description: Actual figures come only from confirmed payments
+      description: Actual figures come only from recorded payments
         (frozen exchange snapshots, base currency). Forecast figures
         come only from live subscriptions via cycle rules.
       responses:

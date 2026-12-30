@@ -65,13 +65,16 @@ type Subscription struct {
 	Status             string          `gorm:"column:status"`
 	Notes              string          `gorm:"column:notes"`
 	Permanent          bool            `gorm:"column:permanent"`
-	PendingRenewals    int             `gorm:"column:pending_renewals"`
 	// RenewalPeriodStart/End identify the period affected by the latest
 	// Renew call. They are response-only, not persisted columns.
 	RenewalPeriodStart *time.Time `gorm:"-"`
 	RenewalPeriodEnd   *time.Time `gorm:"-"`
-	CreatedAt          time.Time  `gorm:"column:created_at;type:timestamptz"`
-	UpdatedAt          time.Time  `gorm:"column:updated_at;type:timestamptz"`
+	// PaidThroughDate is the effective coverage end: the later of the
+	// running period end and the newest retained cycle bill. It is
+	// populated by the repository and is not persisted on the subscription.
+	PaidThroughDate *time.Time `gorm:"-"`
+	CreatedAt       time.Time  `gorm:"column:created_at;type:timestamptz"`
+	UpdatedAt       time.Time  `gorm:"column:updated_at;type:timestamptz"`
 }
 
 // TableName pins the singular table name (migration 0007).
@@ -80,25 +83,6 @@ func (Subscription) TableName() string { return "cadence_subscription" }
 // Cycle returns the billing cycle of this subscription.
 func (s Subscription) Cycle() recurrence.Cycle {
 	return recurrence.Cycle{Interval: s.BillingInterval, Unit: recurrence.Unit(s.BillingUnit)}
-}
-
-// PaidThroughDate returns the end of all coverage the subscription already
-// has, including cycles queued by early renewals. current_period_end and
-// progress stay on the running period; this date is the one users should
-// see as their effective next renewal/charge date.
-func (s Subscription) PaidThroughDate() *time.Time {
-	if s.Permanent || s.CurrentPeriodEnd == nil {
-		return nil
-	}
-	end := *s.CurrentPeriodEnd
-	cycle := s.Cycle()
-	if s.PendingRenewals <= 0 || cycle.Validate() != nil {
-		return &end
-	}
-	for i := 0; i < s.PendingRenewals; i++ {
-		end = recurrence.PeriodEnd(s.AnchorDate, cycle, end)
-	}
-	return &end
 }
 
 // Input is the create/patch payload. PATCH semantics: nil fields are

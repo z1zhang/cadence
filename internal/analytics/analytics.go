@@ -129,7 +129,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		         ELSE -COALESCE(base_amount, amount) END
 		), 0)::numeric AS total
 		FROM cadence_subscription_bill
-		WHERE workspace_id = ? AND status = 'confirmed'`, wsID).
+		WHERE workspace_id = ?`, wsID).
 		Scan(&totalRow).Error; err != nil {
 		return out, err
 	}
@@ -148,7 +148,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		                ELSE -COALESCE(base_amount, amount) END
 		       ), 0)::numeric AS total
 		FROM cadence_subscription_bill
-		WHERE workspace_id = ? AND status = 'confirmed' AND paid_at >= ?
+		WHERE workspace_id = ? AND paid_at >= ?
 		GROUP BY 1
 		ORDER BY 1`, wsID, now.AddDate(0, -windowMonths, 0)).
 		Scan(&actualRows).Error; err != nil {
@@ -189,7 +189,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		       ON c.id = s.category_id AND c.kind = 'subscription_category'
 		LEFT JOIN cadence_dictionary_item p
 		       ON p.id = c.parent_id AND p.kind = 'subscription_category'
-		WHERE pr.workspace_id = ? AND pr.status = 'confirmed'
+		WHERE pr.workspace_id = ?
 		GROUP BY c.id, c.name, c.parent_id, p.name
 		ORDER BY 5 DESC`, wsID).Scan(&byCategory).Error; err != nil {
 		return out, err
@@ -219,7 +219,7 @@ func (s *Service) Overview(ctx context.Context, wsID uuid.UUID, now time.Time) (
 		           CASE WHEN pr.record_type = 'charge' THEN pr.amount ELSE -pr.amount END
 		       ), 0)::numeric AS total
 		FROM cadence_subscription_bill pr
-		WHERE pr.workspace_id = ? AND pr.status = 'confirmed'
+		WHERE pr.workspace_id = ?
 		GROUP BY 1
 		ORDER BY 2 DESC`, wsID).Scan(&byCurrency).Error; err != nil {
 		return out, err
@@ -374,7 +374,7 @@ func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpserver.WriteJSON(w, http.StatusOK, map[string]any{
-		// ACTUAL — from confirmed payments only.
+		// ACTUAL — from retained payment records only.
 		"actual": map[string]any{
 			"total_spent":   moneyString(ov.TotalSpent, base),
 			"by_month":      actualByMonth,

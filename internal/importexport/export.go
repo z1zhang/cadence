@@ -102,7 +102,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 
 	var payments []payment.Payment
 	if err := h.db.WithContext(ctx).
-		Where("workspace_id = ? AND status <> 'voided'", wsID).
+		Where("workspace_id = ?", wsID).
 		Order("paid_at DESC, created_at DESC").
 		Find(&payments).Error; err != nil {
 		httpserver.RespondError(w, r, h.log, err)
@@ -177,7 +177,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 			"id": p.ID.String(), "record_type": p.RecordType,
 			"amount": p.Amount.String(), "currency": p.Currency,
 			"paid_at": p.PaidAt.UTC().Format(time.RFC3339),
-			"status":  p.Status, "notes": p.Notes,
+			"notes":   p.Notes,
 		}
 		if p.SubscriptionID != nil {
 			row["subscription_id"] = p.SubscriptionID.String()

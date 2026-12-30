@@ -221,7 +221,8 @@ func TestPaymentChargeLifecycle(t *testing.T) {
 	require.Equal(t, "1", p["exchange_rate"])
 	require.Equal(t, "USD", p["base_currency"])
 	require.Equal(t, "289", p["base_amount"])
-	require.Equal(t, "confirmed", p["status"])
+	require.NotContains(t, p, "status")
+	require.NotContains(t, p, "voided_at")
 
 	// Cross-currency charge requires a manual rate (v1.1).
 	status, resp := c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
@@ -296,7 +297,7 @@ func TestPaymentPaidAtIsEditable(t *testing.T) {
 
 // TestPaymentEditFieldsAndRefundConstraints verifies full charge/refund
 // editing while keeping subscription ownership immutable and preventing
-// financial edits that would invalidate confirmed refunds.
+// financial edits that would invalidate refunds.
 func TestPaymentEditFieldsAndRefundConstraints(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
@@ -360,7 +361,7 @@ func TestPaymentEditFieldsAndRefundConstraints(t *testing.T) {
 	}, nil)
 	require.Equal(t, 400, status, "refund currency is inherited: %v", resp)
 
-	// A charge with confirmed refunds keeps its financial snapshot.
+	// A charge with refunds keeps its financial snapshot.
 	status, resp = c.Do("PATCH", s.URL+"/api/v1/payments/"+chargeID, map[string]any{
 		"amount": "110.00",
 	}, nil)
@@ -422,13 +423,13 @@ func TestPaymentRefundRules(t *testing.T) {
 	}, nil)
 	require.Equal(t, 400, status, "refund of refund: %v", resp)
 
-	// Voiding a charge with confirmed refunds is refused.
+	// Deleting a charge with refunds is refused.
 	status, resp = c.Do("DELETE", s.URL+"/api/v1/payments/"+chargeID, nil, nil)
-	require.Equal(t, 409, status, "void charge with refunds: %v", resp)
+	require.Equal(t, 409, status, "delete charge with refunds: %v", resp)
 }
 
-// TestPaymentVoid covers the void (soft delete) path.
-func TestPaymentVoid(t *testing.T) {
+// TestPaymentDelete covers the permanent delete path.
+func TestPaymentDelete(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 	subID := createSubscription(t, c, s)
@@ -441,18 +442,54 @@ func TestPaymentVoid(t *testing.T) {
 	require.Equal(t, 200, status)
 	require.Equal(t, 1, int(resp["total"].(float64)))
 
-	// Void removes it from list and detail.
+	// Delete removes it from the database, list and detail.
 	status, resp = c.Do("DELETE", s.URL+"/api/v1/payments/"+id, nil, nil)
-	require.Equal(t, 200, status, "void: %v", resp)
+	require.Equal(t, 200, status, "delete: %v", resp)
+	require.Equal(t, "deleted", resp["status"])
+	var rows int64
+	require.NoError(t, s.DB.Raw(
+		"SELECT count(*) FROM cadence_subscription_bill WHERE id = ?", id,
+	).Scan(&rows).Error)
+	require.Zero(t, rows, "deleted payment must not remain in the database")
 	status, resp = c.Do("GET", s.URL+"/api/v1/payments/"+id, nil, nil)
-	require.Equal(t, 404, status, "voided detail: %v", resp)
+	require.Equal(t, 404, status, "deleted detail: %v", resp)
 	status, resp = c.Do("GET", s.URL+"/api/v1/payments", nil, nil)
 	require.Equal(t, 200, status)
 	require.Equal(t, 0, int(resp["total"].(float64)))
 
-	// Double void -> 404.
+	// Double delete -> 404.
 	status, _ = c.Do("DELETE", s.URL+"/api/v1/payments/"+id, nil, nil)
 	require.Equal(t, 404, status)
+}
+
+// Refunds are deleted individually; a charge becomes deletable once its
+// refunds are gone.
+func TestPaymentDeleteRefundAndCharge(t *testing.T) {
+	s := testsupport.NewServer(t)
+	c, _ := testsupport.RegisterUser(t, s)
+	subID := createSubscription(t, c, s)
+	chargeID := createCharge(t, c, s, subID)["id"].(string)
+
+	status, body := c.Do("POST", s.URL+"/api/v1/payments/refunds", map[string]any{
+		"parent_payment_id": chargeID, "amount": "5.00", "paid_at": "2025-03-01",
+	}, nil)
+	require.Equal(t, 201, status, "refund: %v", body)
+	refundID := body["payment"].(map[string]any)["id"].(string)
+
+	status, body = c.Do("DELETE", s.URL+"/api/v1/payments/"+chargeID, nil, nil)
+	require.Equal(t, 409, status, "charge with refund: %v", body)
+
+	status, body = c.Do("DELETE", s.URL+"/api/v1/payments/"+refundID, nil, nil)
+	require.Equal(t, 200, status, "delete refund: %v", body)
+	status, body = c.Do("DELETE", s.URL+"/api/v1/payments/"+chargeID, nil, nil)
+	require.Equal(t, 200, status, "delete charge after refund: %v", body)
+
+	var rows int64
+	require.NoError(t, s.DB.Raw(
+		"SELECT count(*) FROM cadence_subscription_bill WHERE id IN (?, ?)",
+		chargeID, refundID,
+	).Scan(&rows).Error)
+	require.Zero(t, rows)
 }
 
 // TestPaymentListFilteringAndIsolation covers list conventions and the

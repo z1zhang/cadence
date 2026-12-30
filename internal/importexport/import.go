@@ -87,7 +87,6 @@ type importPayment struct {
 	Amount             string  `json:"amount"`
 	Currency           string  `json:"currency"`
 	PaidAt             string  `json:"paid_at"`
-	Status             string  `json:"status"`
 	Notes              string  `json:"notes"`
 	BaseAmount         *string `json:"base_amount"`
 	BaseCurrency       *string `json:"base_currency"`
@@ -194,9 +193,6 @@ func parseImport(raw []byte) (importPayload, error) {
 		if _, err := parseExportDate(pm.PaidAt); err != nil {
 			return importPayload{}, webutil.Field("payments",
 				fmt.Sprintf("payments[%d].paid_at must be an ISO 8601 date", i))
-		}
-		if pm.Status == "" {
-			pm.Status = "confirmed"
 		}
 		if (pm.BillingPeriodStart == nil) != (pm.BillingPeriodEnd == nil) {
 			return importPayload{}, webutil.Field("payments",
@@ -427,6 +423,22 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 				}
 			}
 
+			// Period recomputation must happen before INSERT: migration 0006
+			// enforces that current_period_start is present and that recurring
+			// subscriptions have a valid current_period_end.
+			periodStartValue := start
+			var periodEnd *time.Time
+			if !s.Permanent {
+				end := recurrence.Next(anchor, cycle, start)
+				if autoRenew && !cancelAtPeriod && (s.Status == "active" || s.Status == "trial") {
+					for !end.After(now) {
+						periodStartValue = end
+						end = recurrence.Next(anchor, cycle, periodStartValue)
+					}
+				}
+				periodEnd = &end
+			}
+
 			// Unresolved references import as NULL (FK ON DELETE SET NULL
 			// semantics: subscriptions survive without a category).
 			var categoryID *uuid.UUID
@@ -437,64 +449,36 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 			}
 
 			row := subscription.Subscription{
-				ID:                uuid.New(),
-				WorkspaceID:       wsID,
-				Name:              strings.TrimSpace(s.Name),
-				LogoURL:           s.LogoURL,
-				LogoProvider:      s.LogoProvider,
-				LogoSlug:          s.LogoSlug,
-				WebsiteURL:        s.WebsiteURL,
-				ManagementURL:     s.ManagementURL,
-				Description:       s.Description,
-				CategoryID:        categoryID,
-				Amount:            m.Amount,
-				Currency:          m.Currency,
-				BillingInterval:   s.BillingInterval,
-				BillingUnit:       s.BillingUnit,
-				StartDate:         start,
-				AnchorDate:        anchor,
-				TrialEnd:          trialEnd,
-				AutoRenew:         autoRenew,
-				CancelAtPeriodEnd: cancelAtPeriod,
-				Permanent:         s.Permanent,
-				Status:            status,
-				Notes:             s.Notes,
+				ID:                 uuid.New(),
+				WorkspaceID:        wsID,
+				Name:               strings.TrimSpace(s.Name),
+				LogoURL:            s.LogoURL,
+				LogoProvider:       s.LogoProvider,
+				LogoSlug:           s.LogoSlug,
+				WebsiteURL:         s.WebsiteURL,
+				ManagementURL:      s.ManagementURL,
+				Description:        s.Description,
+				CategoryID:         categoryID,
+				Amount:             m.Amount,
+				Currency:           m.Currency,
+				BillingInterval:    s.BillingInterval,
+				BillingUnit:        s.BillingUnit,
+				StartDate:          start,
+				AnchorDate:         anchor,
+				CurrentPeriodStart: periodStartValue,
+				CurrentPeriodEnd:   periodEnd,
+				TrialEnd:           trialEnd,
+				AutoRenew:          autoRenew,
+				CancelAtPeriodEnd:  cancelAtPeriod,
+				Permanent:          s.Permanent,
+				Status:             status,
+				Notes:              s.Notes,
 			}
 			if err := tx.Create(&row).Error; err != nil {
 				return fmt.Errorf("creating subscription %q: %w", s.Name, err)
 			}
 			subMap[s.ID] = row.ID.String()
 			counts.Subscriptions++
-
-			// Period recomputation; permanent subscriptions have none.
-			var periodStart time.Time
-			var periodEnd *time.Time
-			if !s.Permanent {
-				periodStart = start
-				end := recurrence.Next(anchor, cycle, periodStart)
-				if autoRenew && !cancelAtPeriod && (s.Status == "active" || s.Status == "trial") {
-					for !end.After(now) {
-						periodStart = end
-						end = recurrence.Next(anchor, cycle, periodStart)
-					}
-				}
-				periodEnd = &end
-			}
-			periodStartValue := periodStart
-			if s.Permanent {
-				periodStartValue = start
-			}
-			if err := tx.Model(&subscription.Subscription{}).
-				Where("id = ?", row.ID).
-				Updates(map[string]any{
-					"current_period_start": periodStartValue,
-					"current_period_end":   periodEnd,
-					"status":               status,
-					"cancel_at_period_end": cancelAtPeriod,
-					"updated_at":           now,
-				}).Error; err != nil {
-				return fmt.Errorf("setting period for subscription %q: %w", s.Name, err)
-			}
 
 			for _, tagName := range s.Tags {
 				var tag dictionary.Item
@@ -581,7 +565,6 @@ func applyImport(ctx context.Context, db *gorm.DB, wsID uuid.UUID, p importPaylo
 					Currency:           m.Currency,
 					PaidAt:             paidAt,
 					BillingKind:        kind,
-					Status:             pm.Status,
 					Notes:              pm.Notes,
 					BillingPeriodStart: parseOptDate(pm.BillingPeriodStart),
 					BillingPeriodEnd:   parseOptDate(pm.BillingPeriodEnd),

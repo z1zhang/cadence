@@ -46,14 +46,13 @@ func TestNextRenewalSortUsesManualPeriodEnd(t *testing.T) {
 	})
 }
 
-// A queued prepaid period moves the effective next renewal past the running
-// period. Both auto and manual subscriptions must sort by that same date.
-func TestNextRenewalSortUsesPaidThroughDate(t *testing.T) {
+// Billed coverage moves the effective next renewal past the running period;
+// sorting must use that same bill-driven date.
+func TestNextRenewalSortUsesBilledCoverage(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
-	today := time.Now().UTC()
 
-	create := func(name string, start string, autoRenew bool) map[string]any {
+	create := func(name, start string) string {
 		t.Helper()
 		status, body := c.Do("POST", s.URL+"/api/v1/subscriptions", map[string]any{
 			"name":             name,
@@ -62,41 +61,44 @@ func TestNextRenewalSortUsesPaidThroughDate(t *testing.T) {
 			"billing_interval": 1,
 			"billing_unit":     "month",
 			"start_date":       start,
-			"auto_renew":       autoRenew,
+			"auto_renew":       false,
 		}, nil)
 		require.Equal(t, 201, status, "create %s: %v", name, body)
-		return body["subscription"].(map[string]any)
+		return body["subscription"].(map[string]any)["id"].(string)
 	}
-	date := func(days int) string {
-		return today.AddDate(0, 0, days).Format(time.DateOnly)
+	bill := func(subID, start, end string) {
+		t.Helper()
+		status, body := c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+			"subscription_id": subID, "amount": "10.00", "currency": "USD",
+			"paid_at": "2099-01-01", "billing_kind": "cycle",
+			"billing_period_start": start, "billing_period_end": end,
+		}, nil)
+		require.Equal(t, 201, status, "bill %s: %v", subID, body)
 	}
 
-	create("Prepaid early", date(5), true)
-	create("Regular middle", date(20), false)
-	create("Regular late", date(40), true)
+	farID := create("Billed far", "2099-01-01")
+	middleID := create("Billed middle", "2099-01-10")
+	create("Unbilled", "2099-01-20")
+	bill(farID, "2099-02-01", "2099-06-01")
+	bill(middleID, "2099-02-10", "2099-04-01")
 
-	status, body := c.Do("GET", s.URL+"/api/v1/subscriptions?q=Prepaid", nil, nil)
-	require.Equal(t, 200, status, "find prepaid: %v", body)
-	rows := body["subscriptions"].([]any)
-	require.Len(t, rows, 1)
-	prepaidID := rows[0].(map[string]any)["id"].(string)
-	status, body = c.Do("POST", s.URL+"/api/v1/subscriptions/"+prepaidID+"/renew", nil, nil)
-	require.Equal(t, 200, status, "renew: %v", body)
-
-	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions?sort_by=next_renewal_date&page_size=50", nil, nil)
+	status, body := c.Do("GET", s.URL+"/api/v1/subscriptions?sort_by=next_renewal_date&page_size=50", nil, nil)
 	require.Equal(t, 200, status, "list: %v", body)
-	rows = body["subscriptions"].([]any)
+	rows := body["subscriptions"].([]any)
 	require.Len(t, rows, 3)
-	require.Equal(t, []string{"Regular middle", "Prepaid early", "Regular late"}, []string{
+	require.Equal(t, []string{"Unbilled", "Billed middle", "Billed far"}, []string{
 		rows[0].(map[string]any)["name"].(string),
 		rows[1].(map[string]any)["name"].(string),
 		rows[2].(map[string]any)["name"].(string),
 	})
+	require.Contains(t, rows[0].(map[string]any)["paid_through_date"], "2099-02-20")
+	require.Contains(t, rows[1].(map[string]any)["paid_through_date"], "2099-04-01")
+	require.Contains(t, rows[2].(map[string]any)["paid_through_date"], "2099-06-01")
 }
 
-// Paid-through follows anchor-based recurrence: a Jan 31 monthly anchor
-// clamped to Feb 28 must still land on Mar 31 after one queued cycle.
-func TestPaidThroughDateKeepsMonthEndAnchor(t *testing.T) {
+// Renewal booking keeps anchor-based recurrence: a Jan 31 monthly anchor
+// clamped to Feb 28 still lands on Mar 31, and that bill moves paid-through.
+func TestRenewalPeriodKeepsMonthEndAnchor(t *testing.T) {
 	s := testsupport.NewServer(t)
 	c, _ := testsupport.RegisterUser(t, s)
 
@@ -113,8 +115,21 @@ func TestPaidThroughDateKeepsMonthEndAnchor(t *testing.T) {
 	status, body = c.Do("POST", s.URL+"/api/v1/subscriptions/"+sub["id"].(string)+"/renew", nil, nil)
 	require.Equal(t, 200, status, "renew: %v", body)
 	renewed := body["subscription"].(map[string]any)
-	require.Contains(t, renewed["paid_through_date"], "2099-03-31")
-	require.Equal(t, renewed["renewal_period_end"], renewed["paid_through_date"])
+	require.Equal(t, sub["current_period_end"], renewed["paid_through_date"],
+		"booking alone leaves coverage unchanged until its bill exists")
+	require.Contains(t, renewed["renewal_period_start"], "2099-02-28")
+	require.Contains(t, renewed["renewal_period_end"], "2099-03-31")
+
+	status, body = c.Do("POST", s.URL+"/api/v1/payments", map[string]any{
+		"subscription_id": sub["id"], "amount": "10.00", "currency": "USD",
+		"paid_at": "2099-02-28", "billing_kind": "cycle",
+		"billing_period_start": "2099-02-28", "billing_period_end": "2099-03-31",
+	}, nil)
+	require.Equal(t, 201, status, "renewal bill: %v", body)
+	status, body = c.Do("GET", s.URL+"/api/v1/subscriptions/"+sub["id"].(string), nil, nil)
+	require.Equal(t, 200, status, "get after bill: %v", body)
+	afterBill := body["subscription"].(map[string]any)
+	require.Contains(t, afterBill["paid_through_date"], "2099-03-31")
 }
 
 // Subscriptions that will not renew next sort last, even though they still

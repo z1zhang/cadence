@@ -363,7 +363,6 @@ func (s *Service) Update(ctx context.Context, workspaceID, id uuid.UUID, in Inpu
 			merged.Status = string(StatusActive)
 		}
 		merged.CurrentPeriodEnd = nil
-		merged.PendingRenewals = 0
 	}
 
 	recomputePeriods := in.StartDate != nil || in.BillingInterval != nil || in.BillingUnit != nil
@@ -493,11 +492,12 @@ func (s *Service) UndoCancel(ctx context.Context, workspaceID, id uuid.UUID) (Su
 	return s.repo.Get(ctx, workspaceID, id)
 }
 
-// Renew buys one more billing cycle. When the current period is still
-// running, the purchase is queued (pending_renewals) so the current
-// period and its progress stay untouched; otherwise it starts now.
-// Cycles already queued and due are consumed first. Clears
-// cancel_at_period_end because the user explicitly resubscribed.
+// Renew prepares one more billing cycle after all coverage already recorded
+// on retained cycle bills. The UI books that period as a bill, which is the
+// source of truth for the next renewal date. When coverage has already ended,
+// the running period is advanced immediately; an early renewal leaves the
+// current period and its progress untouched. Clears cancel_at_period_end
+// because the user explicitly resubscribed.
 func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscription, error) {
 	existing, err := s.repo.Get(ctx, workspaceID, id)
 	if err != nil {
@@ -510,46 +510,23 @@ func (s *Service) Renew(ctx context.Context, workspaceID, id uuid.UUID) (Subscri
 
 	now := time.Now().UTC()
 	cycle := existing.Cycle()
-	pending := existing.PendingRenewals
-	if pending < 0 {
-		pending = 0
+	coverageEnd := existing.PaidThroughDate
+	if coverageEnd == nil {
+		coverageEnd = existing.CurrentPeriodEnd
 	}
-
-	// A queued (already paid) cycle may be due before the background worker
-	// ticks. Consume those first so the new purchase is evaluated against the
-	// correct current period.
-	for pending > 0 && existing.CurrentPeriodEnd != nil && !existing.CurrentPeriodEnd.After(now) {
-		nextStart := *existing.CurrentPeriodEnd
-		nextEnd := recurrence.PeriodEnd(existing.AnchorDate, cycle, nextStart)
-		existing.CurrentPeriodStart = nextStart
-		existing.CurrentPeriodEnd = &nextEnd
-		pending--
-	}
-
 	var renewalStart, renewalEnd time.Time
-	if existing.CurrentPeriodEnd != nil && existing.CurrentPeriodEnd.After(now) {
-		// Current period still running: queue this purchase after any
-		// already queued cycles.
-		start := *existing.CurrentPeriodEnd
-		for i := 0; i < pending; i++ {
-			start = recurrence.PeriodEnd(existing.AnchorDate, cycle, start)
-		}
-		end := recurrence.PeriodEnd(existing.AnchorDate, cycle, start)
-		pending++
-		renewalStart, renewalEnd = start, end
+	if coverageEnd != nil {
+		renewalStart = *coverageEnd
 	} else {
-		// Due (or missing period): start the purchased cycle now.
-		start := existing.CurrentPeriodStart
-		if existing.CurrentPeriodEnd != nil {
-			start = *existing.CurrentPeriodEnd
-		}
-		end := recurrence.PeriodEnd(existing.AnchorDate, cycle, start)
-		existing.CurrentPeriodStart = start
-		existing.CurrentPeriodEnd = &end
-		renewalStart, renewalEnd = start, end
+		renewalStart = existing.CurrentPeriodStart
+	}
+	renewalEnd = recurrence.PeriodEnd(existing.AnchorDate, cycle, renewalStart)
+
+	if coverageEnd == nil || !coverageEnd.After(now) {
+		existing.CurrentPeriodStart = renewalStart
+		existing.CurrentPeriodEnd = &renewalEnd
 	}
 
-	existing.PendingRenewals = pending
 	existing.Status = string(StatusActive)
 	existing.CancelAtPeriodEnd = false
 	if err := s.repo.SetPeriod(ctx, existing); err != nil {
